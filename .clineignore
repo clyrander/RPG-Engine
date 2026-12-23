@@ -1,0 +1,6 @@
+data/
+static/images/
+venv/
+__pycache__/
+*.db
+*.sqlite3

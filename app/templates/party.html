@@ -1,0 +1,438 @@
+{% extends "base.html" %}
+{% block title %}Party · {{ thread.title }} · RP-Engine{% endblock %}
+{% block header %}{% include "_header.html" %}{% endblock %}
+{% block main_class %}mx-auto max-w-[100rem] px-4 py-6{% endblock %}
+{% block content %}
+{% set provider = settings.get('image_provider') %}
+{% set images_ready = settings.get('image_generation_enabled') == 'true' and (
+     (provider == 'comfyui' and settings.get('comfyui_base_url') and settings.get('comfyui_workflow_path'))
+     or (provider in ('together', 'fal') and settings.get('image_api_key'))) %}
+{% macro pills(target, label, tags) %}
+<div class="cc-pills" role="group" aria-label="{{ label }}" data-pills-for="{{ target }}">
+  {% for tag in tags %}<button type="button" class="cc-pill" aria-pressed="false" data-tag="{{ tag }}">{{ tag }}</button>{% endfor %}
+</div>
+{% endmacro %}
+
+<div id="party-page" class="cc-theme" data-thread-id="{{ thread.id }}" data-images-ready="{{ 'true' if images_ready else 'false' }}">
+  <div class="cc-topbar cc-panel">
+    <div class="min-w-0">
+      <h1 class="cc-title">Character Creator</h1>
+      <p class="cc-story"><a href="/?thread={{ thread.id }}" title="Back to the story">← {{ thread.title }}</a></p>
+    </div>
+    <nav class="cc-tabs" aria-label="Character creator sections">
+      <a class="cc-tab" href="#cc-basic" aria-current="true"><span>Race &amp; Class</span></a>
+      <a class="cc-tab" href="#cc-appearance"><span>Appearance</span></a>
+      <a class="cc-tab" href="#cc-attributes"><span>Attributes</span></a>
+      <a class="cc-tab" href="#cc-party"><span>Party</span></a>
+      <a class="cc-tab" href="/threads/{{ thread.id }}/world"><span>World Map</span></a>
+    </nav>
+    <p id="cc-counter" class="cc-counter"></p>
+  </div>
+
+  <div class="cc-layout">
+    <section class="cc-panel cc-form-panel" aria-labelledby="party-form-title">
+      <h2 id="party-form-title" class="cc-heading">New member</h2>
+      <form id="party-form" autocomplete="off">
+        <section id="cc-basic" class="cc-section">
+          <h3 class="cc-section-title">Basic Info</h3>
+          <div class="cc-fields">
+            <div class="cc-wide">
+              <label for="pm-name" class="cc-label">Name</label>
+              <input id="pm-name" name="name" class="input" maxlength="120" required>
+            </div>
+            <div>
+              <label for="pm-race" class="cc-label">Race</label>
+              <input id="pm-race" name="race" class="input" maxlength="80" placeholder="e.g. Half-elf">
+            </div>
+            <div>
+              <label for="pm-class" class="cc-label">Class</label>
+              <input id="pm-class" name="char_class" class="input" maxlength="80" placeholder="e.g. Ranger">
+            </div>
+            <div class="cc-wide">
+              <label for="pm-role" class="cc-label">Role</label>
+              <select id="pm-role" name="role" class="input">
+                <option value="player">Player</option>
+                <option value="companion">Companion</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <section id="cc-appearance" class="cc-section">
+          <h3 class="cc-section-title">Appearance</h3>
+          <label for="pm-appearance" class="cc-label">Appearance tags</label>
+          <input id="pm-appearance" name="appearance_tags" class="input" maxlength="500" placeholder="e.g. silver hair, scarred cheek, grey cloak">
+        </section>
+
+        <section id="cc-attributes" class="cc-section">
+          <h3 class="cc-section-title">Attributes</h3>
+          {% for key, label in (('str', 'Strength'), ('dex', 'Dexterity'), ('con', 'Constitution'),
+                                ('int', 'Intelligence'), ('wis', 'Wisdom'), ('cha', 'Charisma')) %}
+          <div class="cc-slider">
+            <label for="pm-{{ key }}">{{ label }}</label>
+            <input id="pm-{{ key }}" data-ability="{{ key }}" type="range" class="cc-range" min="1" max="30" value="10">
+            <output for="pm-{{ key }}">10</output>
+          </div>
+          {% endfor %}
+        </section>
+
+        <section class="cc-section">
+          <h3 class="cc-section-title">Equipment &amp; Style</h3>
+          <div class="cc-fields">
+            <div>
+              <label for="pm-hp" class="cc-label">Max HP</label>
+              <input id="pm-hp" name="hp_max" type="number" class="input" min="1" max="9999" value="10" required>
+            </div>
+            <div>
+              <label for="pm-ac" class="cc-label">Armor class (AC)</label>
+              <input id="pm-ac" name="ac" type="number" class="input" min="0" max="100" value="10" required>
+            </div>
+          </div>
+          {{ pills('pm-appearance', 'Style tags', ('plate armor', 'leather armor', 'arcane robes', 'hooded cloak',
+                   'longsword', 'twin daggers', 'longbow', 'gnarled staff')) }}
+          <p class="cc-hint">Style tags are added to the appearance tags.</p>
+        </section>
+
+        <section class="cc-section">
+          <h3 class="cc-section-title">AI Personality &amp; Traits</h3>
+          <label for="pm-personality" class="cc-label">Personality</label>
+          <textarea id="pm-personality" name="personality" rows="2" class="input leading-relaxed" maxlength="1000"></textarea>
+          {{ pills('pm-personality', 'Personality traits', ('Brave', 'Cunning', 'Loyal', 'Sarcastic', 'Stoic',
+                   'Curious', 'Hot-headed', 'Compassionate', 'Greedy', 'Mysterious')) }}
+          <label for="pm-backstory" class="cc-label mt-3">Backstory</label>
+          <textarea id="pm-backstory" name="backstory" rows="4" class="input leading-relaxed" maxlength="2000"></textarea>
+          <label for="pm-secrets" class="cc-label mt-3">Secrets or goals</label>
+          <textarea id="pm-secrets" name="secrets_or_goals" rows="2" class="input leading-relaxed" maxlength="1000"></textarea>
+          <p class="cc-hint">The narrator hints at these through behavior. They are not shown in the member list.</p>
+        </section>
+
+        <div class="cc-actions">
+          <div id="party-form-error" class="cc-error hidden" role="alert"></div>
+          <button type="button" id="cc-randomize" class="btn-ghost">Randomize</button>
+          <button type="button" id="cc-save" class="btn-ghost" title="Choose Edit on a party member first" disabled>Save character</button>
+          <button type="button" id="party-form-cancel" class="btn-ghost hidden">Cancel</button>
+          <button type="submit" id="party-form-save" class="btn-primary">Add to party</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="cc-panel cc-stage" aria-label="Portrait">
+      <div class="cc-portrait cc-frame">
+        <a id="cc-portrait-link" target="_blank" rel="noopener" title="Open full size" hidden><img id="cc-portrait-image" alt=""></a>
+        <div id="cc-portrait-empty" class="cc-portrait-empty">
+          <svg viewBox="0 0 100 120" aria-hidden="true"><path d="M50 14c-14 0-22 11-22 25 0 10 4 18 10 23-17 5-28 17-31 46h86c-3-29-14-41-31-46 6-5 10-13 10-23 0-14-8-25-22-25z"/></svg>
+          <p>No portrait yet</p>
+        </div>
+      </div>
+      <h2 id="cc-stage-name" class="cc-stage-name">New member</h2>
+      <p id="cc-stage-sub" class="cc-hint"></p>
+      <button type="button" id="cc-generate" class="btn-primary" disabled>Generate portrait</button>
+      <p id="cc-generate-hint" class="cc-hint" role="status"></p>
+      {% if not images_ready %}<p class="cc-hint"><a href="/settings">Set up image generation in Settings</a></p>{% endif %}
+      <div id="cc-generate-error" class="cc-error" role="alert" hidden></div>
+    </section>
+
+    <aside id="cc-party" class="cc-panel cc-side">
+      <section aria-labelledby="party-list-title">
+        <h2 id="party-list-title" class="cc-heading">Party Overview</h2>
+        <div id="party-list-error" class="cc-error mb-3 hidden" role="alert"></div>
+        {# Filled by app.js from /api/threads/<id>/party; the script below adds portraits and selection. #}
+        <div id="party-list" class="cc-party-list"><p id="cc-loading" class="cc-hint">Loading the party…</p></div>
+        <div id="cc-slots" class="cc-slots"></div>
+      </section>
+      <section>
+        <h3 class="cc-section-title">Attributes</h3>
+        <dl id="cc-stats" class="stat-grid"></dl>
+      </section>
+      <section>
+        <h3 class="cc-section-title">AI Roleplay Behavior</h3>
+        <div class="cc-behavior">
+          <p id="cc-behavior-role" class="cc-behavior-role"></p>
+          <p id="cc-behavior-text"></p>
+        </div>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<script>
+  // app.js owns the form, the member list and saving. This script only adds presentation on top:
+  // it watches what app.js renders, and reuses its helpers (rpgApi, rpgEl, ABILITIES, ...).
+  document.addEventListener("DOMContentLoaded", () => {
+    const byId = (id) => document.getElementById(id);
+    const page = byId("party-page");
+    const form = byId("party-form");
+    const list = byId("party-list");
+    const cancelBtn = byId("party-form-cancel");
+    const generateBtn = byId("cc-generate");
+    const imagesReady = page.dataset.imagesReady === "true";
+    const MIN_SLOTS = 4;
+    const portraits = new Map();  // Codex entry id -> newest image URL, or null
+    let members = [];
+    let loaded = false;
+    let refreshSeq = 0;
+    let selectedId = null;  // null = the new character in the form
+    let editingId = null;
+    let generatingId = null;
+
+    const isEditing = () => !cancelBtn.classList.contains("hidden");
+    const selectedMember = () => members.find((m) => m.id === selectedId) || null;
+    const subtitle = (m) => [m.race, m.char_class].filter(Boolean).join(" ") || "No race or class";
+
+    function draft() {
+      const data = Object.fromEntries(new FormData(form).entries());
+      data.attributes = {};
+      form.querySelectorAll("[data-ability]").forEach((el) => { data.attributes[el.dataset.ability] = Number(el.value); });
+      return data;
+    }
+
+    // --- Portraits: stored as images of the member's linked Codex entry ---
+    function portraitUrl(member) {
+      if (!member) return null;
+      if (member.portrait_path) return `/static/images/${member.portrait_path}`;
+      return portraits.get(member.lore_entry_id) || null;
+    }
+
+    async function loadPortraits() {
+      const ids = members.map((m) => m.lore_entry_id).filter((id) => id && !portraits.has(id));
+      if (!ids.length) return;
+      await Promise.all(ids.map(async (id) => {
+        try {
+          const entry = await rpgApi(`/api/lore/${id}`);
+          portraits.set(id, entry.images.length ? entry.images[0].url : null);
+        } catch (_) { /* the placeholder stays */ }
+      }));
+      render();
+    }
+
+    async function createEntry(member, looks) {
+      const body = { category: "character", name: member.name, visual_prompt_base: looks,
+        short_desc: subtitle(member) };
+      try {
+        return await rpgApi("/api/lore", "POST", body);
+      } catch (err) {
+        if (!/already exists/.test(err.message)) throw err;
+        // Another character has this name; never attach the portrait to someone else's entry.
+        return rpgApi("/api/lore", "POST", { ...body, name: `${member.name.slice(0, 90)} (party ${member.id})` });
+      }
+    }
+
+    function showGenerateError(message) {
+      byId("cc-generate-error").textContent = message;
+      byId("cc-generate-error").hidden = !message;
+    }
+
+    generateBtn.addEventListener("click", async () => {
+      const member = selectedMember();
+      if (!member || generatingId !== null) return;
+      generatingId = member.id;
+      showGenerateError("");
+      render();
+      try {
+        const looks = [member.race, member.char_class, member.appearance_tags].filter(Boolean).join(", ");
+        let entryId = member.lore_entry_id;
+        if (!entryId) {
+          entryId = (await createEntry(member, looks)).id;
+          await rpgApi(`/api/party/${member.id}`, "PUT", { lore_entry_id: entryId });
+          members = members.map((m) => (m.id === member.id ? { ...m, lore_entry_id: entryId } : m));
+        }
+        const context = `Dark fantasy character portrait, centered, upper body, painterly, ${looks}`.slice(0, 500);
+        const data = await rpgApi(`/api/lore/${entryId}/images`, "POST", { context });
+        portraits.set(entryId, data.image.url);
+      } catch (err) {
+        showGenerateError(`${member.name}: ${err.message}`);
+      } finally {
+        generatingId = null;
+        render();
+      }
+    });
+
+    // --- Rendering ---
+    function setPortrait(url, name) {
+      const image = byId("cc-portrait-image");
+      const link = byId("cc-portrait-link");
+      link.hidden = !url;
+      byId("cc-portrait-empty").hidden = Boolean(url);
+      image.alt = url ? `Portrait of ${name}` : "";
+      if (!url) { image.removeAttribute("src"); link.removeAttribute("href"); return; }
+      if (image.getAttribute("src") !== url) image.src = url;
+      link.href = url;
+    }
+    byId("cc-portrait-image").addEventListener("error", () => setPortrait(null, ""));
+
+    function renderStage() {
+      const member = selectedMember();
+      // The form is previewed live while it describes the character on display.
+      const shown = !member || (isEditing() && editingId === member.id) ? { ...member, ...draft() } : member;
+      setPortrait(portraitUrl(member), shown.name);
+      byId("cc-stage-name").textContent = shown.name || "New member";
+      byId("cc-stage-sub").textContent = subtitle(shown);
+      const generating = generatingId !== null;
+      generateBtn.disabled = !imagesReady || !member || generating;
+      generateBtn.textContent = generating ? "Generating…" : portraitUrl(member) ? "Generate new portrait" : "Generate portrait";
+      byId("cc-generate-hint").textContent = !imagesReady ? "" : generating ? "This can take a few minutes."
+        : member ? "Uses the saved character. The image is stored in the Codex." : "Add the character to the party first.";
+      byId("cc-stats").replaceChildren(...Object.keys(ABILITIES).map((key) => {
+        const score = abilityScore(shown, key);
+        const box = rpgEl("div", "stat-box");
+        const value = rpgEl("dd", "stat-value", String(score));
+        value.append(rpgEl("span", "stat-mod", signedMod(abilityMod(score))));
+        box.append(rpgEl("dt", "stat-label", key.toUpperCase()), value);
+        return box;
+      }));
+      byId("cc-behavior-role").textContent = shown.role === "player" ? "Player · controlled by you" : "Companion · played by the AI";
+      byId("cc-behavior-text").textContent = shown.personality || "No personality described yet.";
+      byId("cc-counter").textContent = !loaded ? "" : member
+        ? `Party member ${members.indexOf(member) + 1} of ${members.length}` : `New member · ${members.length} in party`;
+    }
+
+    function renderCards() {
+      const cards = list.querySelectorAll("article");
+      if (cards.length !== members.length) return;
+      cards.forEach((card, i) => {
+        const member = members[i];
+        let btn = card.querySelector(".cc-card-select");
+        if (!btn) {
+          btn = rpgEl("button", "cc-card-select");
+          btn.type = "button";
+          btn.setAttribute("aria-label", `Show ${member.name}`);
+          card.prepend(btn);
+        }
+        const url = portraitUrl(member);
+        if (url && !btn.querySelector("img")) btn.replaceChildren(rpgEl("img"));
+        if (url) { btn.firstChild.src = url; btn.firstChild.alt = ""; } else btn.textContent = member.name.charAt(0).toUpperCase();
+        btn.setAttribute("aria-pressed", String(member.id === selectedId));
+        card.classList.toggle("is-selected", member.id === selectedId);
+      });
+    }
+
+    function render() { renderStage(); renderCards(); }
+
+    function select(id) {
+      if (id !== selectedId) showGenerateError("");
+      selectedId = id;
+      render();
+    }
+
+    function renderSlots() {
+      const count = Math.max(MIN_SLOTS - members.length, 1);
+      byId("cc-slots").replaceChildren(...Array.from({ length: count }, () => {
+        const btn = rpgEl("button", "cc-slot", "+ Create");
+        btn.type = "button";
+        btn.addEventListener("click", () => {
+          if (isEditing()) cancelBtn.click();
+          select(null);
+          form.elements.name.focus();
+        });
+        return btn;
+      }));
+    }
+
+    // app.js redraws the list after loading, saving and removing; its order matches the API (by id).
+    async function refresh() {
+      const seq = ++refreshSeq;
+      try {
+        const data = await rpgApi(`/api/threads/${page.dataset.threadId}/party`);
+        if (seq !== refreshSeq || data.members.length !== list.querySelectorAll("article").length) return;
+        const added = loaded && data.members.find((m) => !members.some((old) => old.id === m.id));
+        const first = !loaded;
+        const lost = selectedId !== null && !data.members.some((m) => m.id === selectedId);
+        members = data.members;
+        loaded = true;
+        if (added) selectedId = added.id;
+        else if (lost || (first && !form.elements.name.value)) selectedId = members.length ? members[0].id : null;
+        renderSlots();
+        render();
+        loadPortraits();
+      } catch (err) {
+        byId("party-list-error").textContent = err.message;
+        byId("party-list-error").classList.remove("hidden");
+      }
+    }
+    new MutationObserver(refresh).observe(list, { childList: true });
+    if (!byId("cc-loading")) refresh();
+
+    list.addEventListener("click", (e) => {
+      const card = e.target.closest("article");
+      const btn = e.target.closest("button");
+      const member = card && members[[...list.querySelectorAll("article")].indexOf(card)];
+      if (!member || (btn && btn.classList.contains("is-danger"))) return;
+      if (btn && !btn.classList.contains("cc-card-select")) editingId = member.id;  // app.js "Edit"
+      select(member.id);
+    });
+
+    // --- Form: sliders, pills, buttons ---
+    const splitTags = (value) => value.split(",").map((t) => t.trim()).filter(Boolean);
+    const hasTag = (field, tag) => splitTags(field.value).some((t) => t.toLowerCase() === tag.toLowerCase());
+
+    function syncForm() {
+      form.querySelectorAll("[data-ability]").forEach((el) => {
+        el.style.setProperty("--cc-fill", `${((el.value - el.min) / (el.max - el.min)) * 100}%`);
+        el.nextElementSibling.value = el.value;
+      });
+      form.querySelectorAll("[data-tag]").forEach((btn) => {
+        const field = byId(btn.parentElement.dataset.pillsFor);
+        btn.setAttribute("aria-pressed", String(hasTag(field, btn.dataset.tag)));
+      });
+      // While editing, "Save character" takes over from the submit button.
+      byId("cc-save").disabled = !isEditing();
+      byId("party-form-save").hidden = isEditing();
+      renderStage();
+    }
+
+    form.addEventListener("input", () => {
+      select(isEditing() ? editingId : null);
+      syncForm();
+    });
+    // app.js sets the title every time it fills or resets the form, which fires no input events.
+    new MutationObserver(syncForm).observe(byId("party-form-title"), { childList: true });
+
+    const changed = () => form.dispatchEvent(new Event("input"));
+
+    form.querySelectorAll("[data-tag]").forEach((btn) => btn.addEventListener("click", () => {
+      const field = byId(btn.parentElement.dataset.pillsFor);
+      const { tag } = btn.dataset;
+      const value = hasTag(field, tag)
+        ? field.value.split(",").filter((t) => t.trim().toLowerCase() !== tag.toLowerCase()).join(",").trim()
+        : [field.value.trim().replace(/,$/, ""), tag].filter(Boolean).join(", ");
+      if (value.length > field.maxLength) return;
+      field.value = value;
+      changed();
+    }));
+
+    byId("cc-save").addEventListener("click", () => form.requestSubmit());
+
+    const pick = (items) => items[Math.floor(Math.random() * items.length)];
+    const pickTags = (target, n) => [...form.querySelectorAll(`[data-pills-for="${target}"] [data-tag]`)]
+      .map((btn) => btn.dataset.tag).sort(() => Math.random() - 0.5).slice(0, n);
+    // 4d6, drop the lowest
+    const rollScore = () => Array.from({ length: 4 }, () => 1 + Math.floor(Math.random() * 6))
+      .sort((a, b) => b - a).slice(0, 3).reduce((sum, die) => sum + die, 0);
+
+    // Only fills the form; nothing is saved. A typed name, the role, backstory and secrets are kept.
+    byId("cc-randomize").addEventListener("click", () => {
+      const f = form.elements;
+      if (!f.name.value.trim()) f.name.value = pick(["Lyra", "Kaelen", "Theron", "Mirelle", "Brannoc", "Isolde", "Varek", "Sylwen"]);
+      f.race.value = pick(["Human", "Elf", "Half-elf", "Dwarf", "Halfling", "Tiefling", "Dragonborn", "Half-orc", "Gnome"]);
+      f.char_class.value = pick(["Fighter", "Ranger", "Rogue", "Wizard", "Cleric", "Paladin", "Warlock", "Bard", "Druid"]);
+      form.querySelectorAll("[data-ability]").forEach((el) => { el.value = rollScore(); });
+      f.hp_max.value = 10 + abilityMod(Number(byId("pm-con").value));
+      f.ac.value = 10 + abilityMod(Number(byId("pm-dex").value));
+      f.appearance_tags.value = [pick(["silver hair", "raven-black hair", "copper braids", "shaved head"]),
+        pick(["scarred cheek", "piercing green eyes", "weathered face", "intricate tattoos"]),
+        ...pickTags("pm-appearance", 2)].join(", ");
+      f.personality.value = pickTags("pm-personality", 3).join(", ");
+      changed();
+    });
+
+    const tabs = page.querySelectorAll('.cc-tab[href^="#"]');
+    tabs.forEach((tab) => tab.addEventListener("click", () => {
+      tabs.forEach((t) => t.removeAttribute("aria-current"));
+      tab.setAttribute("aria-current", "true");
+    }));
+
+    renderSlots();
+    syncForm();
+  });
+</script>
+{% endblock %}

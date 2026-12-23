@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+{% set reader_font = (settings.get('reader_font') if settings is defined and settings else None) or 'sans' %}
+<html lang="en" class="h-full" data-reader-font="{{ reader_font if reader_font in ('sans', 'serif', 'mono') else 'sans' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}RP-Engine{% endblock %}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { theme: { extend: { colors: {
+      amber: { accent: '#d97706' }, app: { bg: '#0f1115', card: '#181a20' }
+    } } } };
+  </script>
+  <link rel="stylesheet" href="{{ url_for('static', path='app.css') }}?v={{ static_version }}">
+</head>
+<body class="h-full bg-app-bg text-zinc-200 antialiased">
+  {% block header %}{% endblock %}
+  <main class="{% block main_class %}mx-auto max-w-5xl px-4 py-8{% endblock %}">
+    {% block content %}{% endblock %}
+  </main>
+
+  <script src="{{ url_for('static', path='app.js') }}?v={{ static_version }}" defer></script>
+</body>
+</html>

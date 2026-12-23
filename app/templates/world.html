@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% block title %}World · {{ thread.title }} · RP-Engine{% endblock %}
+{% block header %}{% include "_header.html" %}{% endblock %}
+{% block content %}
+<div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+  <div class="min-w-0">
+    <p class="text-xs uppercase tracking-widest text-zinc-500">World</p>
+    <h1 class="truncate font-serif text-2xl font-semibold text-zinc-100">{{ thread.title }}</h1>
+  </div>
+  <div class="flex items-center gap-2">
+    <a href="/threads/{{ thread.id }}/party" class="btn-ghost text-xs">Party</a>
+    <a href="/?thread={{ thread.id }}" class="btn-ghost text-xs">← Back to the story</a>
+  </div>
+</div>
+
+<div id="world-page" class="cc-theme grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" data-thread-id="{{ thread.id }}">
+  <section aria-labelledby="world-title">
+    <h2 id="world-title" class="party-heading">Map</h2>
+    <div id="world-warning" class="mb-3 hidden rounded-lg border border-amber-700/40 bg-amber-950/30 px-3 py-2 text-sm text-amber-300" role="status"></div>
+    <p id="world-empty" class="card p-6 text-center text-sm text-zinc-500">Loading the world…</p>
+    <div id="world-view" class="hidden space-y-4">
+      {# Pins are placed in percent of this box, so it must always match the size of the map. #}
+      <div class="cc-frame relative">
+        <img id="world-image" class="hidden w-full" alt="">
+        <div id="world-placeholder" class="hidden aspect-[4/3] w-full"
+             style="background: radial-gradient(circle at 30% 25%, rgba(217, 119, 6, .16), transparent 45%), radial-gradient(circle at 75% 70%, rgba(120, 83, 40, .28), transparent 50%), #211a12; box-shadow: inset 0 0 5rem rgba(0, 0, 0, .7);"></div>
+        <div id="world-pins"></div>
+      </div>
+      <article id="world-place" class="card hidden p-4" aria-live="polite">
+        <h3 id="world-place-name" class="break-words font-serif text-lg font-semibold text-zinc-100"></h3>
+        <p id="world-place-desc" class="mt-1 text-sm leading-relaxed text-zinc-400"></p>
+        <a id="world-place-codex" class="mt-3 inline-block text-xs text-amber-500 hover:underline">Open in the Codex</a>
+      </article>
+      <p id="world-hint" class="text-xs text-zinc-500">Select a pin to read about the place.</p>
+      <p id="world-summary" class="whitespace-pre-line text-sm leading-relaxed text-zinc-300"></p>
+    </div>
+  </section>
+
+  <section aria-labelledby="world-form-title">
+    <h2 id="world-form-title" class="party-heading">World Creator</h2>
+    <form id="world-form" class="card space-y-4 p-5" autocomplete="off">
+      <div>
+        <label for="wm-name" class="mb-1 block text-sm font-medium text-zinc-300">World name</label>
+        <input id="wm-name" name="name" class="input" maxlength="120" required>
+      </div>
+      <div>
+        <label for="wm-scale" class="mb-1 block text-sm font-medium text-zinc-300">Size</label>
+        <select id="wm-scale" name="scale" class="input">
+          <option value="small">Small (3–4 places)</option>
+          <option value="medium" selected>Medium (6–8 places)</option>
+          <option value="large">Large (10–14 places)</option>
+          <option value="gargantuan">Gargantuan (18–25 places)</option>
+        </select>
+      </div>
+      <div>
+        <label for="wm-tone" class="mb-1 block text-sm font-medium text-zinc-300">Tone</label>
+        <input id="wm-tone" name="tone" class="input" maxlength="120" placeholder="e.g. grim, heroic, whimsical">
+      </div>
+      <div>
+        <label for="wm-pitch" class="mb-1 block text-sm font-medium text-zinc-300">Short pitch</label>
+        <textarea id="wm-pitch" name="pitch" rows="4" class="input leading-relaxed" maxlength="1000" placeholder="Describe your own idea, or pick a preset below."></textarea>
+        <div class="mt-2 flex flex-wrap gap-2" role="group" aria-label="Pitch presets">
+          {% for preset in ("Tamriel", "Baldur's Gate", "Alagaësia") %}
+          <button type="button" class="btn-ghost py-1 text-xs" data-preset="{{ preset }}">{{ preset }}</button>
+          {% endfor %}
+        </div>
+      </div>
+      <div id="world-form-error" class="hidden rounded-lg border border-red-800/60 bg-red-950/40 px-3 py-2 text-sm text-red-300" role="alert"></div>
+      <button type="submit" id="world-generate" class="btn-primary w-full">Generate World</button>
+      <p class="text-xs text-zinc-500">Places and factions are added to the Codex.</p>
+    </form>
+  </section>
+</div>
+
+<script>
+  // app.js is deferred, so its helpers (rpgApi, rpgEl) exist once the DOM is ready.
+  document.addEventListener("DOMContentLoaded", () => {
+    const byId = (id) => document.getElementById(id);
+    const url = `/api/threads/${byId("world-page").dataset.threadId}/world`;
+    const form = byId("world-form");
+    const generateBtn = byId("world-generate");
+    const image = byId("world-image");
+    const pinBox = byId("world-pins");
+    let world = null;
+
+    function setMessage(box, message) {
+      box.textContent = message || "";
+      box.classList.toggle("hidden", !message);
+    }
+
+    function showImage(visible) {
+      image.classList.toggle("hidden", !visible);
+      byId("world-placeholder").classList.toggle("hidden", visible);
+    }
+    image.addEventListener("error", () => showImage(false));
+
+    function selectPin(pin, btn) {
+      pinBox.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+      byId("world-place-name").textContent = pin.name;
+      byId("world-place-desc").textContent = pin.short_desc || "No description yet.";
+      const link = byId("world-place-codex");
+      link.classList.toggle("hidden", !pin.lore_entry_id);
+      if (pin.lore_entry_id) link.href = `/codex?entry=${pin.lore_entry_id}`;
+      byId("world-place").classList.remove("hidden");
+      byId("world-hint").classList.add("hidden");
+    }
+
+    // The tip of the pin, not its center, marks the place.
+    function pinButton(pin) {
+      const btn = rpgEl("button", "absolute origin-bottom -translate-x-1/2 -translate-y-full text-2xl leading-none "
+        + "transition hover:z-10 hover:scale-125 focus-visible:z-10 aria-pressed:z-20 aria-pressed:scale-150", "📍");
+      btn.type = "button";
+      btn.title = pin.name;
+      btn.style.left = `${pin.x}%`;
+      btn.style.top = `${pin.y}%`;
+      btn.setAttribute("aria-label", pin.name);
+      btn.setAttribute("aria-pressed", "false");
+      btn.addEventListener("click", () => selectPin(pin, btn));
+      return btn;
+    }
+
+    function render() {
+      byId("world-view").classList.toggle("hidden", !world);
+      byId("world-empty").classList.toggle("hidden", Boolean(world));
+      byId("world-empty").textContent = "No world yet. Fill in the form to create one.";
+      if (!world) return;
+      byId("world-title").textContent = world.name;
+      byId("world-summary").textContent = world.summary;
+      image.alt = `Map of ${world.name}`;
+      if (world.image_url) image.src = world.image_url;
+      showImage(Boolean(world.image_url));
+      byId("world-place").classList.add("hidden");
+      byId("world-hint").classList.remove("hidden");
+      pinBox.replaceChildren(...world.pins.map(pinButton));
+    }
+
+    form.querySelectorAll("[data-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => { form.elements.pitch.value = btn.dataset.preset; });
+    });
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (generateBtn.disabled) return;
+      if (world && !confirm("Replace the current world? Its Codex entries are kept.")) return;
+      generateBtn.disabled = true;
+      generateBtn.textContent = "Generating…";
+      setMessage(byId("world-form-error"), "");
+      setMessage(byId("world-warning"), "");
+      try {
+        const data = await rpgApi(`${url}/generate`, "POST", Object.fromEntries(new FormData(form).entries()));
+        world = data.world;
+        render();
+        setMessage(byId("world-warning"), data.warning);
+      } catch (err) {
+        setMessage(byId("world-form-error"), err.message);
+      } finally {
+        generateBtn.disabled = false;
+        generateBtn.textContent = "Generate World";
+      }
+    });
+
+    // Generating stays disabled until the saved world is known, so it is never replaced unasked.
+    generateBtn.disabled = true;
+    rpgApi(url).then((data) => {
+      world = data.world;
+      render();
+      if (world) ["name", "scale", "tone", "pitch"].forEach((key) => { form.elements[key].value = world[key]; });
+      generateBtn.disabled = false;
+    }).catch((err) => {
+      byId("world-empty").textContent = "Could not load the world. Reload the page to try again.";
+      setMessage(byId("world-form-error"), err.message);
+    });
+  });
+</script>
+{% endblock %}

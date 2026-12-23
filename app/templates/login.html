@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field, alert %}
+{% block title %}Sign in · RP-Engine{% endblock %}
+{% block main_class %}mx-auto flex min-h-full max-w-sm flex-col justify-center px-4 py-10{% endblock %}
+{% block content %}
+<div class="mb-6 text-center">
+  <span class="mx-auto mb-3 block h-3 w-3 rounded-full bg-[#d97706]"></span>
+  <h1 class="text-2xl font-semibold text-zinc-100">Sign in</h1>
+  <p class="mt-1 text-sm text-zinc-400">RP-Engine</p>
+</div>
+<div class="card p-6">
+  {{ alert(error) }}
+  <form method="post" action="/login" class="space-y-4">
+    {{ field("username", "Username", value=username, placeholder="Your username", required=True, autocomplete="username") }}
+    {{ field("password", "Password", type="password", placeholder="••••••••••", required=True, autocomplete="current-password") }}
+    {{ field("totp_code", "Authenticator code", placeholder="123456", required=True, autocomplete="one-time-code",
+             help="The 6-digit code from your authenticator app.",
+             extra='inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7"') }}
+    <button type="submit" class="btn-primary w-full">Sign in</button>
+  </form>
+  <p class="mt-4 text-center text-xs text-zinc-500">Sessions last 30 days on this device.</p>
+</div>
+{% endblock %}

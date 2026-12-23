@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block title %}Codex · RP-Engine{% endblock %}
+{% block header %}{% include "_header.html" %}{% endblock %}
+{% block content %}
+<div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+  <div>
+    <p class="text-xs uppercase tracking-widest text-zinc-500">Visual Codex</p>
+    <h1 class="text-xl font-semibold text-zinc-100">Lore Gallery</h1>
+  </div>
+  <button type="button" id="codex-add" class="btn-primary">+ Add entry</button>
+</div>
+
+{% if not images_enabled %}
+<div class="mb-6 rounded-lg border border-amber-700/40 bg-amber-950/30 px-4 py-3 text-sm text-amber-300">
+  Image generation is not configured. <a href="/settings" class="underline">Choose a provider and API key in Settings</a> to generate visuals.
+</div>
+{% endif %}
+
+<nav class="mb-6 flex flex-wrap gap-2" aria-label="Categories">
+  <a href="/codex" class="codex-tab{% if category == 'all' %} is-active{% endif %}"
+     {% if category == 'all' %}aria-current="page"{% endif %}>All</a>
+  {% for key in tabs %}
+  <a href="/codex?category={{ key|urlencode }}"
+     class="codex-tab{% if key == category %} is-active{% endif %}"
+     {% if key == category %}aria-current="page"{% endif %}>{{ key|capitalize }}</a>
+  {% endfor %}
+</nav>
+
+<div id="codex-grid" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+     data-open-entry="{{ open_entry or '' }}" data-images-enabled="{{ 'true' if images_enabled else 'false' }}">
+  {% for e in entries %}
+  <div class="codex-card-wrap">
+  <button type="button" class="codex-card-edit" data-edit-entry="{{ e.id }}"
+          title="Edit {{ e.name }}" aria-label="Edit {{ e.name }}">Edit</button>
+  <button type="button" class="card codex-card" data-entry-id="{{ e.id }}">
+    {% if e.thumbnail_url %}
+    <img src="{{ e.thumbnail_url }}" alt="{{ e.name }}" class="codex-thumb" loading="lazy">
+    {% else %}
+    <div class="codex-thumb-empty" aria-hidden="true">📷</div>
+    {% endif %}
+    <div class="space-y-1 p-4">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="truncate font-semibold text-zinc-100">{{ e.name }}</h2>
+        <span class="shrink-0 text-xs text-zinc-500">{{ e.image_count }} image{{ '' if e.image_count == 1 else 's' }}</span>
+      </div>
+      <p class="text-xs uppercase tracking-wider text-amber-500/80">{{ e.category }}</p>
+      {% if e.short_desc %}<p class="line-clamp-2 text-sm text-zinc-400">{{ e.short_desc }}</p>{% endif %}
+    </div>
+  </button>
+  </div>
+  {% else %}
+  <div class="card col-span-full p-6 text-center text-sm text-zinc-500">No entries in this category yet.</div>
+  {% endfor %}
+</div>
+
+{# --- Add entry modal --- #}
+<div id="add-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="add-title">
+  <form id="add-form" class="card w-full max-w-lg space-y-4 p-6">
+    <h2 id="add-title" class="text-lg font-semibold text-zinc-100">New Codex entry</h2>
+    <div id="add-error" class="hidden rounded-lg border border-red-800/60 bg-red-950/40 px-3 py-2 text-sm text-red-300" role="alert"></div>
+    <div>
+      <label for="add-category" class="mb-1 block text-sm font-medium text-zinc-300">Category</label>
+      <input id="add-category" name="category" class="input" list="category-options" maxlength="40" required
+             autocomplete="off" value="{{ category if category != 'all' else '' }}"
+             placeholder="e.g. character, location, faction">
+      <datalist id="category-options">
+        {% for c in category_suggestions %}<option value="{{ c }}"></option>{% endfor %}
+      </datalist>
+      <p class="mt-1 text-xs text-zinc-500">Pick a suggestion or type your own category.</p>
+    </div>
+    <div>
+      <label for="add-name" class="mb-1 block text-sm font-medium text-zinc-300">Name</label>
+      <input id="add-name" name="name" class="input" maxlength="120" required placeholder="e.g. Northern Outpost, Sarah Jenkins">
+      <p class="mt-1 text-xs text-zinc-500">For locations, use the exact name the narrator uses so the status bar can link here.</p>
+    </div>
+    <div>
+      <label for="add-desc" class="mb-1 block text-sm font-medium text-zinc-300">Short description</label>
+      <input id="add-desc" name="short_desc" class="input" maxlength="500">
+      <p class="mt-1 text-xs text-zinc-500">Sent to the narrator whenever this entry is mentioned in the chat (unless a long description is set).</p>
+    </div>
+    <div>
+      <label for="add-long-desc" class="mb-1 block text-sm font-medium text-zinc-300">Long description <span class="font-normal text-zinc-500">(optional)</span></label>
+      <textarea id="add-long-desc" name="long_desc" rows="5" class="input text-sm leading-relaxed" maxlength="3000"
+                placeholder="Detailed lore: personality, history, relationships… Used instead of the short description in the chat."></textarea>
+    </div>
+    <div>
+      <label for="add-keywords" class="mb-1 block text-sm font-medium text-zinc-300">Keywords / aliases</label>
+      <input id="add-keywords" name="keywords" class="input" maxlength="500" autocomplete="off"
+             placeholder="Comma-separated, e.g. Nina, the captain">
+      <p class="mt-1 text-xs text-zinc-500">The full name and each name part are matched automatically.</p>
+    </div>
+    <div>
+      <label for="add-prompt" class="mb-1 block text-sm font-medium text-zinc-300">Base visual prompt</label>
+      <textarea id="add-prompt" name="visual_prompt_base" rows="4" class="input text-xs leading-relaxed" maxlength="2000"
+                placeholder="Visual details kept in every image, e.g. appearance, clothing, colors, materials, art style…"></textarea>
+    </div>
+    <div class="flex justify-end gap-2">
+      <button type="button" class="btn-ghost" data-close>Cancel</button>
+      <button type="submit" class="btn-primary">Create</button>
+    </div>
+  </form>
+</div>
+
+{# --- Edit entry modal (filled by app.js from /api/lore/<id>, saved via PUT) --- #}
+<div id="edit-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="edit-title">
+  <form id="edit-form" class="card w-full max-w-lg space-y-4 p-6">
+    <h2 id="edit-title" class="text-lg font-semibold text-zinc-100">Edit Codex entry</h2>
+    <div id="edit-error" class="hidden rounded-lg border border-red-800/60 bg-red-950/40 px-3 py-2 text-sm text-red-300" role="alert"></div>
+    <div>
+      <label for="edit-category" class="mb-1 block text-sm font-medium text-zinc-300">Category</label>
+      <input id="edit-category" name="category" class="input" list="category-options" maxlength="40" required autocomplete="off">
+    </div>
+    <div>
+      <label for="edit-name" class="mb-1 block text-sm font-medium text-zinc-300">Name</label>
+      <input id="edit-name" name="name" class="input" maxlength="120" required>
+    </div>
+    <div>
+      <label for="edit-desc" class="mb-1 block text-sm font-medium text-zinc-300">Short description</label>
+      <input id="edit-desc" name="short_desc" class="input" maxlength="500">
+    </div>
+    <div>
+      <label for="edit-long-desc" class="mb-1 block text-sm font-medium text-zinc-300">Long description <span class="font-normal text-zinc-500">(optional)</span></label>
+      <textarea id="edit-long-desc" name="long_desc" rows="5" class="input text-sm leading-relaxed" maxlength="3000"></textarea>
+    </div>
+    <div>
+      <label for="edit-keywords" class="mb-1 block text-sm font-medium text-zinc-300">Keywords / aliases</label>
+      <input id="edit-keywords" name="keywords" class="input" maxlength="500" autocomplete="off"
+             placeholder="Comma-separated, e.g. Nina, the captain">
+    </div>
+    <div>
+      <label for="edit-prompt" class="mb-1 block text-sm font-medium text-zinc-300">Base visual prompt</label>
+      <textarea id="edit-prompt" name="visual_prompt_base" rows="4" class="input text-xs leading-relaxed" maxlength="2000"></textarea>
+    </div>
+    <div class="flex justify-end gap-2">
+      <button type="button" class="btn-ghost" data-close>Cancel</button>
+      <button type="submit" id="edit-save" class="btn-primary">Save changes</button>
+    </div>
+  </form>
+</div>
+{% include "_codex_entry_modal.html" %}
+{% endblock %}

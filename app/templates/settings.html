@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field, alert, toggle, tip %}
+{% block title %}Settings · RP-Engine{% endblock %}
+{% block header %}{% include "_header.html" %}{% endblock %}
+{% block content %}
+<h1 class="mb-6 text-xl font-semibold text-zinc-100">Settings</h1>
+{{ alert(error) }}
+{% if saved %}{{ alert("Settings saved.", kind="success") }}{% endif %}
+
+<form method="post" action="/settings" class="space-y-6" autocomplete="off">
+  <section class="card space-y-5 p-6">
+    <div>
+      <h2 class="text-base font-semibold text-zinc-100">Language model</h2>
+      <p class="text-xs text-zinc-500">Any OpenAI-compatible API endpoint.</p>
+    </div>
+
+    {{ field("llm_provider", "Provider", value=settings.get('llm_provider', 'openrouter'), placeholder="openrouter",
+             help="A short label for the provider, e.g. openrouter, openai, or local.") }}
+
+    <div>
+      {{ field("llm_api_key", "API key", type="password", placeholder=("•••••••• (stored, leave blank to keep)" if settings.get('llm_api_key') else "sk-or-v1-..."),
+               tooltip="For security, the stored key is never sent back to the browser.",
+               help='Leave blank to keep the current key. Get an OpenRouter key at <a href="https://openrouter.ai/keys" target="_blank" rel="noopener" class="text-amber-500 hover:underline">openrouter.ai/keys</a>.') }}
+      {% if settings.get('llm_api_key') %}
+      <label class="mt-2 inline-flex items-center gap-2 text-xs text-zinc-400">
+        <input type="checkbox" name="clear_api_key" class="accent-amber-600"> Remove the stored key
+      </label>
+      {% endif %}
+    </div>
+
+    {{ field("llm_base_url", "Base URL", value=settings.get('llm_base_url', ''), placeholder="https://openrouter.ai/api/v1",
+             required=True, help="The API root, without a trailing /chat/completions.") }}
+    {{ field("llm_model", "Model ID", value=settings.get('llm_model', ''), placeholder="deepseek/deepseek-chat", required=True,
+             tooltip="The exact model identifier sent to the API.",
+             help='Browse IDs at <a href="https://openrouter.ai/models" target="_blank" rel="noopener" class="text-amber-500 hover:underline">openrouter.ai/models</a>.') }}
+  </section>
+
+  <section class="card space-y-5 p-6">
+    <div>
+      <h2 class="text-base font-semibold text-zinc-100">Narrator</h2>
+      <p class="text-xs text-zinc-500">Controls how the story is written.</p>
+    </div>
+    <div>
+      <label for="system_prompt" class="mb-1 flex items-center gap-2 text-sm font-medium text-zinc-300">
+        System prompt {{ tip("The current scene state and the STATUS tag rule are always appended automatically, so the status bar keeps working.") }}
+      </label>
+      <textarea id="system_prompt" name="system_prompt" rows="14" class="input font-mono text-xs leading-relaxed">{{ settings.get('system_prompt') or default_system_prompt }}</textarea>
+      <p class="mt-1 text-xs text-zinc-500">Defines setting, style, and realism rules. Clear the field and save to restore the built-in default.</p>
+    </div>
+    <div class="grid gap-5 sm:grid-cols-3">
+      {{ field("llm_temperature", "Temperature", type="number", value=settings.get('llm_temperature', '0.8'),
+               extra='step="0.05" min="0" max="2"', help="0-2. Higher is more creative.") }}
+      {{ field("llm_max_tokens", "Max reply tokens", type="number", value=settings.get('llm_max_tokens', '1200'),
+               extra='min="64" max="8192"', help="Upper limit per reply.") }}
+      {{ field("llm_history_limit", "History messages", type="number", value=settings.get('llm_history_limit', '40'),
+               extra='min="2" max="200"', tooltip="How many recent messages are sent as context. More means better memory but higher cost.",
+               help="Recent messages sent as context.") }}
+    </div>
+  </section>
+
+  <section class="card space-y-5 p-6">
+    <div>
+      <h2 class="text-base font-semibold text-zinc-100">Reading</h2>
+      <p class="text-xs text-zinc-500">How the narrator's prose is displayed.</p>
+    </div>
+    <div>
+      <label for="reader_font" class="mb-1 flex items-center gap-2 text-sm font-medium text-zinc-300">
+        Reader Font {{ tip("Changes apply instantly as a preview; save to keep them.") }}
+      </label>
+      <select id="reader_font" name="reader_font" class="input">
+        {% for value, label in [('sans', 'Sans-serif (default)'), ('serif', 'Serif'), ('mono', 'Mono')] %}
+        <option value="{{ value }}" {% if settings.get('reader_font', 'sans') == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <div class="prose-story mt-3 rounded-lg border border-zinc-800 p-4 text-sm">
+        <p>The lantern flickers as the innkeeper leans closer. <span class="dialogue">"You're not from around here, are you?"</span></p>
+      </div>
+    </div>
+  </section>
+  <script>
+    document.getElementById("reader_font").addEventListener("change", (e) => {
+      document.documentElement.dataset.readerFont = e.target.value;
+    });
+  </script>
+
+  <section class="card space-y-3 p-6">
+    <div>
+      <h2 class="text-base font-semibold text-zinc-100">Features</h2>
+      <p class="text-xs text-zinc-500">Turn engine features on or off.</p>
+    </div>
+    {{ toggle("status_bar_enabled", "Status bar", settings.get('status_bar_enabled') == 'true',
+              help="Shows the scene status pill in the header.") }}
+    {{ toggle("d20_enabled", "D20 dice rolls", settings.get('d20_enabled') == 'true',
+              help="Lets scenes resolve actions with a d20 roll.", tooltip="Rolls 1-20; outcomes can be shaped by the narrator.") }}
+    {{ toggle("image_generation_enabled", "Image generation", settings.get('image_generation_enabled') == 'true',
+              help="Allows generating images for Codex entries.") }}
+    {{ toggle("token_counter_enabled", "Token counter", settings.get('token_counter_enabled') == 'true',
+              help="Displays approximate token usage per message.", tooltip="Useful for tracking API costs. Off by default.") }}
+  </section>
+
+  <section class="card space-y-5 p-6">
+    <div>
+      <h2 class="text-base font-semibold text-zinc-100">Image generation</h2>
+      <p class="text-xs text-zinc-500">FLUX images for the Codex. Requires the Image generation feature above.</p>
+    </div>
+    <div>
+      <label for="image_provider" class="mb-1 flex items-center gap-2 text-sm font-medium text-zinc-300">Provider</label>
+      <select id="image_provider" name="image_provider" class="input">
+        {% for value, label in [('disabled', 'Disabled'), ('together', 'Together AI'), ('fal', 'Fal.ai'), ('comfyui', 'ComfyUI (self-hosted)')] %}
+        <option value="{{ value }}" {% if settings.get('image_provider', 'disabled') == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      {{ field("image_api_key", "Image API key", type="password", placeholder=("•••••••• (stored, leave blank to keep)" if settings.get('image_api_key') else "Together or Fal API key"),
+               tooltip="For security, the stored key is never sent back to the browser.",
+               help="Leave blank to keep the current key.") }}
+      {% if settings.get('image_api_key') %}
+      <label class="mt-2 inline-flex items-center gap-2 text-xs text-zinc-400">
+        <input type="checkbox" name="clear_image_api_key" class="accent-amber-600"> Remove the stored key
+      </label>
+      {% endif %}
+    </div>
+    {{ field("image_model", "Image model", value=settings.get('image_model', 'black-forest-labs/FLUX.1-schnell'),
+             placeholder="black-forest-labs/FLUX.1-schnell",
+             tooltip="Black Forest Labs IDs are mapped automatically to fal-ai/flux/schnell or fal-ai/flux/dev on Fal.",
+             help="e.g. black-forest-labs/FLUX.1-schnell (fast) or black-forest-labs/FLUX.1-dev (higher quality).") }}
+    {{ field("comfyui_base_url", "ComfyUI base URL", value=settings.get('comfyui_base_url', ''),
+             placeholder="http://192.168.1.10:8188",
+             tooltip="Must be reachable from the RP-Engine server. Inside Docker, localhost is the container itself.",
+             help="Only used by ComfyUI, which needs no API key.") }}
+    {{ field("comfyui_workflow_path", "ComfyUI workflow path", value=settings.get('comfyui_workflow_path', ''),
+             placeholder="/app/data/workflow.json",
+             tooltip="A file on the RP-Engine server. With Docker, put it in ./data and enter /app/data/<filename>.",
+             help="Workflow exported in API format, with {{PROMPT}} and optionally {{SEED}} as placeholders.") }}
+  </section>
+
+  <div class="flex justify-end">
+    <button type="submit" class="btn-primary">Save settings</button>
+  </div>
+</form>
+{% endblock %}

@@ -1,0 +1,74 @@
+<header id="app-header" class="app-header sticky top-0 z-40 border-b border-zinc-800/80 bg-[#0f1115]/90 backdrop-blur">
+  {# On <= 768px app.css wraps this row: ledger + nav on top, status bar as a slim tappable strip below. #}
+  <div class="app-header-inner mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
+    <a href="/" class="app-brand flex items-center gap-2 font-semibold tracking-tight text-zinc-100">
+      <span class="inline-block h-2.5 w-2.5 rounded-full bg-[#d97706]"></span>
+      <span class="hidden sm:inline">RP-Engine</span>
+    </a>
+
+    {% if settings.get('status_bar_enabled') == 'true' %}
+    {% if thread %}
+    {# One compact pill (location + balance); the full scene/ledger details live in #status-panel below. #}
+    <div class="status-slot flex min-w-0 flex-1 justify-center">
+      <button type="button" id="status-toggle" class="status-toggle" aria-haspopup="true" aria-expanded="false"
+              aria-controls="status-panel" title="Scene status & finances">
+        <span class="status-toggle-label">Status</span>
+        <span id="status-summary-location" class="status-summary truncate{% if not thread.current_location %} is-empty{% endif %}">
+          <span aria-hidden="true">📍</span> {{ thread.current_location or 'No location' }}</span>
+        <span id="ledger-summary" class="status-summary status-summary-money hidden">
+          <span aria-hidden="true">💰</span> <span id="ledger-pill-value"></span></span>
+        <span class="status-caret" aria-hidden="true">▾</span>
+      </button>
+    </div>
+    <div id="status-panel" class="status-panel hidden" role="region" aria-label="Scene status and finances">
+      <div class="status-panel-inner">
+        <section class="status-panel-section">
+          <p class="ledger-heading">Scene</p>
+          <dl class="status-grid" aria-live="polite">
+            {% for key, icon, label, value in [('location', '📍', 'Location', thread.current_location),
+                                               ('time', '⏰', 'Time', thread.current_time),
+                                               ('weather', '☀️', 'Weather', thread.current_weather)] %}
+            {# data-status rows are filled live by app.js; empty fields show a neutral placeholder. #}
+            <div class="status-row{% if not value %} is-empty{% endif %}" title="{{ label }}" data-status="{{ key }}">
+              <dt><span aria-hidden="true">{{ icon }}</span> {{ label }}</dt>
+              <dd>
+                <span class="status-value">{% if value %}{{ value }}{% else %}No {{ label|lower }} set{% endif %}</span>
+                {% if key == 'location' %}
+                <a id="status-codex-link" class="status-codex{% if not location_entry %} hidden{% endif %}"
+                   href="{% if location_entry %}/codex?entry={{ location_entry.id }}{% else %}#{% endif %}"
+                   title="{% if location_entry %}Open {{ location_entry.name }} in the Codex{% endif %}"
+                   aria-label="Open location in the Codex">📷</a>
+                {% endif %}
+              </dd>
+            </div>
+            {% endfor %}
+          </dl>
+        </section>
+        {# Finances: app.js fills it in and only shows it when the thread has ledger accounts. #}
+        <section id="ledger-widget" class="status-panel-section ledger-widget hidden" data-thread-id="{{ thread.id }}">
+          <p class="ledger-heading">Accounts</p>
+          <ul id="ledger-accounts" class="space-y-1.5"></ul>
+          <p class="ledger-heading mt-3">Recent transactions</p>
+          <ul id="ledger-transactions" class="space-y-1"></ul>
+        </section>
+      </div>
+    </div>
+    {% else %}
+    <div class="status-bar status-bar-idle min-w-0 flex-1 truncate rounded-full border border-zinc-800 bg-zinc-900/60 px-3 py-1 text-center text-xs text-zinc-400">
+      <span class="text-amber-500">●</span> No active scene
+    </div>
+    {% endif %}
+    {% else %}<div class="app-spacer flex-1"></div>{% endif %}
+
+    <nav class="app-nav flex items-center gap-2">
+      <span class="hidden items-center gap-1.5 text-xs text-zinc-400 md:flex">
+        <span class="h-2 w-2 rounded-full bg-emerald-500"></span>{{ user.username }}
+      </span>
+      <a href="/codex" class="btn-ghost{% if request.url.path.startswith('/codex') %} is-active{% endif %}">Codex</a>
+      <a href="/settings" class="btn-ghost">Settings</a>
+      <form method="post" action="/logout">
+        <button type="submit" class="btn-ghost">Logout</button>
+      </form>
+    </nav>
+  </div>
+</header>

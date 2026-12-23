@@ -1,0 +1,15 @@
+services:
+  clyrander:
+    build: .
+    container_name: clyrander-rp-engine
+    restart: unless-stopped
+    ports:
+      - "8095:8095"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - DATA_DIR=/app/data
+      # Optional: a fixed session signing key. If unset, one is generated in ./data/.secret_key
+      - SECRET_KEY=${SECRET_KEY:-}
+      # Set to "true" when served over HTTPS (e.g. behind a reverse proxy with TLS).
+      - COOKIE_SECURE=${COOKIE_SECURE:-false}

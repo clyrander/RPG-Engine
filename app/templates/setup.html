@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field, alert, tip %}
+{% block title %}Setup · RP-Engine{% endblock %}
+{% block main_class %}mx-auto max-w-xl px-4 py-10{% endblock %}
+{% block content %}
+<div class="mb-6 text-center">
+  <h1 class="text-2xl font-semibold text-zinc-100">Welcome to RP-Engine</h1>
+  <p class="mt-1 text-sm text-zinc-400">First-run setup. This wizard is locked permanently once it is completed.</p>
+</div>
+
+<ol class="mb-6 flex items-center justify-center gap-3 text-xs">
+  <li class="flex items-center gap-2 {{ 'text-amber-500' if step == 1 else 'text-zinc-500' }}">
+    <span class="flex h-6 w-6 items-center justify-center rounded-full border {{ 'border-amber-600' if step == 1 else 'border-zinc-700' }}">{{ '✓' if step > 1 else '1' }}</span>
+    Master admin
+  </li>
+  <li class="h-px w-8 bg-zinc-700"></li>
+  <li class="flex items-center gap-2 {{ 'text-amber-500' if step == 2 else 'text-zinc-500' }}">
+    <span class="flex h-6 w-6 items-center justify-center rounded-full border {{ 'border-amber-600' if step == 2 else 'border-zinc-700' }}">2</span>
+    LLM settings
+  </li>
+</ol>
+
+<div class="card p-6">
+  {{ alert(error) }}
+
+  {% if step == 1 %}
+  <form method="post" action="/setup/admin" class="space-y-5" autocomplete="off">
+    <h2 class="text-lg font-semibold text-zinc-100">Step 1 · Create master admin</h2>
+
+    {{ field("username", "Username", value=username, placeholder="e.g. gamemaster", required=True,
+             autocomplete="username", help="3-32 characters: letters, digits, dot, dash or underscore.") }}
+    {{ field("password", "Password", type="password", placeholder="At least " ~ min_password_length ~ " characters",
+             required=True, autocomplete="new-password",
+             help="Use a long, unique passphrase. It is stored as a bcrypt hash.",
+             extra='minlength="' ~ min_password_length ~ '"') }}
+    {{ field("password_confirm", "Confirm password", type="password", placeholder="Repeat the password",
+             required=True, autocomplete="new-password", help="Must match the password above.") }}
+
+    <div class="rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
+      <p class="mb-3 flex items-center gap-2 text-sm font-medium text-zinc-300">
+        Two-factor authentication
+        {{ tip("Scan with Google Authenticator, Authy, 1Password or any TOTP app. A code is required at every login.") }}
+      </p>
+      <div class="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
+        <img src="{{ qr_data_uri }}" alt="TOTP QR code" class="h-40 w-40 rounded-lg bg-white p-1">
+        <div class="text-xs text-zinc-400">
+          <p>1. Open your authenticator app and scan the QR code.</p>
+          <p class="mt-2">2. Can't scan? Enter this key manually:</p>
+          <code class="mt-1 block break-all rounded bg-[#0f1115] px-2 py-1 font-mono text-amber-500 select-all">{{ totp_secret }}</code>
+          <p class="mt-2">3. Enter the 6-digit code below to confirm.</p>
+        </div>
+      </div>
+    </div>
+
+    {{ field("totp_code", "Authenticator code", placeholder="123456", required=True, autocomplete="one-time-code",
+             help="The current 6-digit code from your app. This proves the QR code was scanned correctly.",
+             extra='inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7"') }}
+
+    <button type="submit" class="btn-primary w-full">Create admin &amp; continue</button>
+  </form>
+
+  {% elif needs_login %}
+  <h2 class="text-lg font-semibold text-zinc-100">Step 2 · Sign in to continue</h2>
+  <p class="mt-2 text-sm text-zinc-400">The admin account already exists. Sign in to finish the setup.</p>
+  <a href="/login" class="btn-primary mt-4 w-full">Go to login</a>
+
+  {% else %}
+  <form method="post" action="/setup/llm" class="space-y-5" autocomplete="off">
+    <h2 class="text-lg font-semibold text-zinc-100">Step 2 · Configure the LLM</h2>
+    <p class="text-sm text-zinc-400">RP-Engine uses an OpenAI-compatible API. OpenRouter is preconfigured. You can change everything later in Settings.</p>
+
+    {{ field("llm_api_key", "OpenRouter API key", type="password", value=settings.get('llm_api_key', ''),
+             placeholder="sk-or-v1-...", tooltip="Stored in the local SQLite database. Leave blank to add it later.",
+             help='Create one at <a href="https://openrouter.ai/keys" target="_blank" rel="noopener" class="text-amber-500 hover:underline">openrouter.ai/keys</a>.') }}
+    {{ field("llm_base_url", "Base URL", value=settings.get('llm_base_url') or 'https://openrouter.ai/api/v1',
+             placeholder="https://openrouter.ai/api/v1", required=True,
+             tooltip="Any OpenAI-compatible endpoint works, e.g. a local LM Studio or Ollama server.",
+             help="The API root, without a trailing /chat/completions.") }}
+    {{ field("llm_model", "Model ID", value=settings.get('llm_model') or 'deepseek/deepseek-chat',
+             placeholder="deepseek/deepseek-chat", required=True,
+             help='Browse available IDs at <a href="https://openrouter.ai/models" target="_blank" rel="noopener" class="text-amber-500 hover:underline">openrouter.ai/models</a>.') }}
+
+    <button type="submit" class="btn-primary w-full">Finish setup</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}
