@@ -486,6 +486,7 @@ class LoreEntry:
     latest_image: Optional[str] = None  # relative file_path of the newest image
     keywords: Optional[str] = None  # comma-separated aliases for chat-context matching
     long_desc: Optional[str] = None  # detailed description, preferred in the chat context
+    thread_id: Optional[int] = None  # owning campaign; None = global entry
 
     @property
     def context_desc(self) -> str:
@@ -503,7 +504,7 @@ class LoreEntry:
     def to_dict(self) -> dict:
         return {"id": self.id, "category": self.category, "name": self.name,
                 "short_desc": self.short_desc or "", "visual_prompt_base": self.visual_prompt_base or "",
-                "keywords": self.keywords or "", "long_desc": self.long_desc or "",
+                "keywords": self.keywords or "", "long_desc": self.long_desc or "", "thread_id": self.thread_id,
                 "image_count": self.image_count, "thumbnail_url": self.thumbnail_url,
                 "created_at": self.created_at, "updated_at": self.updated_at}
 
@@ -516,21 +517,34 @@ LORE_SELECT = (
 )
 
 
-async def list_lore_entries(category: Optional[str] = None) -> list[LoreEntry]:
+def _lore_scope(thread_id: Optional[int], include_global: bool) -> tuple[str, tuple]:
+    """SQL condition and parameters for a thread's entries; without a thread, every entry matches."""
+    if thread_id is None:
+        return "1 = 1", ()
+    if include_global:
+        return "(thread_id = ? OR thread_id IS NULL)", (thread_id,)
+    return "thread_id = ?", (thread_id,)
+
+
+async def list_lore_entries(category: Optional[str] = None, thread_id: Optional[int] = None,
+                            include_global: bool = True) -> list[LoreEntry]:
+    scope, params = _lore_scope(thread_id, include_global)
     async with get_db() as db:
         if category:
-            cur = await db.execute(f"{LORE_SELECT} WHERE e.category = ? ORDER BY e.name COLLATE NOCASE",
-                                   (category,))
+            cur = await db.execute(f"{LORE_SELECT} WHERE {scope} AND e.category = ? ORDER BY e.name COLLATE NOCASE",
+                                   (*params, category))
         else:
-            cur = await db.execute(f"{LORE_SELECT} ORDER BY e.category, e.name COLLATE NOCASE")
+            cur = await db.execute(f"{LORE_SELECT} WHERE {scope} ORDER BY e.category, e.name COLLATE NOCASE", params)
         rows = await cur.fetchall()
     return [LoreEntry(**dict(r)) for r in rows]
 
 
-async def list_lore_categories() -> list[str]:
+async def list_lore_categories(thread_id: Optional[int] = None, include_global: bool = True) -> list[str]:
     """Distinct categories currently present in the Codex, alphabetically."""
+    scope, params = _lore_scope(thread_id, include_global)
     async with get_db() as db:
-        cur = await db.execute("SELECT DISTINCT category FROM lore_entries ORDER BY category COLLATE NOCASE")
+        cur = await db.execute(f"SELECT DISTINCT category FROM lore_entries WHERE {scope} "
+                               "ORDER BY category COLLATE NOCASE", params)
         rows = await cur.fetchall()
     return [r[0] for r in rows]
 
@@ -542,24 +556,33 @@ async def get_lore_entry(entry_id: int) -> Optional[LoreEntry]:
     return LoreEntry(**dict(row)) if row else None
 
 
-async def find_lore_entry_by_name(name: Optional[str], category: Optional[str] = None) -> Optional[LoreEntry]:
-    """Case-insensitive exact name match (Unicode-aware, so 'café north' matches 'Café North')."""
+async def find_lore_entry_by_name(name: Optional[str], category: Optional[str] = None,
+                                  thread_id: Optional[int] = None,
+                                  include_global: bool = True) -> Optional[LoreEntry]:
+    """Case-insensitive exact name match (Unicode-aware, so 'café north' matches 'Café North').
+
+    With a thread, its own entry wins over a global one with the same name.
+    """
     needle = (name or "").strip().casefold()
     if not needle:
         return None
-    for entry in await list_lore_entries(category):
+    entries = await list_lore_entries(category, thread_id, include_global)
+    if thread_id is not None:
+        entries.sort(key=lambda e: e.thread_id is None)
+    for entry in entries:
         if entry.name.strip().casefold() == needle:
             return entry
     return None
 
 
 async def create_lore_entry(category: str, name: str, short_desc: str, visual_prompt_base: str,
-                            keywords: str = "", long_desc: str = "") -> LoreEntry:
+                            keywords: str = "", long_desc: str = "",
+                            thread_id: Optional[int] = None) -> LoreEntry:
     async with get_db() as db:
         cur = await db.execute(
-            "INSERT INTO lore_entries (category, name, short_desc, visual_prompt_base, keywords, long_desc) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (category, name, short_desc, visual_prompt_base, keywords, long_desc),
+            "INSERT INTO lore_entries (category, name, short_desc, visual_prompt_base, keywords, long_desc, thread_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (category, name, short_desc, visual_prompt_base, keywords, long_desc, thread_id),
         )
         await db.commit()
         entry_id = int(cur.lastrowid)
@@ -568,14 +591,15 @@ async def create_lore_entry(category: str, name: str, short_desc: str, visual_pr
 
 async def update_lore_entry(entry_id: int, category: str, name: str, short_desc: str,
                             visual_prompt_base: str, keywords: Optional[str] = None,
-                            long_desc: Optional[str] = None) -> Optional[LoreEntry]:
-    """Update an entry; `keywords`/`long_desc` set to None leave the stored values unchanged."""
+                            long_desc: Optional[str] = None,
+                            thread_id: Optional[int] = None) -> Optional[LoreEntry]:
+    """Update an entry; `keywords`/`long_desc`/`thread_id` set to None leave the stored values unchanged."""
     async with get_db() as db:
         await db.execute(
             "UPDATE lore_entries SET category = ?, name = ?, short_desc = ?, visual_prompt_base = ?, "
             "keywords = COALESCE(?, keywords), long_desc = COALESCE(?, long_desc), "
-            "updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-            (category, name, short_desc, visual_prompt_base, keywords, long_desc, entry_id),
+            "thread_id = COALESCE(?, thread_id), updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+            (category, name, short_desc, visual_prompt_base, keywords, long_desc, thread_id, entry_id),
         )
         await db.commit()
     return await get_lore_entry(entry_id)

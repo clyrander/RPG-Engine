@@ -207,7 +207,7 @@
 
     async function createEntry(member, looks) {
       const body = { category: "character", name: member.name, visual_prompt_base: looks,
-        short_desc: subtitle(member) };
+        short_desc: subtitle(member), thread_id: Number(page.dataset.threadId) };
       try {
         return await rpgApi("/api/lore", "POST", body);
       } catch (err) {

@@ -91,7 +91,8 @@ CREATE TABLE IF NOT EXISTS lore_entries (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     keywords TEXT DEFAULT '',
-    long_desc TEXT DEFAULT ''
+    long_desc TEXT DEFAULT '',
+    thread_id INTEGER NULL REFERENCES threads(id) ON DELETE CASCADE  -- NULL = global entry
 );
 CREATE INDEX IF NOT EXISTS idx_lore_entries_category ON lore_entries(category, name);
 CREATE TABLE IF NOT EXISTS lore_images (
@@ -211,6 +212,8 @@ LEDGER_COLUMN_MIGRATIONS: dict[str, list[tuple[str, str]]] = {
         ("keywords", "TEXT DEFAULT ''"),
         # Optional detailed description; preferred over short_desc in the chat context.
         ("long_desc", "TEXT DEFAULT ''"),
+        # Owning campaign; existing entries get NULL and stay global.
+        ("thread_id", "INTEGER NULL REFERENCES threads(id) ON DELETE CASCADE"),
     ],
     # Play mode: 'narrative' | 'party_rpg'. Existing threads become 'narrative'.
     "threads": [
@@ -298,6 +301,8 @@ async def init_db() -> None:
         await db.executescript(SCHEMA)
         await _migrate_free_text_categories(db)
         await _migrate_ledger_columns(db)
+        # Not in SCHEMA: that runs before the migration has added thread_id to an older table.
+        await db.execute("CREATE INDEX IF NOT EXISTS idx_lore_entries_thread ON lore_entries(thread_id)")
         await db.executemany(
             "INSERT OR IGNORE INTO system_settings (key, value, updated_at) "
             "VALUES (?, ?, CURRENT_TIMESTAMP)",

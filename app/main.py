@@ -270,7 +270,7 @@ async def index(request: Request):
     image_config = await images.load_config()
     return render(request, "index.html", user=user, settings=await models.get_all_settings(),
                   thread=thread, threads=await models.list_threads(user.id),
-                  location_entry=await models.find_lore_entry_by_name(thread.current_location),
+                  location_entry=await models.find_lore_entry_by_name(thread.current_location, thread_id=thread.id),
                   images_enabled=_images_configured(image_config),
                   messages=[m.to_dict() for m in messages if m.role != "system"])
 
@@ -287,7 +287,7 @@ async def party_page(thread_id: int, request: Request):
     if thread.mode != "party_rpg":
         return redirect(f"/?thread={thread.id}")
     return render(request, "party.html", user=user, settings=await models.get_all_settings(), thread=thread,
-                  location_entry=await models.find_lore_entry_by_name(thread.current_location))
+                  location_entry=await models.find_lore_entry_by_name(thread.current_location, thread_id=thread.id))
 
 
 @app.get("/threads/{thread_id}/world", response_class=HTMLResponse)
@@ -302,7 +302,7 @@ async def world_page(thread_id: int, request: Request):
     if thread.mode != "party_rpg":
         return redirect(f"/?thread={thread.id}")
     return render(request, "world.html", user=user, settings=await models.get_all_settings(), thread=thread,
-                  location_entry=await models.find_lore_entry_by_name(thread.current_location))
+                  location_entry=await models.find_lore_entry_by_name(thread.current_location, thread_id=thread.id))
 
 
 # --- Narrative API (JSON) --------------------------------------------------
@@ -483,23 +483,24 @@ def _mentions(haystack: str, terms: list[str]) -> bool:
 
 
 async def _match_lore_for_chat(new_message: str, history: list[models.Message],
-                               location: Optional[str]) -> list[models.LoreEntry]:
-    """Codex entries relevant to this turn, in priority order.
+                               location: Optional[str], thread_id: int) -> list[models.LoreEntry]:
+    """The thread's own and global Codex entries relevant to this turn, in priority order.
 
     Priority: the thread's current location, then entries mentioned in the new user message,
     then entries mentioned in the most recent history messages (newest first). Only entries
     with a description (long_desc, falling back to short_desc) are returned, capped by
     MAX_LORE_ENTRIES and MAX_LORE_CHARS.
     """
-    entries = [e for e in await models.list_lore_entries() if e.context_desc]
+    entries = [e for e in await models.list_lore_entries(thread_id=thread_id, include_global=True) if e.context_desc]
     if not entries:
         return []
     recent = [m.content or "" for m in history if m.role in ("user", "assistant")][-LORE_SCAN_MESSAGES:]
     # Newest first: the new user message, then history from newest to oldest.
     sources = [new_message or ""] + list(reversed(recent))
     haystacks = [s.casefold() for s in sources]
-    # Longer names first so "Annina Gisler" is ranked before a shorter, less specific entry.
-    entries.sort(key=lambda e: len(e.name), reverse=True)
+    # Longer names first so "Annina Gisler" is ranked before a shorter, less specific entry;
+    # on equal length the thread's own entries come before global ones.
+    entries.sort(key=lambda e: (-len(e.name), e.thread_id is None))
     terms = {e.id: _lore_terms(e) for e in entries}
 
     ordered: list[models.LoreEntry] = []
@@ -584,7 +585,7 @@ async def _run_turn(user: models.User, thread: models.Thread, content: str,
     history = await models.list_messages(thread.id, limit=history_limit + len(excluded))
     history = [m for m in history if m.id not in excluded][-history_limit:]
     try:
-        lore = await _match_lore_for_chat(content, history, base.get("location") or None)
+        lore = await _match_lore_for_chat(content, history, base.get("location") or None, thread.id)
     except Exception:  # lore is an enhancement; never block a turn on it
         logger.exception("Codex lore matching failed for thread %s", thread.id)
         lore = []
@@ -644,7 +645,7 @@ async def _run_turn(user: models.User, thread: models.Thread, content: str,
     except Exception:  # never lose the exchange over a party failure
         logger.exception("Party update failed for thread %s", thread.id)
     updated = await models.get_thread(thread.id, user.id)
-    location_entry = await models.find_lore_entry_by_name(updated.current_location)
+    location_entry = await models.find_lore_entry_by_name(updated.current_location, thread_id=thread.id)
     return {"user_message": user_msg.to_dict(), "assistant_message": reply_msg.to_dict(),
             "status": updated.status(), "status_updated": bool(parsed.status),
             "roll_requests": roll_requests,
@@ -966,13 +967,13 @@ def _parse_world(raw: str, scale: str) -> dict:
             "factions": _world_items(data.get("factions"), spec["factions"][1])}
 
 
-async def _save_world_lore(category: str, items: list[dict]) -> list[models.LoreEntry]:
-    """Store generated items in the Codex; an existing entry with the same name is reused unchanged."""
+async def _save_world_lore(category: str, items: list[dict], thread_id: int) -> list[models.LoreEntry]:
+    """Store generated items in the thread's Codex; its existing entry with the same name is reused unchanged."""
     entries = []
     for item in items:
-        entry = await models.find_lore_entry_by_name(item["name"], category)
+        entry = await models.find_lore_entry_by_name(item["name"], category, thread_id, include_global=False)
         entries.append(entry or await models.create_lore_entry(category, item["name"], item["short_desc"], "",
-                                                               item["keywords"]))
+                                                               item["keywords"], thread_id=thread_id))
     return entries
 
 
@@ -1035,8 +1036,8 @@ async def api_generate_world(thread_id: int, request: Request):
     except (llm.LLMError, ValueError) as exc:
         return _json_error(str(exc), 502)
 
-    entries = await _save_world_lore("location", generated["locations"])
-    await _save_world_lore("faction", generated["factions"])
+    entries = await _save_world_lore("location", generated["locations"], thread.id)
+    await _save_world_lore("faction", generated["factions"], thread.id)
     pins = [{"name": loc["name"], "short_desc": loc["short_desc"], "x": loc["x"], "y": loc["y"],
              "lore_entry_id": entry.id} for loc, entry in zip(generated["locations"], entries)]
     fields = {"name": name, "scale": scale, "tone": tone, "pitch": pitch, "summary": generated["summary"],
@@ -1079,18 +1080,19 @@ def _scene_summary(text: str) -> str:
     return cut[:cut.rfind(" ")] if " " in cut else cut
 
 
-async def _match_codex_entries(text: str, location: Optional[str]) -> list[models.LoreEntry]:
-    """Codex entries whose name appears (as a whole word, case-insensitively) in the text.
+async def _match_codex_entries(text: str, location: Optional[str], thread_id: int) -> list[models.LoreEntry]:
+    """The thread's own and global entries whose name appears (as a whole word, case-insensitively) in the text.
 
     The thread's current location is always considered first, so the setting stays consistent
     even when the narration does not name it. Longer names win (e.g. "Old Mill" before "Mill").
     """
     haystack = (text or "").casefold()
     matched: list[models.LoreEntry] = []
-    loc_entry = await models.find_lore_entry_by_name(location)
+    loc_entry = await models.find_lore_entry_by_name(location, thread_id=thread_id)
     if loc_entry:
         matched.append(loc_entry)
-    entries = sorted(await models.list_lore_entries(), key=lambda e: len(e.name), reverse=True)
+    entries = sorted(await models.list_lore_entries(thread_id=thread_id, include_global=True),
+                     key=lambda e: (-len(e.name), e.thread_id is None))
     for entry in entries:
         name = entry.name.strip().casefold()
         if len(name) < 3 or any(e.id == entry.id for e in matched):
@@ -1122,7 +1124,8 @@ async def api_illustrate_message(msg_id: int, request: Request):
         return _json_error("Image generation is not configured. Set it up in Settings.", 400)
 
     thread = await models.get_thread(message.thread_id, user.id)
-    entries = await _match_codex_entries(message.content, thread.current_location if thread else None)
+    entries = await _match_codex_entries(message.content, thread.current_location if thread else None,
+                                         message.thread_id)
     prompt = _scene_prompt(_scene_summary(message.content), entries)
     if not prompt:
         return _json_error("There is nothing in this reply to illustrate.", 400)
@@ -1166,21 +1169,45 @@ def _normalize_category(value: object) -> str:
     return " ".join(str(value or "").split()).lower()[:models.MAX_CATEGORY_LENGTH]
 
 
+async def _lore_thread(value: object, user: models.User):
+    """Resolve an optional thread_id to the user's thread (None if not given) or a JSON error response."""
+    if value is None or value == "":
+        return None
+    try:
+        thread_id = _clamped_int("thread_id", value, ID_LIMITS)
+    except ValueError as exc:
+        return _json_error(str(exc), 400)
+    return await models.get_thread(thread_id, user.id) or _json_error("Thread not found.", 404)
+
+
+async def _lore_name_taken(name: str, category: str, thread_id: Optional[int],
+                           entry_id: Optional[int] = None) -> bool:
+    """True if another entry in the same scope (that thread, or the global entries) has this name."""
+    entries = await models.list_lore_entries(category, thread_id, include_global=False)
+    return any(e.thread_id == thread_id and e.id != entry_id and e.name.strip().casefold() == name.casefold()
+               for e in entries)
+
+
 @app.get("/codex", response_class=HTMLResponse)
 async def codex_page(request: Request):
+    """All Codex entries, or with ?thread_id= only that campaign's entries plus the global ones."""
     user = await auth.get_current_user(request)
     if not user:
         return redirect("/login")
-    present = await models.list_lore_categories()
+    thread = await _lore_thread(request.query_params.get("thread_id"), user)
+    if isinstance(thread, Response):
+        return redirect("/codex")
+    thread_id = thread.id if thread else None
+    present = await models.list_lore_categories(thread_id)
     category = _normalize_category(request.query_params.get("category", "all"))
     if category not in present:
         category = "all"
-    entries = await models.list_lore_entries(None if category == "all" else category)
+    entries = await models.list_lore_entries(None if category == "all" else category, thread_id)
     open_entry = request.query_params.get("entry", "")
     image_config = await images.load_config()
     suggestions = sorted(set(present) | set(models.DEFAULT_LORE_CATEGORIES), key=str.casefold)
     return render(request, "codex.html", user=user, settings=await models.get_all_settings(),
-                  thread=None, entries=[e.to_dict() for e in entries], tabs=present,
+                  thread=None, codex_thread=thread, entries=[e.to_dict() for e in entries], tabs=present,
                   category=category, category_suggestions=suggestions,
                   open_entry=int(open_entry) if open_entry.isdigit() else None,
                   images_enabled=_images_configured(image_config))
@@ -1201,23 +1228,31 @@ async def api_create_lore(request: Request):
         return _json_error("Category is required.", 400)
     if not name:
         return _json_error("Name is required.", 400)
-    if await models.find_lore_entry_by_name(name, category):
+    thread = await _lore_thread(body.get("thread_id", request.query_params.get("thread_id")), user)
+    if isinstance(thread, Response):
+        return thread
+    thread_id = thread.id if thread else None
+    if await _lore_name_taken(name, category, thread_id):
         return _json_error(f"A {category} named '{name}' already exists.", 409)
     entry = await models.create_lore_entry(
         category, name, str(body.get("short_desc", "")).strip()[:500],
         str(body.get("visual_prompt_base", "")).strip()[:images.MAX_PROMPT_LENGTH],
         _normalize_keywords(body.get("keywords")),
-        str(body.get("long_desc") or "").strip()[:MAX_LONG_DESC_LENGTH])
+        str(body.get("long_desc") or "").strip()[:MAX_LONG_DESC_LENGTH], thread_id)
     logger.info("Lore entry %s (%s) created by '%s'", entry.id, category, user.username)
     return entry.to_dict()
 
 
 @app.get("/api/lore/{entry_id}")
 async def api_get_lore(entry_id: int, request: Request):
-    if not await auth.get_current_user(request):
+    user = await auth.get_current_user(request)
+    if not user:
         return _json_error("Not authenticated.", 401)
+    thread = await _lore_thread(request.query_params.get("thread_id"), user)
+    if isinstance(thread, Response):
+        return thread
     entry = await models.get_lore_entry(entry_id)
-    if not entry:
+    if not entry or (thread and entry.thread_id not in (None, thread.id)):
         return _json_error("Entry not found.", 404)
     return {**entry.to_dict(), "images": [i.to_dict() for i in await models.list_lore_images(entry_id)]}
 
@@ -1227,7 +1262,8 @@ async def api_update_lore(entry_id: int, request: Request):
     user = await auth.get_current_user(request)
     if not user:
         return _json_error("Not authenticated.", 401)
-    if not await models.get_lore_entry(entry_id):
+    existing = await models.get_lore_entry(entry_id)
+    if not existing:
         return _json_error("Entry not found.", 404)
     try:
         body = await request.json() or {}
@@ -1239,8 +1275,7 @@ async def api_update_lore(entry_id: int, request: Request):
         return _json_error("Category is required.", 400)
     if not name:
         return _json_error("Name is required.", 400)
-    clash = await models.find_lore_entry_by_name(name, category)
-    if clash and clash.id != entry_id:
+    if await _lore_name_taken(name, category, existing.thread_id, entry_id):
         return _json_error(f"A {category} named '{name}' already exists.", 409)
     # Accept both the stored field names and the descriptive aliases.
     short_desc = body.get("short_desc", body.get("short_description", ""))

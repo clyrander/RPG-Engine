@@ -16,11 +16,19 @@
 </div>
 {% endif %}
 
+{% if codex_thread %}
+<p class="mb-6 flex flex-wrap items-center gap-2 text-sm text-zinc-400">
+  <span class="role-badge is-player">Showing campaign + global entries</span>
+  <span>{{ codex_thread.title }}</span>
+  <a href="/codex" class="text-xs text-amber-500 hover:underline">Show all</a>
+</p>
+{% endif %}
+
 <nav class="mb-6 flex flex-wrap gap-2" aria-label="Categories">
-  <a href="/codex" class="codex-tab{% if category == 'all' %} is-active{% endif %}"
+  <a href="/codex{% if codex_thread %}?thread_id={{ codex_thread.id }}{% endif %}" class="codex-tab{% if category == 'all' %} is-active{% endif %}"
      {% if category == 'all' %}aria-current="page"{% endif %}>All</a>
   {% for key in tabs %}
-  <a href="/codex?category={{ key|urlencode }}"
+  <a href="/codex?category={{ key|urlencode }}{% if codex_thread %}&amp;thread_id={{ codex_thread.id }}{% endif %}"
      class="codex-tab{% if key == category %} is-active{% endif %}"
      {% if key == category %}aria-current="page"{% endif %}>{{ key|capitalize }}</a>
   {% endfor %}
@@ -57,6 +65,7 @@
 <div id="add-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="add-title">
   <form id="add-form" class="card w-full max-w-lg space-y-4 p-6">
     <h2 id="add-title" class="text-lg font-semibold text-zinc-100">New Codex entry</h2>
+    {% if codex_thread %}<input type="hidden" name="thread_id" value="{{ codex_thread.id }}">{% endif %}
     <div id="add-error" class="hidden rounded-lg border border-red-800/60 bg-red-950/40 px-3 py-2 text-sm text-red-300" role="alert"></div>
     <div>
       <label for="add-category" class="mb-1 block text-sm font-medium text-zinc-300">Category</label>
