@@ -4,7 +4,7 @@ A self-hosted, model-agnostic **Party RPG & narrative engine** built with FastAP
 
 Bring your own LLM (OpenRouter, local Ollama, or any OpenAI-compatible endpoint) and your own image generator (local ComfyUI, Together, or Fal). No subscriptions, no cloud lock-in, no content filters you didn't ask for.
 
-> **Disclaimer:** If anything breaks, take it up with Claude and Gemini. I just clicked approve in Cline and drank coffee.
+> **Disclaimer:** I'm just an electrician, not a software developer. I don't do DevOps — I just click approve in Cline, drink coffee, and hope it works. If anything breaks, take it up with Claude and Gemini.
 
 ## Features
 - **Two modes:** Classic `narrative` stories and full `party_rpg` campaigns.
@@ -17,8 +17,8 @@ Bring your own LLM (OpenRouter, local Ollama, or any OpenAI-compatible endpoint)
 ## Quick Start (Docker)
 
 ```bash
-git clone https://github.com/clyrander/rp-engine.git
-cd rp-engine
+git clone [https://github.com/clyrander/RPG-Engine.git](https://github.com/clyrander/RPG-Engine.git)
+cd RPG-Engine
 docker compose up -d --build
 ```
 
