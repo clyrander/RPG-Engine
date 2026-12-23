@@ -10,6 +10,7 @@ Bring your own LLM (OpenRouter, local Ollama, or any OpenAI-compatible endpoint)
 - **Two modes:** Classic `narrative` stories and full `party_rpg` campaigns.
 - **Character Creator & Party Panel:** Build your party with race, class, attributes, HP/AC tracking, and AI-generated portraits.
 - **d20 Dice & Turn Rollback:** Quick ability check buttons, clickable roll requests from the GM, and automatic HP/state rollback on regenerate.
+- **Levels, Inventory & Journal:** XP and level-ups, a shared silver purse, per-character items, and discovered clues, all updated by the GM as the story unfolds.
 - **World Creator & Maps:** Generate worlds from `small` to `gargantuan` with parchment maps, clickable pins, and automatic Codex import.
 - **Bring Your Own AI:** Works with any OpenAI-compatible LLM endpoint and supports local ComfyUI workflows for portraits, scenes, and maps.
 - **Self-hosted & Private:** Runs in a single Docker container with SQLite, local auth, and optional 2FA/TOTP.

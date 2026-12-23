@@ -74,6 +74,24 @@ When an action is risky and its outcome uncertain, request a die roll:
 - reason: what is being attempted.
 - Never roll or invent the result. End the reply before the outcome is decided and wait for it."""
 
+# Also only in 'party_rpg' threads. The tags are parsed by app/campaign_tags.py.
+CAMPAIGN_SYSTEM_PROMPT = """## Campaign tags
+When something below changes in the story, add the matching tag at the very end of the reply, one per line, in exactly this format with square brackets:
+[XP: +25]
+[GOLD: -2]
+[ITEM_ADD: "Name" | category | qty | notes | owner_name_or_party]
+[ITEM_USE: "Name" | qty]
+[CLUE: "Title" | type | content]
+- XP: awarded to every active party member for overcoming a challenge, good roleplay, or reaching a goal. Usually 10-50, up to 100 for a major victory. The engine handles levels; never announce a level-up yourself.
+- GOLD: the change in the shared party purse, counted in silver, e.g. -2 when paying or +15 when earning. Use this instead of the LEDGER tag for the party's own coins, never both for the same event.
+- ITEM_ADD: the party gains an item. category: one of weapon, armor, consumable, misc, valuable. notes: a few words, may be empty. owner: a name exactly as listed under Active Party, or party for the shared stash.
+- ITEM_USE: an item is used up, sold, lost, or given away. Use the name exactly as listed under Campaign state. Never use it for merely swinging a weapon or wearing armor.
+- CLUE: the party discovers a clue, document, letter, or rumor worth remembering. type: one of clue, document, letter, rumor. content: what they learned, or the full text of the document.
+- Only tag what actually happened in this reply. Never repeat a tag for something already listed under Campaign state, and never mention the tags in the prose.
+- Characters only have the silver and items listed under Campaign state. If they try to use or pay with something they lack, let the story reflect that."""
+
+CAMPAIGN_HEADER = "## Campaign state"
+
 PARTY_HEADER = "## Active Party"
 
 
@@ -98,15 +116,17 @@ def format_lore_line(name: str, category: str, short_desc: str) -> str:
 
 def build_system_prompt(custom_prompt: str | None, location: str | None, time: str | None,
                         weather: str | None, lore_lines: list[str] | None = None,
-                        mode: str = "narrative", party_lines: list[str] | None = None) -> str:
+                        mode: str = "narrative", party_lines: list[str] | None = None,
+                        campaign_state: str = "") -> str:
     """Combine the base prompt with relevant Codex lore and the current scene state.
 
-    With mode="party_rpg", the party rules and active party are added; `party_lines` is
-    ignored in every other mode.
+    With mode="party_rpg", the party and campaign rules, active party and `campaign_state` are
+    added; `party_lines` and `campaign_state` are ignored in every other mode.
     """
     base = (custom_prompt or "").strip() or DEFAULT_SYSTEM_PROMPT
     if mode == "party_rpg":
-        base = f"{base}\n\n{build_party_section(party_lines)}"
+        base = (f"{base}\n\n{build_party_section(party_lines)}\n\n{CAMPAIGN_SYSTEM_PROMPT}"
+                f"\n\n{CAMPAIGN_HEADER}\n{campaign_state}")
     unset = "Not yet established"
     location, time, weather = (v or unset for v in (location, time, weather))
     lore = f"{LORE_HEADER}\n" + "\n".join(lore_lines) + "\n\n" if lore_lines else ""

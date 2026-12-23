@@ -28,11 +28,11 @@
 {% endif %}
 
 {% if thread.mode == 'party_rpg' %}
+{% include "_party_nav.html" %}
 {# Compact party overview, filled by app.js. Sticks below the header while the story scrolls. #}
 <section id="party-panel" class="party-panel" data-thread-id="{{ thread.id }}" aria-label="Party">
   <ul id="party-panel-list" class="party-chips"><li class="party-note">Loading the party…</li></ul>
   <a href="/threads/{{ thread.id }}/party" class="btn-ghost shrink-0 text-xs">Manage</a>
-  <a href="/threads/{{ thread.id }}/world" class="btn-ghost shrink-0 text-xs">World</a>
 </section>
 {% endif %}
 

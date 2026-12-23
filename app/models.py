@@ -94,7 +94,7 @@ async def get_user_by_id(user_id: int) -> Optional[User]:
 # --- threads ---------------------------------------------------------------
 
 THREAD_COLUMNS = ('id, user_id, title, current_location, "current_time", current_weather, '
-                  'created_at, updated_at, mode')
+                  'created_at, updated_at, mode, silver')
 
 
 @dataclass
@@ -108,6 +108,7 @@ class Thread:
     created_at: str
     updated_at: str
     mode: str = "narrative"  # 'narrative' | 'party_rpg'
+    silver: int = 20  # shared party purse
 
     def status(self) -> dict[str, str]:
         return {"location": self.current_location or "", "time": self.current_time or "",
@@ -189,7 +190,7 @@ async def update_thread_status(thread_id: int, status: dict[str, str]) -> None:
 PARTY_MEMBER_FIELDS = (
     "lore_entry_id", "name", "role", "char_class", "race", "level", "hp_current", "hp_max", "ac",
     "attributes_json", "personality", "backstory", "secrets_or_goals", "appearance_tags",
-    "portrait_path", "is_active",
+    "portrait_path", "is_active", "xp", "xp_to_next",
 )
 
 
@@ -214,6 +215,8 @@ class PartyMember:
     portrait_path: Optional[str]
     is_active: bool
     created_at: str
+    xp: int = 0  # total XP; reaching xp_to_next raises the level
+    xp_to_next: int = 100
 
 
 def _party_member(row) -> PartyMember:
@@ -271,7 +274,9 @@ async def update_party_member(member_id: int, **fields) -> Optional[PartyMember]
 
 
 async def delete_party_member(member_id: int) -> None:
+    """Delete a member; their items fall back to the party stash (owner_id becomes NULL), unequipped."""
     async with get_db() as db:
+        await db.execute("UPDATE inventory_items SET equipped = 0 WHERE owner_id = ?", (member_id,))
         await db.execute("DELETE FROM party_members WHERE id = ?", (member_id,))
         await db.commit()
 
@@ -421,11 +426,12 @@ async def set_message_image(message_id: int, image_path: str) -> Optional[str]:
 
 
 async def rewind_turn(thread_id: int, message_ids: list[int], snapshot: Optional[dict]) -> list[str]:
-    """Atomically delete the given messages and, if a snapshot exists, restore status, ledger and party HP.
+    """Atomically delete the given messages and, if a snapshot exists, restore status, ledger, party HP
+    and the campaign state (XP, silver, items, clues).
 
     Returns the image paths attached to the deleted messages so the caller can remove the files.
     """
-    from . import ledger  # local import: ledger is a sibling data module
+    from . import campaign, ledger  # local import: sibling data modules
 
     async with get_db() as db:
         placeholders = ",".join("?" * len(message_ids))
@@ -441,6 +447,8 @@ async def rewind_turn(thread_id: int, message_ids: list[int], snapshot: Optional
                              (status.get("location") or None, status.get("time") or None,
                               status.get("weather") or None, thread_id))
             await ledger.restore_snapshot(db, thread_id, snapshot)
+            # Before the HP below: undoing a level-up lowers hp_max again.
+            await campaign.undo_effects(db, thread_id, snapshot.get("campaign", []))
             # Snapshots from before party support have no "party" key. hp_max may have been lowered since.
             for member in snapshot.get("party", []):
                 await db.execute("UPDATE party_members SET hp_current = MIN(?, hp_max) WHERE id = ? AND thread_id = ?",

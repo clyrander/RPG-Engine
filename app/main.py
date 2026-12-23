@@ -16,7 +16,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import auth, images, ledger, llm, models, rpg
+from . import auth, campaign, campaign_tags, images, ledger, llm, models, rpg
 from .database import IMAGES_DIR, init_db
 from .system_prompt import DEFAULT_SYSTEM_PROMPT, build_system_prompt, format_lore_line
 
@@ -305,6 +305,33 @@ async def world_page(thread_id: int, request: Request):
                   location_entry=await models.find_lore_entry_by_name(thread.current_location, thread_id=thread.id))
 
 
+async def _campaign_page(request: Request, thread_id: int, template: str) -> Response:
+    """A page that only party_rpg threads have; its data is loaded from the JSON API."""
+    user = await auth.get_current_user(request)
+    if not user:
+        return redirect("/login")
+    thread = await models.get_thread(thread_id, user.id)
+    if not thread:
+        return redirect("/")
+    if thread.mode != "party_rpg":
+        return redirect(f"/?thread={thread.id}")
+    return render(request, template, user=user, settings=await models.get_all_settings(), thread=thread,
+                  item_categories=campaign_tags.ITEM_CATEGORIES, clue_types=campaign_tags.CLUE_TYPES,
+                  location_entry=await models.find_lore_entry_by_name(thread.current_location, thread_id=thread.id))
+
+
+@app.get("/threads/{thread_id}/inventory", response_class=HTMLResponse)
+async def inventory_page(thread_id: int, request: Request):
+    """Party silver and everyone's items."""
+    return await _campaign_page(request, thread_id, "inventory.html")
+
+
+@app.get("/threads/{thread_id}/journal", response_class=HTMLResponse)
+async def journal_page(thread_id: int, request: Request):
+    """Discovered clues and documents, kept apart from the Codex."""
+    return await _campaign_page(request, thread_id, "journal.html")
+
+
 # --- Narrative API (JSON) --------------------------------------------------
 
 MAX_MESSAGE_LENGTH = 8000
@@ -424,6 +451,11 @@ async def api_update_message_text(thread_id: int, message_id: int, request: Requ
     content = ledger.strip_ledger_tags(llm.STATUS_RE.sub("", content)).strip()
     raw = msg.raw_content or ""
     hidden = [m.group(0) for m in llm.STATUS_RE.finditer(raw)] + [m.group(0) for m in ledger.LEDGER_RE.finditer(raw)]
+    if thread.mode == "party_rpg":
+        content, _ = campaign_tags.parse_campaign_tags(content)
+        hidden += [m.group(0) for m in campaign_tags.CAMPAIGN_TAG_RE.finditer(raw)]
+        if not content:
+            return _json_error("Message cannot be empty.", 400)
     raw_content = content + ("\n\n" + "\n".join(hidden) if hidden else "")
     updated = await models.update_message_content(msg.id, content, raw_content)
     logger.info("Thread %s: narrator message %s edited in place", thread.id, msg.id)
@@ -538,7 +570,7 @@ def format_party_line(member: models.PartyMember) -> str:
     """One party member line for the system prompt."""
     kind = " ".join(p.strip() for p in (member.race, member.char_class) if p and p.strip())
     parts = [f"- **{member.name.strip()}**" + (f" ({kind})" if kind else ""),
-             f"HP {member.hp_current}/{member.hp_max}, AC {member.ac}"]
+             f"Level {member.level}, HP {member.hp_current}/{member.hp_max}, AC {member.ac}"]
     for label, text in (("Personality", member.personality), ("Backstory", member.backstory),
                         ("Secrets/goals", member.secrets_or_goals)):
         text = " ".join((text or "").split())
@@ -593,7 +625,10 @@ async def _run_turn(user: models.User, thread: models.Thread, content: str,
         logger.info("Injecting %d Codex entr(ies) into thread %s: %s", len(lore), thread.id,
                     ", ".join(e.name for e in lore))
     is_party = thread.mode == "party_rpg"
-    party = await models.list_party_members(thread.id) if is_party else []
+    # On a regenerate/edit, this is the state from before the turn being replaced.
+    state = (await campaign.load_state(thread.id, snapshot.get("campaign") if snapshot else None)
+             if is_party else None)
+    party = [m for m in state.members if m.is_active] if state else []
     if snapshot:  # describe the party as it was before the turn being replaced
         pre_hp = {p["id"]: p["hp_current"] for p in snapshot.get("party", [])}
         for member in party:
@@ -601,7 +636,8 @@ async def _run_turn(user: models.User, thread: models.Thread, content: str,
     prompt = build_system_prompt(settings.get("system_prompt"), base.get("location") or None,
                                  base_time, base.get("weather") or None,
                                  [format_lore_line(e.name, e.category, e.context_desc) for e in lore],
-                                 mode=thread.mode, party_lines=[format_party_line(m) for m in party])
+                                 mode=thread.mode, party_lines=[format_party_line(m) for m in party],
+                                 campaign_state=campaign.format_state(state) if state else "")
     # Send raw assistant content so the model sees its own previous STATUS tags.
     llm_messages = [{"role": "system", "content": prompt}]
     llm_messages += [{"role": m.role, "content": m.raw_content or m.content}
@@ -617,8 +653,11 @@ async def _run_turn(user: models.User, thread: models.Thread, content: str,
         return _json_error(str(exc), 502)
     party_updates: list[dict] = []
     roll_requests: list[dict] = []
+    campaign_ops: list[dict] = []
+    campaign_events: list[dict] = []
     if is_party:
         parsed.text, party_updates, roll_requests = rpg.parse_rpg_tags(parsed.text)
+        parsed.text, campaign_ops = campaign_tags.parse_campaign_tags(parsed.text)
         if not parsed.text:
             return _json_error("The model replied with only hidden tags. Please try again.", 502)
 
@@ -644,11 +683,15 @@ async def _run_turn(user: models.User, thread: models.Thread, content: str,
         await _apply_party_updates(thread.id, party_updates)
     except Exception:  # never lose the exchange over a party failure
         logger.exception("Party update failed for thread %s", thread.id)
+    try:  # after the HP changes, so damage is taken before a level-up raises max HP
+        campaign_events = await campaign.apply_ops(thread.id, reply_msg.id, campaign_ops, new_time)
+    except Exception:  # never lose the exchange over a campaign failure
+        logger.exception("Campaign update failed for thread %s", thread.id)
     updated = await models.get_thread(thread.id, user.id)
     location_entry = await models.find_lore_entry_by_name(updated.current_location, thread_id=thread.id)
     return {"user_message": user_msg.to_dict(), "assistant_message": reply_msg.to_dict(),
             "status": updated.status(), "status_updated": bool(parsed.status),
-            "roll_requests": roll_requests,
+            "roll_requests": roll_requests, "campaign_events": campaign_events,
             "location_entry": ({"id": location_entry.id, "name": location_entry.name}
                                if location_entry else None)}
 
@@ -750,6 +793,50 @@ def _party_fields(body: dict) -> dict:
     return fields
 
 
+SILVER_LIMITS = (0, campaign_tags.MAX_SILVER)
+QTY_LIMITS = (1, campaign_tags.MAX_QTY)
+MAX_STARTING_ITEMS = 50
+
+
+def _one_of(label: str, value: object, allowed: tuple[str, ...]) -> str:
+    if value not in allowed:
+        raise ValueError(f"{label} must be one of: {', '.join(allowed)}.")
+    return value
+
+
+def _item_fields(body: dict) -> dict:
+    """Validated inventory_items columns (except owner_id) for the keys in `body`; raises ValueError."""
+    fields: dict = {}
+    if "name" in body:
+        fields["name"] = " ".join(str(body["name"] or "").split())[:campaign_tags.MAX_NAME_LENGTH]
+        if not fields["name"]:
+            raise ValueError("Item name is required.")
+    if "category" in body:
+        fields["category"] = _one_of("category", body["category"], campaign_tags.ITEM_CATEGORIES)
+    if "qty" in body:
+        fields["qty"] = _clamped_int("qty", body["qty"], QTY_LIMITS)
+    if "equipped" in body:
+        if not isinstance(body["equipped"], bool):
+            raise ValueError("equipped must be true or false.")
+        fields["equipped"] = body["equipped"]
+    if "notes" in body:
+        fields["notes"] = str(body["notes"] or "").strip()[:campaign_tags.MAX_NOTES_LENGTH]
+    return fields
+
+
+def _starting_gear(body: dict) -> tuple[list[dict], int]:
+    """Validated (starting_items, starting_silver) of a new party member; raises ValueError."""
+    raw = body.get("starting_items") or []
+    if not isinstance(raw, list) or not all(isinstance(i, dict) for i in raw):
+        raise ValueError("starting_items must be a list of items.")
+    if len(raw) > MAX_STARTING_ITEMS:
+        raise ValueError(f"A character can start with at most {MAX_STARTING_ITEMS} items.")
+    items = [_item_fields(i) for i in raw]
+    if any("name" not in i for i in items):
+        raise ValueError("Item name is required.")
+    return items, _clamped_int("starting_silver", body.get("starting_silver") or 0, SILVER_LIMITS)
+
+
 def _party_member_dict(member: models.PartyMember) -> dict:
     """JSON view of a member, with the ability scores as an object instead of a JSON string."""
     data = dataclasses.asdict(member)
@@ -792,7 +879,7 @@ async def api_list_party(thread_id: int, request: Request):
     if not thread:
         return _json_error("Thread not found.", 404)
     members = await models.list_party_members(thread.id, active_only=False)
-    return {"members": [_party_member_dict(m) for m in members]}
+    return {"members": [_party_member_dict(m) for m in members], "silver": thread.silver}
 
 
 @app.post("/api/threads/{thread_id}/party")
@@ -804,7 +891,9 @@ async def api_create_party_member(thread_id: int, request: Request):
     if not thread:
         return _json_error("Thread not found.", 404)
     try:
-        fields = _party_fields(await _json_object(request))
+        body = await _json_object(request)
+        fields = _party_fields(body)
+        items, silver = _starting_gear(body)
     except ValueError as exc:
         return _json_error(str(exc), 400)
     if "name" not in fields:
@@ -814,6 +903,9 @@ async def api_create_party_member(thread_id: int, request: Request):
     hp_max = fields.setdefault("hp_max", 10)
     fields["hp_current"] = min(fields.get("hp_current", hp_max), hp_max)  # new members start at full HP
     member = await models.create_party_member(thread.id, **fields)
+    if member.level > 1:
+        member = await models.update_party_member(member.id, **campaign.level_fields(member.level))
+    await campaign.add_starting_gear(thread.id, member.id, items, silver)
     logger.info("Thread %s: party member %s created by '%s'", thread.id, member.id, user.username)
     return _party_member_dict(member)
 
@@ -833,6 +925,8 @@ async def api_update_party_member(member_id: int, request: Request):
         return _json_error("Codex entry not found.", 400)
     if "hp_current" in fields or "hp_max" in fields:
         fields["hp_current"] = min(fields.get("hp_current", member.hp_current), fields.get("hp_max", member.hp_max))
+    if fields.get("level", member.level) != member.level:
+        fields.update(campaign.level_fields(fields["level"]))
     member = await models.update_party_member(member.id, **fields)
     logger.info("Party member %s updated by '%s'", member_id, user.username)
     return _party_member_dict(member)
@@ -847,6 +941,156 @@ async def api_delete_party_member(member_id: int, request: Request):
     await models.delete_party_member(member.id)
     logger.info("Party member %s deleted by '%s'", member_id, user.username)
     return {"deleted": member_id}
+
+
+# --- Inventory and journal API (JSON) ------------------------------------------
+
+async def _owned_thread(request: Request, thread_id: int):
+    """The user's thread or a JSON error response."""
+    user = await auth.get_current_user(request)
+    if not user:
+        return _json_error("Not authenticated.", 401)
+    return await models.get_thread(thread_id, user.id) or _json_error("Thread not found.", 404)
+
+
+async def _item_owner(body: dict, story_id: int) -> Optional[int]:
+    """The validated owner_id in `body` (None = party stash); raises ValueError."""
+    if body.get("owner_id") is None:
+        return None
+    member = await models.get_party_member(_clamped_int("owner_id", body["owner_id"], ID_LIMITS))
+    if not member or member.thread_id != story_id:
+        raise ValueError("Party member not found.")
+    return member.id
+
+
+@app.get("/api/threads/{thread_id}/inventory")
+async def api_list_inventory(thread_id: int, request: Request):
+    thread = await _owned_thread(request, thread_id)
+    if isinstance(thread, Response):
+        return thread
+    state = await campaign.load_state(thread.id)
+    return {"silver": state.silver, "items": state.items,
+            "members": [{"id": m.id, "name": m.name, "is_active": m.is_active} for m in state.members]}
+
+
+@app.post("/api/threads/{thread_id}/inventory")
+async def api_create_item(thread_id: int, request: Request):
+    """Add an item; the same item with the same owner is stacked."""
+    thread = await _owned_thread(request, thread_id)
+    if isinstance(thread, Response):
+        return thread
+    try:
+        body = await _json_object(request)
+        fields = _item_fields(body)
+        owner_id = await _item_owner(body, thread.id)
+        if "name" not in fields:
+            raise ValueError("Item name is required.")
+    except ValueError as exc:
+        return _json_error(str(exc), 400)
+    if owner_id is None:
+        fields["equipped"] = False
+    return await campaign.create_item(thread.id, owner_id, fields)
+
+
+@app.put("/api/threads/{thread_id}/silver")
+async def api_set_silver(thread_id: int, request: Request):
+    thread = await _owned_thread(request, thread_id)
+    if isinstance(thread, Response):
+        return thread
+    try:
+        silver = _clamped_int("silver", (await _json_object(request)).get("silver"), SILVER_LIMITS)
+    except ValueError as exc:
+        return _json_error(str(exc), 400)
+    await campaign.set_silver(thread.id, silver)
+    return {"silver": silver}
+
+
+@app.put("/api/inventory/{item_id}")
+async def api_update_item(item_id: int, request: Request):
+    """Update the given fields; an item moved to the party stash is unequipped."""
+    item = await campaign.get_item(item_id)
+    thread = await _owned_thread(request, item["story_id"] if item else 0)
+    if isinstance(thread, Response):
+        return thread
+    try:
+        body = await _json_object(request)
+        fields = _item_fields(body)
+        if "owner_id" in body:
+            fields["owner_id"] = await _item_owner(body, thread.id)
+    except ValueError as exc:
+        return _json_error(str(exc), 400)
+    if fields.get("owner_id", item["owner_id"]) is None:
+        fields["equipped"] = False
+    return await campaign.update_item(item_id, **fields)
+
+
+@app.delete("/api/inventory/{item_id}")
+async def api_delete_item(item_id: int, request: Request):
+    item = await campaign.get_item(item_id)
+    thread = await _owned_thread(request, item["story_id"] if item else 0)
+    if isinstance(thread, Response):
+        return thread
+    await campaign.delete_item(item_id)
+    return {"deleted": item_id}
+
+
+def _clue_fields(body: dict) -> dict:
+    """Validated clues columns for the keys present in `body`; raises ValueError."""
+    fields: dict = {}
+    if "title" in body:
+        fields["title"] = " ".join(str(body["title"] or "").split())[:campaign_tags.MAX_TITLE_LENGTH]
+        if not fields["title"]:
+            raise ValueError("Title is required.")
+    if "type" in body:
+        fields["type"] = _one_of("type", body["type"], campaign_tags.CLUE_TYPES)
+    if "content" in body:
+        fields["content"] = str(body["content"] or "").strip()[:campaign_tags.MAX_CONTENT_LENGTH]
+    return fields
+
+
+@app.get("/api/threads/{thread_id}/clues")
+async def api_list_clues(thread_id: int, request: Request):
+    thread = await _owned_thread(request, thread_id)
+    if isinstance(thread, Response):
+        return thread
+    return {"clues": (await campaign.load_state(thread.id)).clues}
+
+
+@app.post("/api/threads/{thread_id}/clues")
+async def api_create_clue(thread_id: int, request: Request):
+    thread = await _owned_thread(request, thread_id)
+    if isinstance(thread, Response):
+        return thread
+    try:
+        fields = _clue_fields(await _json_object(request))
+        if "title" not in fields:
+            raise ValueError("Title is required.")
+    except ValueError as exc:
+        return _json_error(str(exc), 400)
+    return await campaign.create_clue(thread.id, discovered_at=thread.current_time, **fields)
+
+
+@app.put("/api/clues/{clue_id}")
+async def api_update_clue(clue_id: int, request: Request):
+    clue = await campaign.get_clue(clue_id)
+    thread = await _owned_thread(request, clue["story_id"] if clue else 0)
+    if isinstance(thread, Response):
+        return thread
+    try:
+        fields = _clue_fields(await _json_object(request))
+    except ValueError as exc:
+        return _json_error(str(exc), 400)
+    return await campaign.update_clue(clue_id, **fields)
+
+
+@app.delete("/api/clues/{clue_id}")
+async def api_delete_clue(clue_id: int, request: Request):
+    clue = await campaign.get_clue(clue_id)
+    thread = await _owned_thread(request, clue["story_id"] if clue else 0)
+    if isinstance(thread, Response):
+        return thread
+    await campaign.delete_clue(clue_id)
+    return {"deleted": clue_id}
 
 
 @app.post("/api/rpg/roll")

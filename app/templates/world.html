@@ -8,10 +8,10 @@
     <h1 class="truncate font-serif text-2xl font-semibold text-zinc-100">{{ thread.title }}</h1>
   </div>
   <div class="flex items-center gap-2">
-    <a href="/threads/{{ thread.id }}/party" class="btn-ghost text-xs">Party</a>
     <a href="/?thread={{ thread.id }}" class="btn-ghost text-xs">← Back to the story</a>
   </div>
 </div>
+{% include "_party_nav.html" %}
 
 <div id="world-page" class="cc-theme grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" data-thread-id="{{ thread.id }}">
   <section aria-labelledby="world-title">

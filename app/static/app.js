@@ -213,6 +213,35 @@ function hpBar(member) {
   return bar;
 }
 
+const levelText = (member) => `Level ${member.level} · ${member.xp}/${member.xp_to_next} XP`;
+
+// Progress within the current level; the XP total itself never resets.
+function xpBar(member) {
+  const start = (member.level - 1) * 100;
+  const pct = ((member.xp - start) / Math.max(member.xp_to_next - start, 1)) * 100;
+  const bar = rpgEl("div", "xp-bar");
+  bar.title = levelText(member);
+  const fill = rpgEl("div", "xp-fill");
+  fill.style.width = `${Math.min(Math.max(pct, 0), 100)}%`;
+  bar.append(fill);
+  return bar;
+}
+
+// Changes the narrator's tags caused, listed under the reply; level-ups also pop up as a toast.
+function showCampaignEvents(entry, events) {
+  if (!events || !events.length) return;
+  const box = rpgEl("ul", "campaign-events");
+  box.append(...events.map((e) => rpgEl("li", `campaign-event is-${e.kind}`, e.kind === "level" ? `⭐ ${e.text}` : e.text)));
+  entry.append(box);
+  const levels = events.filter((e) => e.kind === "level");
+  if (!levels.length) return;
+  const toast = rpgEl("div", "level-toast");
+  toast.setAttribute("role", "status");
+  toast.append(rpgEl("strong", "", "Level up!"), ...levels.map((e) => rpgEl("p", "", e.text)));
+  document.body.append(toast);
+  setTimeout(() => toast.remove(), 8000);
+}
+
 // --- Party RPG: party panel and dice rolls in the story view ----------------------
 // Only rendered for party_rpg threads; every method is a no-op elsewhere.
 const partyPanel = (function initPartyPanel() {
@@ -285,9 +314,10 @@ const partyPanel = (function initPartyPanel() {
       const top = rpgEl("div", "party-chip-row");
       top.append(rpgEl("span", "party-chip-name", m.name), rpgEl("span", "party-chip-ac", `AC ${m.ac}`));
       const sub = rpgEl("div", "party-chip-row party-chip-sub");
-      sub.append(rpgEl("span", "truncate", m.char_class || "No class"),
+      sub.append(rpgEl("span", "truncate", `Lv ${m.level} ${m.char_class || ""}`),
         rpgEl("span", "shrink-0", `${m.hp_current}/${m.hp_max} HP`));
-      li.append(top, hpBar(m), sub);
+      li.title = levelText(m);
+      li.append(top, hpBar(m), sub, xpBar(m));
       return li;
     }) : [rpgEl("li", "party-note", "No party members yet. Choose Manage to create one.")]));
 
@@ -324,6 +354,7 @@ const partyPanel = (function initPartyPanel() {
       const data = await rpgApi(`/api/threads/${threadId}/party`);
       members = data.members.filter((m) => m.is_active);
       loaded = true;
+      document.getElementById("party-silver").textContent = data.silver;
       renderMembers();
       renderRequests();
     } catch (_) {
@@ -443,10 +474,48 @@ const partyPanel = (function initPartyPanel() {
     box.classList.toggle("hidden", !message);
   }
 
+  // Starting gear of a new character: the player's own items plus the selected equipment tags.
+  const gearName = document.getElementById("gear-name");
+  const gearQty = document.getElementById("gear-qty");
+  const gearCategory = document.getElementById("gear-category");
+  const gearList = document.getElementById("gear-list");
+  let gear = [];
+
+  function renderGear() {
+    gearList.replaceChildren(...gear.map((item) => {
+      const li = rpgEl("li", "", `${item.qty} × ${item.name} (${item.category})`);
+      li.append(button("Remove", item.name, "is-danger", () => { gear = gear.filter((i) => i !== item); renderGear(); }));
+      return li;
+    }));
+  }
+
+  function addGear() {
+    const name = gearName.value.trim();
+    if (!name) return;
+    gear.push({ name, qty: Math.max(Math.trunc(Number(gearQty.value)) || 1, 1), category: gearCategory.value });
+    gearName.value = "";
+    gearQty.value = 1;
+    renderGear();
+  }
+
+  function startingItems() {
+    addGear();  // an item typed but not yet added still counts
+    const tagged = [...form.querySelectorAll('[data-item-category][aria-pressed="true"]')].map(({ dataset }) => ({
+      name: dataset.tag.charAt(0).toUpperCase() + dataset.tag.slice(1), category: dataset.itemCategory, equipped: true }));
+    return [...tagged, ...gear];
+  }
+
+  document.getElementById("gear-add").addEventListener("click", () => { addGear(); gearName.focus(); });
+  [gearName, gearQty].forEach((el) => el.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); addGear(); gearName.focus(); }
+  }));
+
   // Fill the form with a member, or reset it for a new one.
   function openForm(member = null) {
     editing = member;
     form.reset();
+    gear = [];
+    renderGear();
     setError(formError, "");
     if (member) {
       FIELDS.forEach((key) => { form.elements[key].value = member[key] ?? ""; });
@@ -493,6 +562,7 @@ const partyPanel = (function initPartyPanel() {
 
     const vitals = rpgEl("div", "mb-1 mt-3 flex justify-between text-xs text-zinc-400");
     vitals.append(rpgEl("span", "", `HP ${member.hp_current}/${member.hp_max}`), rpgEl("span", "", `AC ${member.ac}`));
+    title.append(rpgEl("p", "text-xs text-zinc-400", levelText(member)));
 
     const stats = rpgEl("dl", "stat-grid mt-3");
     Object.keys(ABILITIES).forEach((key) => {
@@ -532,6 +602,8 @@ const partyPanel = (function initPartyPanel() {
     body.ac = Number(body.ac);
     body.attributes = {};
     form.querySelectorAll("[data-ability]").forEach((el) => { body.attributes[el.dataset.ability] = Number(el.value); });
+    if (target) delete body.starting_silver;
+    else body.starting_items = startingItems();
     // An unhurt member stays unhurt when max HP changes.
     if (target && target.hp_current === target.hp_max && body.hp_max !== target.hp_max) body.hp_current = body.hp_max;
     saveBtn.disabled = true;
@@ -955,7 +1027,7 @@ const partyPanel = (function initPartyPanel() {
       pair.prompt.remove();
       pair.reply.remove();
       appendMessage(data.user_message, false);
-      appendMessage(data.assistant_message);
+      showCampaignEvents(appendMessage(data.assistant_message), data.campaign_events);
       updateStatus(data.status, true);
       updateCodexLink(data.location_entry);
       ledgerWidget.refresh();
@@ -1047,7 +1119,7 @@ const partyPanel = (function initPartyPanel() {
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok) throw new Error(data.error || `Request failed (${resp.status}).`);
       pending.dataset.id = data.user_message.id;
-      appendMessage(data.assistant_message);
+      showCampaignEvents(appendMessage(data.assistant_message), data.campaign_events);
       updateStatus(data.status);
       updateCodexLink(data.location_entry);
       ledgerWidget.refresh();

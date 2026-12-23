@@ -68,6 +68,7 @@ CREATE TABLE IF NOT EXISTS threads (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     mode TEXT DEFAULT 'narrative',  -- 'narrative' | 'party_rpg'
+    silver INTEGER NOT NULL DEFAULT 20,  -- shared party purse
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_threads_user ON threads(user_id, updated_at);
@@ -157,6 +158,8 @@ CREATE TABLE IF NOT EXISTS party_members (
     portrait_path TEXT,
     is_active BOOLEAN DEFAULT 1,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    xp INTEGER NOT NULL DEFAULT 0,
+    xp_to_next INTEGER NOT NULL DEFAULT 100,
     FOREIGN KEY (thread_id) REFERENCES threads(id) ON DELETE CASCADE,
     FOREIGN KEY (lore_entry_id) REFERENCES lore_entries(id) ON DELETE SET NULL
 );
@@ -186,6 +189,31 @@ CREATE TABLE IF NOT EXISTS world_maps (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (thread_id) REFERENCES threads(id) ON DELETE CASCADE
 );
+-- story_id refers to threads. owner_id NULL = shared party stash, which also inherits the items
+-- of a removed party member.
+CREATE TABLE IF NOT EXISTS inventory_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    story_id INTEGER NOT NULL,
+    owner_id INTEGER DEFAULT NULL,
+    name TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'misc',  -- 'weapon' | 'armor' | 'consumable' | 'misc' | 'valuable'
+    qty INTEGER NOT NULL DEFAULT 1,
+    equipped BOOLEAN NOT NULL DEFAULT 0,
+    notes TEXT DEFAULT '',
+    FOREIGN KEY (story_id) REFERENCES threads(id) ON DELETE CASCADE,
+    FOREIGN KEY (owner_id) REFERENCES party_members(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_inventory_items_story ON inventory_items(story_id, owner_id);
+CREATE TABLE IF NOT EXISTS clues (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    story_id INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    type TEXT NOT NULL DEFAULT 'clue',  -- 'clue' | 'document' | 'letter' | 'rumor'
+    content TEXT NOT NULL DEFAULT '',
+    discovered_at TEXT DEFAULT CURRENT_TIMESTAMP,  -- in-game time when known
+    FOREIGN KEY (story_id) REFERENCES threads(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_clues_story ON clues(story_id, id);
 """
 
 # Columns that may be missing from ledger tables created by earlier development builds.
@@ -218,6 +246,12 @@ LEDGER_COLUMN_MIGRATIONS: dict[str, list[tuple[str, str]]] = {
     # Play mode: 'narrative' | 'party_rpg'. Existing threads become 'narrative'.
     "threads": [
         ("mode", "TEXT DEFAULT 'narrative'"),
+        ("silver", "INTEGER NOT NULL DEFAULT 20"),
+    ],
+    "party_members": [
+        ("level", "INTEGER DEFAULT 1"),
+        ("xp", "INTEGER NOT NULL DEFAULT 0"),
+        ("xp_to_next", "INTEGER NOT NULL DEFAULT 100"),
     ],
 }
 
@@ -301,6 +335,9 @@ async def init_db() -> None:
         await db.executescript(SCHEMA)
         await _migrate_free_text_categories(db)
         await _migrate_ledger_columns(db)
+        # Members created above level 1 before XP existed start at their own level's threshold.
+        await db.execute("UPDATE party_members SET xp = MAX(xp, (level - 1) * 100), xp_to_next = level * 100 "
+                         "WHERE level >= 1 AND xp_to_next != level * 100")
         # Not in SCHEMA: that runs before the migration has added thread_id to an older table.
         await db.execute("CREATE INDEX IF NOT EXISTS idx_lore_entries_thread ON lore_entries(thread_id)")
         await db.executemany(

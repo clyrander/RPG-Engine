@@ -7,9 +7,10 @@
 {% set images_ready = settings.get('image_generation_enabled') == 'true' and (
      (provider == 'comfyui' and settings.get('comfyui_base_url') and settings.get('comfyui_workflow_path'))
      or (provider in ('together', 'fal') and settings.get('image_api_key'))) %}
+{# With `tags` as a dict, each tag is also a starting item of the given inventory category. #}
 {% macro pills(target, label, tags) %}
 <div class="cc-pills" role="group" aria-label="{{ label }}" data-pills-for="{{ target }}">
-  {% for tag in tags %}<button type="button" class="cc-pill" aria-pressed="false" data-tag="{{ tag }}">{{ tag }}</button>{% endfor %}
+  {% for tag in tags %}<button type="button" class="cc-pill" aria-pressed="false" data-tag="{{ tag }}"{% if tags is mapping %} data-item-category="{{ tags[tag] }}"{% endif %}>{{ tag }}</button>{% endfor %}
 </div>
 {% endmacro %}
 
@@ -24,6 +25,8 @@
       <a class="cc-tab" href="#cc-appearance"><span>Appearance</span></a>
       <a class="cc-tab" href="#cc-attributes"><span>Attributes</span></a>
       <a class="cc-tab" href="#cc-party"><span>Party</span></a>
+      <a class="cc-tab" href="/threads/{{ thread.id }}/inventory"><span>Inventory</span></a>
+      <a class="cc-tab" href="/threads/{{ thread.id }}/journal"><span>Journal</span></a>
       <a class="cc-tab" href="/threads/{{ thread.id }}/world"><span>World Map</span></a>
     </nav>
     <p id="cc-counter" class="cc-counter"></p>
@@ -88,9 +91,36 @@
               <input id="pm-ac" name="ac" type="number" class="input" min="0" max="100" value="10" required>
             </div>
           </div>
-          {{ pills('pm-appearance', 'Style tags', ('plate armor', 'leather armor', 'arcane robes', 'hooded cloak',
-                   'longsword', 'twin daggers', 'longbow', 'gnarled staff')) }}
-          <p class="cc-hint">Style tags are added to the appearance tags.</p>
+          {{ pills('pm-appearance', 'Style tags', {'plate armor': 'armor', 'leather armor': 'armor', 'arcane robes': 'armor',
+                   'hooded cloak': 'armor', 'longsword': 'weapon', 'twin daggers': 'weapon', 'longbow': 'weapon',
+                   'gnarled staff': 'weapon'}) }}
+          <p class="cc-hint">Style tags are added to the appearance tags. A new character also starts with them equipped.</p>
+        </section>
+
+        {# Only for new characters; app.js sends it along when the character is created. #}
+        <section id="cc-gear" class="cc-section">
+          <h3 class="cc-section-title">Starting Gear</h3>
+          <div class="cc-gear-row">
+            <div>
+              <label for="gear-name" class="cc-label">Item</label>
+              <input id="gear-name" class="input" maxlength="120" placeholder="e.g. Healing potion">
+            </div>
+            <div>
+              <label for="gear-qty" class="cc-label">Qty</label>
+              <input id="gear-qty" type="number" class="input" min="1" max="9999" value="1">
+            </div>
+            <div>
+              <label for="gear-category" class="cc-label">Category</label>
+              <select id="gear-category" class="input">
+                {% for c in ('weapon', 'armor', 'consumable', 'misc', 'valuable') %}<option{% if c == 'misc' %} selected{% endif %}>{{ c }}</option>{% endfor %}
+              </select>
+            </div>
+          </div>
+          <button type="button" id="gear-add" class="btn-ghost mt-2 text-xs">Add item</button>
+          <ul id="gear-list" class="cc-gear-list"></ul>
+          <label for="pm-silver" class="cc-label mt-3">Starting silver</label>
+          <input id="pm-silver" name="starting_silver" type="number" class="input" min="0" max="1000000000" value="0">
+          <p class="cc-hint">Added to the shared party purse, which currently holds {{ thread.silver }} silver.</p>
         </section>
 
         <section class="cc-section">
@@ -377,6 +407,7 @@
       // While editing, "Save character" takes over from the submit button.
       byId("cc-save").disabled = !isEditing();
       byId("party-form-save").hidden = isEditing();
+      byId("cc-gear").hidden = isEditing();
       renderStage();
     }
 

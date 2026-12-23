@@ -1,0 +1,9 @@
+{# Campaign navigation for party_rpg threads. #}
+<nav class="party-nav" aria-label="Campaign">
+  {% for path, label in (('party', 'Party'), ('inventory', 'Inventory'), ('journal', 'Journal'), ('world', 'World')) %}
+  {% set url = '/threads/%s/%s'|format(thread.id, path) %}
+  <a href="{{ url }}" class="codex-tab{% if request.url.path == url %} is-active{% endif %}"{% if request.url.path == url %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+  <a href="/codex?thread_id={{ thread.id }}" class="codex-tab">Codex</a>
+  <span class="party-silver" title="Party silver"><span id="party-silver">{{ thread.silver }}</span> silver</span>
+</nav>

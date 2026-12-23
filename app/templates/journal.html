@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}Journal · {{ thread.title }} · RP-Engine{% endblock %}
+{% block header %}{% include "_header.html" %}{% endblock %}
+{% block content %}
+<div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+  <div class="min-w-0">
+    <p class="text-xs uppercase tracking-widest text-zinc-500">Journal</p>
+    <h1 class="truncate font-serif text-2xl font-semibold text-zinc-100">{{ thread.title }}</h1>
+  </div>
+  <a href="/?thread={{ thread.id }}" class="btn-ghost text-xs">← Back to the story</a>
+</div>
+{% include "_party_nav.html" %}
+
+<div id="journal-page" class="cc-theme grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" data-thread-id="{{ thread.id }}">
+  <div class="min-w-0">
+    <div id="clue-filters" class="cc-pills mb-4" role="group" aria-label="Filter by type">
+      <button type="button" class="cc-pill" data-type="" aria-pressed="true">all</button>
+      {% for t in clue_types %}<button type="button" class="cc-pill" data-type="{{ t }}" aria-pressed="false">{{ t }}</button>{% endfor %}
+    </div>
+    <div id="clue-error" class="cc-error mb-3 hidden" role="alert"></div>
+    <div id="clue-list" class="space-y-4"><p class="cc-hint">Loading the journal…</p></div>
+  </div>
+
+  <form id="clue-form" class="card space-y-3 p-5" autocomplete="off">
+    <h2 id="clue-form-title" class="cc-section-title">New entry</h2>
+    <div>
+      <label for="clue-title" class="cc-label">Title</label>
+      <input id="clue-title" name="title" class="input" maxlength="160" required>
+    </div>
+    <div>
+      <label for="clue-type" class="cc-label">Type</label>
+      <select id="clue-type" name="type" class="input">
+        {% for t in clue_types %}<option>{{ t }}</option>{% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="clue-content" class="cc-label">Content</label>
+      <textarea id="clue-content" name="content" rows="8" class="input leading-relaxed" maxlength="4000"></textarea>
+    </div>
+    <button type="submit" class="btn-primary w-full">Save entry</button>
+    <button type="button" id="clue-cancel" class="btn-ghost w-full" hidden>Cancel</button>
+  </form>
+</div>
+
+<script>
+  // app.js is deferred, so its helpers (rpgApi, rpgEl) exist once the DOM is ready.
+  document.addEventListener("DOMContentLoaded", () => {
+    const byId = (id) => document.getElementById(id);
+    const url = `/api/threads/${byId("journal-page").dataset.threadId}/clues`;
+    const form = byId("clue-form");
+    const filters = byId("clue-filters").querySelectorAll("button");
+    let clues = [];
+    let filter = "";
+    let editingId = null;
+
+    function showError(message) {
+      byId("clue-error").textContent = message || "";
+      byId("clue-error").classList.toggle("hidden", !message);
+    }
+
+    function openForm(clue = null) {
+      editingId = clue ? clue.id : null;
+      form.reset();
+      if (clue) ["title", "type", "content"].forEach((key) => { form.elements[key].value = clue[key]; });
+      byId("clue-form-title").textContent = clue ? "Edit entry" : "New entry";
+      byId("clue-cancel").hidden = !clue;
+    }
+
+    function button(label, clue, className, onClick) {
+      const btn = rpgEl("button", `btn-ghost py-1 text-xs ${className}`, label);
+      btn.type = "button";
+      btn.setAttribute("aria-label", `${label} ${clue.title}`);
+      btn.addEventListener("click", onClick);
+      return btn;
+    }
+
+    function card(clue) {
+      const article = rpgEl("article", "card p-4");
+      const head = rpgEl("div", "flex items-start justify-between gap-3");
+      head.append(rpgEl("h2", "break-words font-serif text-lg font-semibold", clue.title), rpgEl("span", "role-badge", clue.type));
+      const actions = rpgEl("div", "mt-3 flex justify-end gap-2");
+      actions.append(
+        button("Edit", clue, "", () => { openForm(clue); form.elements.title.focus(); }),
+        button("Delete", clue, "is-danger", async () => {
+          if (!confirm(`Delete "${clue.title}"?`)) return;
+          try {
+            await rpgApi(`/api/clues/${clue.id}`, "DELETE");
+            if (editingId === clue.id) openForm();
+            await load();
+          } catch (err) { showError(err.message); }
+        }));
+      article.append(head);
+      if (clue.discovered_at) article.append(rpgEl("p", "cc-hint", `Discovered: ${clue.discovered_at}`));
+      if (clue.content) article.append(rpgEl("p", "mt-2 whitespace-pre-line break-words text-sm leading-relaxed", clue.content));
+      article.append(actions);
+      return article;
+    }
+
+    function render() {
+      const shown = clues.filter((c) => !filter || c.type === filter);
+      byId("clue-list").replaceChildren(...(shown.length ? shown.map(card)
+        : [rpgEl("p", "card p-6 text-center text-sm", clues.length ? "No entries of this type." : "No clues or documents discovered yet.")]));
+    }
+
+    async function load() {
+      clues = (await rpgApi(url)).clues;
+      showError("");
+      render();
+    }
+
+    filters.forEach((btn) => btn.addEventListener("click", () => {
+      filter = btn.dataset.type;
+      filters.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+      render();
+    }));
+    byId("clue-cancel").addEventListener("click", () => openForm());
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(form).entries());
+      try {
+        if (editingId) await rpgApi(`/api/clues/${editingId}`, "PUT", body);
+        else await rpgApi(url, "POST", body);
+        openForm();
+        await load();
+      } catch (err) { showError(err.message); }
+    });
+
+    load().catch((err) => { byId("clue-list").replaceChildren(); showError(err.message); });
+  });
+</script>
+{% endblock %}

@@ -511,6 +511,34 @@
   .cc-theme .cc-form-panel { grid-row: auto; }
 }
 
+/* Party RPG: campaign navigation, XP, inventory and change notices */
+.party-nav { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: 1rem; }
+.party-silver { margin-left: auto; font-size: .8125rem; color: #fbbf24; }
+.xp-bar { height: .1875rem; margin-top: .25rem; overflow: hidden; border-radius: 9999px; background: #27272a; }
+.xp-fill { height: 100%; background: #6366f1; transition: width .4s; }
+.campaign-events { display: flex; flex-wrap: wrap; gap: .375rem; margin-top: 1rem; }
+.campaign-event {
+  border-radius: .5rem; border: 1px solid #27272a; background: #181a20; padding: .25rem .625rem;
+  font-size: .75rem; color: #a1a1aa; overflow-wrap: anywhere;
+}
+.campaign-event.is-level { flex-basis: 100%; border-color: #d97706; background: rgba(217, 119, 6, .15); padding: .5rem .75rem; font-size: .875rem; font-weight: 600; color: #fbbf24; }
+.level-toast {
+  position: fixed; top: 5rem; left: 50%; z-index: 60; width: max-content; max-width: calc(100vw - 2rem);
+  transform: translateX(-50%); border: 1px solid #d97706; border-radius: .75rem; background: #211a12;
+  padding: .75rem 1.25rem; text-align: center; font-size: .875rem; color: #e4e4e7; box-shadow: 0 14px 30px rgba(0, 0, 0, .5);
+}
+.level-toast strong { font-size: 1.125rem; color: #fbbf24; }
+.cc-theme .cc-gear-row { display: grid; grid-template-columns: minmax(0, 1fr) 4.5rem 7.5rem; gap: .5rem; }
+.cc-theme .cc-gear-list li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .375rem; font-size: .8125rem; overflow-wrap: anywhere; }
+.cc-theme .inv-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding: .625rem 0; }
+.cc-theme .inv-item + .inv-item { border-top: 1px solid var(--cc-bronze); }
+.cc-theme .inv-item.is-equipped strong { color: var(--cc-gold-light); }
+.cc-theme .inv-info { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; font-size: .875rem; }
+.cc-theme .inv-info .role-badge { margin-left: .5rem; }
+.cc-theme .inv-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; }
+.cc-theme .inv-qty { width: 4.5rem; padding: .25rem .5rem; }
+.cc-theme .inv-owner { width: 8.5rem; padding: .25rem .5rem; }
+
 /* Keep header permanently pinned */
 html, body { height: auto !important; min-height: 100vh !important; overflow-x: clip !important; }
 .app-header { position: fixed !important; top: 0 !important; left: 0 !important; right: 0 !important; z-index: 40 !important; transform: none !important; }

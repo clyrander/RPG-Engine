@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% block title %}Inventory · {{ thread.title }} · RP-Engine{% endblock %}
+{% block header %}{% include "_header.html" %}{% endblock %}
+{% block content %}
+<div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+  <div class="min-w-0">
+    <p class="text-xs uppercase tracking-widest text-zinc-500">Inventory</p>
+    <h1 class="truncate font-serif text-2xl font-semibold text-zinc-100">{{ thread.title }}</h1>
+  </div>
+  <a href="/?thread={{ thread.id }}" class="btn-ghost text-xs">← Back to the story</a>
+</div>
+{% include "_party_nav.html" %}
+
+<div id="inventory-page" class="cc-theme grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" data-thread-id="{{ thread.id }}">
+  <div class="min-w-0">
+    <div id="inv-error" class="cc-error mb-3 hidden" role="alert"></div>
+    <div id="inv-groups" class="space-y-6"><p class="cc-hint">Loading the inventory…</p></div>
+  </div>
+
+  <div class="space-y-6">
+    <form id="silver-form" class="card space-y-3 p-5">
+      <h2 class="cc-section-title">Party silver</h2>
+      <label for="silver-value" class="sr-only">Party silver</label>
+      <div class="flex gap-2">
+        <input id="silver-value" type="number" min="0" max="1000000000" class="input" value="{{ thread.silver }}" required>
+        <button type="submit" class="btn-ghost text-xs">Save</button>
+      </div>
+    </form>
+
+    <form id="item-form" class="card space-y-3 p-5" autocomplete="off">
+      <h2 class="cc-section-title">Add item</h2>
+      <div>
+        <label for="item-name" class="cc-label">Name</label>
+        <input id="item-name" name="name" class="input" maxlength="120" required>
+      </div>
+      <div class="cc-fields">
+        <div>
+          <label for="item-qty" class="cc-label">Qty</label>
+          <input id="item-qty" name="qty" type="number" min="1" max="9999" value="1" class="input" required>
+        </div>
+        <div>
+          <label for="item-category" class="cc-label">Category</label>
+          <select id="item-category" name="category" class="input">
+            {% for c in item_categories %}<option{% if c == 'misc' %} selected{% endif %}>{{ c }}</option>{% endfor %}
+          </select>
+        </div>
+      </div>
+      <div>
+        <label for="item-owner" class="cc-label">Carried by</label>
+        <select id="item-owner" name="owner_id" class="input"><option value="">Party stash</option></select>
+      </div>
+      <div>
+        <label for="item-notes" class="cc-label">Notes</label>
+        <input id="item-notes" name="notes" class="input" maxlength="300">
+      </div>
+      <button type="submit" class="btn-primary w-full">Add item</button>
+    </form>
+  </div>
+</div>
+
+<script>
+  // app.js is deferred, so its helpers (rpgApi, rpgEl) exist once the DOM is ready.
+  document.addEventListener("DOMContentLoaded", () => {
+    const byId = (id) => document.getElementById(id);
+    const api = `/api/threads/${byId("inventory-page").dataset.threadId}`;
+    const itemForm = byId("item-form");
+    let members = [];
+
+    function showError(message) {
+      byId("inv-error").textContent = message || "";
+      byId("inv-error").classList.toggle("hidden", !message);
+    }
+
+    // Run a change and redraw from the server, also after a failure.
+    async function change(action) {
+      let message = "";
+      try { await action(); } catch (err) { message = err.message; }
+      try { await load(); } catch (err) { message = message || err.message; }
+      showError(message);
+      return !message;
+    }
+
+    function ownerOptions(select, value) {
+      select.replaceChildren(new Option("Party stash", ""), ...members.map((m) => new Option(m.name, m.id)));
+      select.value = value ?? "";
+    }
+    const ownerId = (value) => (value === "" ? null : Number(value));
+
+    function itemRow(item) {
+      const update = (body) => change(() => rpgApi(`/api/inventory/${item.id}`, "PUT", body));
+      const li = rpgEl("li", `inv-item${item.equipped ? " is-equipped" : ""}`);
+      const info = rpgEl("div", "inv-info");
+      info.append(rpgEl("strong", "", item.name), rpgEl("span", "role-badge", item.category));
+      if (item.notes) info.append(rpgEl("p", "cc-hint", item.notes));
+
+      const qty = rpgEl("input", "input inv-qty");
+      qty.type = "number"; qty.min = 1; qty.max = 9999; qty.value = item.qty;
+      qty.setAttribute("aria-label", `Quantity of ${item.name}`);
+      qty.addEventListener("change", () => update({ qty: Number(qty.value) }));
+
+      const owner = rpgEl("select", "input inv-owner");
+      owner.setAttribute("aria-label", `Who carries ${item.name}`);
+      ownerOptions(owner, item.owner_id);
+      owner.addEventListener("change", () => update({ owner_id: ownerId(owner.value) }));
+
+      const controls = rpgEl("div", "inv-controls");
+      if (item.owner_id !== null) {
+        const equip = rpgEl("button", "cc-pill", item.equipped ? "Equipped" : "Equip");
+        equip.type = "button";
+        equip.setAttribute("aria-pressed", String(item.equipped));
+        equip.addEventListener("click", () => update({ equipped: !item.equipped }));
+        controls.append(equip);
+      }
+      const remove = rpgEl("button", "btn-ghost is-danger py-1 text-xs", "Remove");
+      remove.type = "button";
+      remove.setAttribute("aria-label", `Remove ${item.name}`);
+      remove.addEventListener("click", () => {
+        if (confirm(`Remove ${item.name}?`)) change(() => rpgApi(`/api/inventory/${item.id}`, "DELETE"));
+      });
+      controls.append(qty, owner, remove);
+      li.append(info, controls);
+      return li;
+    }
+
+    function group(title, items) {
+      const section = rpgEl("section", "card p-4");
+      const list = rpgEl("ul");
+      list.append(...(items.length ? items.map(itemRow) : [rpgEl("li", "cc-hint", "Nothing here.")]));
+      section.append(rpgEl("h2", "cc-section-title", title), list);
+      return section;
+    }
+
+    async function load() {
+      const data = await rpgApi(`${api}/inventory`);
+      members = data.members;
+      byId("silver-value").value = data.silver;
+      byId("party-silver").textContent = data.silver;
+      ownerOptions(byId("item-owner"), byId("item-owner").value);
+      byId("inv-groups").replaceChildren(
+        ...members.map((m) => group(m.is_active ? m.name : `${m.name} (inactive)`, data.items.filter((i) => i.owner_id === m.id))),
+        group("Party stash", data.items.filter((i) => i.owner_id === null)));
+    }
+
+    byId("silver-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      change(() => rpgApi(`${api}/silver`, "PUT", { silver: Number(byId("silver-value").value) }));
+    });
+
+    itemForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(itemForm).entries());
+      body.owner_id = ownerId(body.owner_id);
+      if (!await change(() => rpgApi(`${api}/inventory`, "POST", body))) return;
+      ["name", "notes"].forEach((key) => { itemForm.elements[key].value = ""; });
+      itemForm.elements.qty.value = 1;
+      itemForm.elements.name.focus();
+    });
+
+    load().catch((err) => { byId("inv-groups").replaceChildren(); showError(err.message); });
+  });
+</script>
+{% endblock %}
