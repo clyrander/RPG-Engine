@@ -226,6 +226,77 @@ CAMPAIGN_MIGRATIONS: tuple[Migration, ...] = (
         FROM npcs WHERE ABS(disposition) >= 5 AND name_key <> ''
         """,
     ),
+    # The world. It stays off in existing campaigns until the player sets it up. Seeds have
+    # 53 bits, so that JavaScript can read them exactly.
+    (
+        """
+        CREATE TABLE world (
+            id                INTEGER PRIMARY KEY CHECK (id = 1),
+            seed              INTEGER NOT NULL CHECK (seed BETWEEN 0 AND 9007199254740991),
+            generator_version INTEGER NOT NULL DEFAULT 1 CHECK (generator_version >= 1),
+            enabled           INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)),
+            q                 INTEGER NOT NULL DEFAULT 0 CHECK (q BETWEEN -10000 AND 10000),
+            r                 INTEGER NOT NULL DEFAULT 0 CHECK (r BETWEEN -10000 AND 10000),
+            minutes           INTEGER NOT NULL DEFAULT 480 CHECK (minutes >= 0),
+            ticks             INTEGER NOT NULL DEFAULT 0 CHECK (ticks >= 0),
+            tick_turn         INTEGER NOT NULL DEFAULT 0 CHECK (tick_turn >= 0)
+        ) STRICT
+        """,
+        "INSERT INTO world (id, seed) VALUES (1, random() & 9007199254740991)",
+        """
+        CREATE TABLE world_hexes (
+            q       INTEGER NOT NULL CHECK (q BETWEEN -10000 AND 10000),
+            r       INTEGER NOT NULL CHECK (r BETWEEN -10000 AND 10000),
+            turn_id INTEGER REFERENCES turns (id) ON DELETE CASCADE,
+            PRIMARY KEY (q, r)
+        ) STRICT
+        """,
+        "CREATE INDEX idx_world_hexes_turn ON world_hexes (turn_id)",
+        """
+        CREATE TABLE world_landmarks (
+            id       INTEGER PRIMARY KEY,
+            name     TEXT NOT NULL,
+            name_key TEXT NOT NULL UNIQUE,
+            kind     TEXT NOT NULL,
+            q        INTEGER NOT NULL CHECK (q BETWEEN -10000 AND 10000),
+            r        INTEGER NOT NULL CHECK (r BETWEEN -10000 AND 10000),
+            note     TEXT NOT NULL DEFAULT '',
+            source   TEXT NOT NULL CHECK (source IN ('generated', 'dm', 'player'))
+        ) STRICT
+        """,
+        """
+        CREATE TABLE world_realms (
+            id       INTEGER PRIMARY KEY,
+            name     TEXT NOT NULL,
+            name_key TEXT NOT NULL UNIQUE,
+            kind     TEXT NOT NULL,
+            note     TEXT NOT NULL DEFAULT '',
+            cell_x   INTEGER NOT NULL,
+            cell_y   INTEGER NOT NULL,
+            UNIQUE (cell_x, cell_y)
+        ) STRICT
+        """,
+        """
+        CREATE TABLE world_relations (
+            realm_a INTEGER NOT NULL REFERENCES world_realms (id) ON DELETE CASCADE,
+            realm_b INTEGER NOT NULL REFERENCES world_realms (id) ON DELETE CASCADE,
+            tension INTEGER NOT NULL CHECK (tension BETWEEN 0 AND 10),
+            PRIMARY KEY (realm_a, realm_b),
+            CHECK (realm_a < realm_b)
+        ) STRICT
+        """,
+        """
+        CREATE TABLE world_events (
+            id      INTEGER PRIMARY KEY,
+            kind    TEXT NOT NULL,
+            text    TEXT NOT NULL,
+            q       INTEGER NOT NULL CHECK (q BETWEEN -10000 AND 10000),
+            r       INTEGER NOT NULL CHECK (r BETWEEN -10000 AND 10000),
+            minutes INTEGER NOT NULL CHECK (minutes >= 0),
+            expires INTEGER NOT NULL CHECK (expires >= minutes)
+        ) STRICT
+        """,
+    ),
 )
 
 

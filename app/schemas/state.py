@@ -9,6 +9,7 @@ from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringCo
 from app.schemas.character import MAX_HP, Character
 from app.schemas.common import LlmModel, Name, Note
 from app.schemas.relationship import Relationship, RelationshipUpdates
+from app.schemas.world import Clock, Landmark, Position, Realms, Rumor
 from app.services.rules_engine import parse_dice
 
 MAX_AMOUNT = 1_000_000
@@ -138,3 +139,11 @@ class CampaignState(BaseModel):
     characters: list[Character] | None = None
     # None only in snapshots made before migration v7, until they are loaded.
     relationships: list[Relationship] | None = None
+    # The world. All None while it is off, and in snapshots made before migration v8. The
+    # seed never changes, except when the player starts another world.
+    world_seed: int | None = None
+    position: Position | None = None
+    clock: Clock | None = None
+    landmarks: list[Landmark] | None = None
+    realms: Realms | None = None
+    rumors: list[Rumor] | None = None

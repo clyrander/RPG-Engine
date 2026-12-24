@@ -52,7 +52,7 @@ def turns_played(conn: sqlite3.Connection) -> int:
     return conn.execute("SELECT COUNT(*) FROM turns WHERE status = 'complete'").fetchone()[0]
 
 
-def _number_of_turn(conn: sqlite3.Connection, turn_id: int) -> int:
+def number_of_turn(conn: sqlite3.Connection, turn_id: int) -> int:
     """The number a turn has once completed. Turns complete in id order."""
     earlier = conn.execute(
         "SELECT COUNT(*) FROM turns WHERE status = 'complete' AND id < ?", (turn_id,)
@@ -242,7 +242,7 @@ def apply_updates(
             grouped.setdefault((holder, target), []).append(update)
     if not grouped:
         return
-    now = _number_of_turn(conn, turn_id)
+    now = number_of_turn(conn, turn_id)
     stored = {(item.name_key, item.target_key): item for item in read_all(conn)}
     for (holder, target_key), group in grouped.items():
         new = Relationship(

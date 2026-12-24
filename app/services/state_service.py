@@ -23,7 +23,12 @@ from app.schemas.game import (
     UndoOut,
 )
 from app.schemas.state import CampaignState, ItemChange, NpcUpdate, StateChanges
-from app.services import character_service, party_service, relationship_service
+from app.services import (
+    character_service,
+    party_service,
+    relationship_service,
+    world_service,
+)
 from app.services.names import name_key
 
 AMBIENCE_TRACKS = frozenset({"tavern", "harbor_night", "dungeon", "combat"})
@@ -40,7 +45,13 @@ PART_NAMES = {
     "npcs": "people",
     "characters": "characters",
     "relationships": "relationships",
+    "position": "where the party is",
+    "clock": "time",
+    "landmarks": "places",
+    "realms": "realms",
+    "rumors": "rumors",
 }
+WORLD_PARTS = frozenset({"position", "clock", "landmarks", "realms", "rumors"})
 
 
 def _clamp(value: int, low: int, high: int) -> int:
@@ -59,6 +70,7 @@ def _read_without_journal(conn: sqlite3.Connection) -> CampaignState:
         journal=[],
         characters=character_service.read_all(conn),
         relationships=relationship_service.read_all(conn),
+        **world_service.read_parts(conn),
     )
 
 
@@ -365,11 +377,16 @@ def plan_rollback(conn: sqlite3.Connection, turn_id: int) -> Rollback:
         raise Conflict("This turn has no saved state to return to")
 
     before = _load_snapshot(latest["state_before"])
-    # A snapshot from before characters existed says nothing about them.
-    known = [part for part in PART_NAMES if part != "characters" or before.characters is not None]
+    now = _read_without_journal(conn)
+    # A snapshot from before characters existed says nothing about them, and one from
+    # another world, or from when there was none, says nothing about this one.
+    unknown = set() if before.characters is not None else {"characters"}
+    if before.world_seed is None or before.world_seed != now.world_seed:
+        unknown |= WORLD_PARTS
+    known = [part for part in PART_NAMES if part not in unknown]
     if latest["state_after"] is None:
         return Rollback(before, tuple(known), None)
-    after, now = _load_snapshot(latest["state_after"]), _read_without_journal(conn)
+    after = _load_snapshot(latest["state_after"])
     parts = [part for part in known if getattr(before, part) != getattr(after, part)]
     edited = [part for part in parts if getattr(after, part) != getattr(now, part)]
     return Rollback(before, tuple(parts), tuple(edited))
@@ -461,6 +478,8 @@ def roll_back(conn: sqlite3.Connection, turn_id: int, *, discard_edits: bool = F
             character_service.replace_all(conn, before.characters or [])
         if "relationships" in plan.parts:
             relationship_service.replace_all(conn, before.relationships or [])
+        world_parts = WORLD_PARTS.intersection(plan.parts)
+        world_service.restore(conn, world_parts, {p: getattr(before, p) for p in world_parts})
         _follow_renames(conn, plan, now)
     except (sqlite3.IntegrityError, OverflowError) as exc:
         raise Conflict("The saved state for this turn is damaged") from exc

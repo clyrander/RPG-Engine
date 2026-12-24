@@ -31,6 +31,7 @@ from app.services import (
     character_service,
     relationship_service,
     scene_image_service,
+    world_service,
 )
 from app.services.image_files import IMAGE_EXTENSIONS, SIGNATURE_BYTES, image_matches
 
@@ -262,6 +263,15 @@ def _check_relationships(path: Path) -> None:
         raise InvalidArchive("The campaign contains an invalid relationship") from exc
 
 
+def _check_world(path: Path) -> None:
+    """The schema cannot check names and kinds, and a bad one would break every turn."""
+    try:
+        with open_db(path) as conn:
+            world_service.check_all(conn)
+    except (ValueError, sqlite3.Error) as exc:
+        raise InvalidArchive("The campaign contains an invalid world") from exc
+
+
 def _check_scene_images(campaign: Path) -> None:
     """The schema cannot check filenames, which must not point outside the folder."""
     try:
@@ -306,6 +316,7 @@ def import_campaign(
             raise InvalidArchive("The campaign database could not be upgraded") from exc
         _check_characters(staged / DB_FILENAME)
         _check_relationships(staged / DB_FILENAME)
+        _check_world(staged / DB_FILENAME)
         _check_scene_images(staged)
 
         campaign = campaign_service.install(
