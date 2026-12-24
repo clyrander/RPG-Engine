@@ -17,6 +17,17 @@ export function button(text, label, onClick, className = "") {
   return node;
 }
 
+/** A list of [label, value] pairs. */
+export function stats(pairs, className = "stats") {
+  const list = element("dl", className);
+  for (const [label, value] of pairs) {
+    const pair = element("div", "");
+    pair.append(element("dt", "", label), element("dd", "", value));
+    list.append(pair);
+  }
+  return list;
+}
+
 export function actions(...buttons) {
   const row = element("div", "actions");
   row.append(...buttons);

@@ -1,0 +1,64 @@
+{% set abilities = {"STR": "Strength", "DEX": "Dexterity", "CON": "Constitution", "INT": "Intelligence", "WIS": "Wisdom", "CHA": "Charisma"} %}
+<form id="character-form" class="card stack" autocomplete="off" hidden>
+  <label>Name <input name="name" required maxlength="120"></label>
+  <label>Role
+    <select name="role">
+      <option value="pc">Player character</option>
+      <option value="companion">Companion</option>
+      <option value="npc">NPC</option>
+    </select>
+  </label>
+  <div class="field-grid">
+    <label class="wide">Class <select name="class_name"></select></label>
+    <label>Level <input name="level" type="number" min="1" max="20" value="1" required inputmode="numeric"></label>
+  </div>
+  <label>Subclass <input name="subclass" maxlength="120" list="subclass-options" placeholder="Chosen at level 3"></label>
+  <datalist id="subclass-options"></datalist>
+
+  <fieldset>
+    <legend>Ability scores</legend>
+    <div class="field-grid">
+      {% for short, name in abilities.items() %}
+      <label><abbr title="{{ name }}">{{ short }}</abbr> <input name="ability-{{ short }}" type="number" min="1" max="30" value="10" required inputmode="numeric"></label>
+      {% endfor %}
+    </div>
+    <button id="standard-array" type="button">Standard Array</button>
+  </fieldset>
+
+  <label>Armor class <input name="ac" type="number" min="0" max="99" value="10" required inputmode="numeric"></label>
+
+  <fieldset id="character-edit-fields" hidden disabled>
+    <legend>Current state</legend>
+    <div class="field-grid">
+      <label>HP <input name="hp_current" type="number" min="0" max="9999" required inputmode="numeric"></label>
+      <label>Max HP <input name="hp_max" type="number" min="1" max="9999" required inputmode="numeric"></label>
+      <label>Temp HP <input name="temp_hp" type="number" min="0" max="9999" required inputmode="numeric"></label>
+      <label>Hit dice <input name="hit_dice_remaining" type="number" min="0" required inputmode="numeric"></label>
+      <label class="wide">XP <input name="xp" type="number" min="0" max="1000000000" required inputmode="numeric"></label>
+    </div>
+    <p id="slot-title" class="muted small">Spell slots left</p>
+    <div id="slot-fields" class="field-grid"></div>
+    <p class="muted small">Saving throw proficiencies</p>
+    <div class="field-grid">
+      {% for short, name in abilities.items() %}
+      <label class="check"><input name="save-{{ short }}" type="checkbox"> <abbr title="{{ name }}">{{ short }}</abbr></label>
+      {% endfor %}
+    </div>
+    <label>Features, one per line <textarea name="unlocked_features" rows="6"></textarea></label>
+  </fieldset>
+
+  <details>
+    <summary>Skills</summary>
+    <p id="skill-hint" class="muted small"></p>
+    <div id="skill-fields" class="field-pairs"></div>
+  </details>
+
+  <label>Spells, one per line <textarea name="spells" rows="3" placeholder="Fireball&#10;2 A spell of my own"></textarea></label>
+  <p class="muted small">Start with the spell level for spells of your own. Cantrips are level 0.</p>
+  <label>Appearance <textarea name="visual_prompt" rows="2" maxlength="2000" placeholder="In English, for the pictures to come"></textarea></label>
+  <label>Attitude towards the party <textarea name="trust_note" rows="2" maxlength="2000"></textarea></label>
+  <div class="actions">
+    <button id="character-save" class="primary">Create</button>
+    <button id="character-cancel" type="button">Cancel</button>
+  </div>
+</form>

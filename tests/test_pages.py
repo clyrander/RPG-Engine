@@ -4,6 +4,8 @@ import re
 
 import pytest
 
+from app.schemas.character import CharacterCreate, CharacterUpdate
+from app.services.rules_engine import ABILITIES
 from app.services.state_service import AMBIENCE_TRACKS
 
 
@@ -35,8 +37,10 @@ def test_game_page_needs_a_session_and_a_campaign(client):
     html = client.get("/play/veleria").text
     assert "/static/js/app.js" in html
     assert not re.search(r"<style|\sstyle=|\son\w+=|<script(?![^>]*\ssrc=)", html)
-    scripts = ("app.js", "bubbles.js", "coins.js", "dom.js", "drawers.js", "journal.js")
-    for script in scripts:
+    # These must include every module that app.js loads.
+    scripts = ("app", "api", "bubbles", "characterform", "characters", "coins", "dom")
+    scripts += ("drawers", "journal")
+    for script in (f"{name}.js" for name in scripts):
         response = client.get(f"/static/js/{script}")
         assert response.status_code == 200
         # A missing element would stop the whole page from working.
@@ -44,6 +48,19 @@ def test_game_page_needs_a_session_and_a_campaign(client):
             assert f'id="{element_id}"' in html, f"{script} needs #{element_id}"
     client.cookies.clear()
     assert location(client, "/play/veleria") == "/login"
+
+
+def test_character_form_has_every_field(client):
+    client.post("/api/campaigns", json={"display_name": "Veleria"})
+    html = client.get("/play/veleria").text
+    names = set(re.findall(r'\sname="([\w-]+)"', html))
+    # These are split over several fields, some of which are made by the script.
+    split = {"abilities", "skill_proficiencies", "expertise", "save_proficiencies"}
+    split |= {"spell_slots_used"}
+    fields = {*CharacterCreate.model_fields, *CharacterUpdate.model_fields} - split
+    assert fields <= names
+    for ability in ABILITIES:
+        assert {f"ability-{ability}", f"save-{ability}"} <= names
 
 
 def test_fonts_are_self_hosted_with_their_licences(anon):

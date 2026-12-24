@@ -6,6 +6,10 @@
   <header class="topbar">
     <h1 id="campaign-name">Campaign</h1>
     <button id="coins-button" class="coins-badge" type="button" title="Coins" hidden></button>
+    <button id="party-button" class="drawer-button" type="button" aria-label="Party" title="Party" aria-controls="drawer" aria-expanded="false" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20v-1a6.5 6.5 0 0 1 13 0v1zM15.5 4.2a3.5 3.5 0 0 1 0 6.6M18 13.5a6.5 6.5 0 0 1 3.5 5.5v1h-3"/></svg>
+      <span>Party</span>
+    </button>
     <button id="inventory-button" class="drawer-button" type="button" aria-label="Inventory" title="Inventory" aria-controls="drawer" aria-expanded="false" disabled>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V10a7 7 0 0 1 14 0v11zM9 3.5V2h6v1.5M8.5 21v-7h7v7M9 9.5h6"/></svg>
       <span>Inventory</span>
@@ -31,8 +35,9 @@
     </div>
   </form>
 
-  <dialog id="drawer" class="drawer" aria-label="Inventory and journal">
+  <dialog id="drawer" class="drawer" aria-label="Party, inventory and journal">
     <header class="drawer-header">
+      <h2 id="party-title" hidden>Party</h2>
       <h2 id="inventory-title">Inventory</h2>
       <div id="journal-tabs" class="actions" hidden>
         <button id="journal-tab" type="button">Journal</button>
@@ -41,6 +46,13 @@
       <button id="drawer-close" type="button" aria-label="Close" title="Close">✕</button>
     </header>
     <p id="drawer-error" class="error" role="alert" hidden></p>
+
+    <section id="party-view" class="drawer-view" hidden>
+      <button id="character-add" type="button">Add character</button>
+      {% include "character_form.html" %}
+      <p id="party-empty" class="muted" hidden>Nobody is here yet. Add your character, and the app takes care of the rules and the math.</p>
+      <ul id="character-list" class="entries"></ul>
+    </section>
 
     <section id="inventory-view" class="drawer-view">
       <button id="item-add" type="button">Add item</button>

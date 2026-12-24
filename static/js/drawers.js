@@ -1,18 +1,23 @@
-/** The drawer with the inventory, the journal and the people met. It sits beside the
- *  story on wide screens and slides over it on small ones. */
+/** The drawer with the party, the inventory, the journal and the people met. It sits
+ *  beside the story on wide screens and slides over it on small ones. */
 
 import { api, handleSubmit, runAction, showMessage } from "./api.js";
+import { setUpCharacters, showCharacters } from "./characters.js";
 import { actions, button, element } from "./dom.js";
 import { openJournal, setUpJournal, showLatestEntry } from "./journal.js";
 
 const $ = (selector) => document.querySelector(selector);
 const drawer = $("#drawer");
 const error = $("#drawer-error");
-const inventoryButton = $("#inventory-button");
-const journalButton = $("#journal-button");
 const itemForm = $("#item-form");
 
-const VIEWS = ["inventory", "journal", "people"];
+const VIEWS = ["party", "inventory", "journal", "people"];
+// Each button opens the first of its views and closes the drawer from any of them.
+const BUTTONS = [
+  [$("#party-button"), ["party"]],
+  [$("#inventory-button"), ["inventory"]],
+  [$("#journal-button"), ["journal", "people"]],
+];
 const MAX_QUANTITY = 1_000_000;
 const wide = matchMedia("(min-width: 64rem)");
 
@@ -25,8 +30,9 @@ let view = "inventory";
 const isShowing = (name) => drawer.open && view === name;
 
 function updateButtons() {
-  inventoryButton.setAttribute("aria-expanded", isShowing("inventory"));
-  journalButton.setAttribute("aria-expanded", drawer.open && view !== "inventory");
+  for (const [opener, views] of BUTTONS) {
+    opener.setAttribute("aria-expanded", views.some(isShowing));
+  }
   $("#journal-tab").setAttribute("aria-pressed", view === "journal");
   $("#people-tab").setAttribute("aria-pressed", view === "people");
 }
@@ -34,8 +40,9 @@ function updateButtons() {
 function show(name) {
   view = name;
   for (const item of VIEWS) $(`#${item}-view`).hidden = item !== name;
+  $("#party-title").hidden = name !== "party";
   $("#inventory-title").hidden = name !== "inventory";
-  $("#journal-tabs").hidden = name === "inventory";
+  $("#journal-tabs").hidden = name !== "journal" && name !== "people";
   showMessage(error, "");
   if (!drawer.open) {
     if (wide.matches) drawer.show();
@@ -46,12 +53,11 @@ function show(name) {
 }
 
 function setUpOpening() {
-  inventoryButton.addEventListener("click", () =>
-    isShowing("inventory") ? drawer.close() : show("inventory"),
-  );
-  journalButton.addEventListener("click", () =>
-    drawer.open && view !== "inventory" ? drawer.close() : show("journal"),
-  );
+  for (const [opener, views] of BUTTONS) {
+    opener.addEventListener("click", () =>
+      views.some(isShowing) ? drawer.close() : show(views[0]),
+    );
+  }
   $("#journal-tab").addEventListener("click", () => show("journal"));
   $("#people-tab").addEventListener("click", () => show("people"));
   $("#drawer-close").addEventListener("click", () => drawer.close());
@@ -164,17 +170,17 @@ function renderPerson(npc) {
 
 /** Show new state from the server. Open forms are left alone. */
 export function showDrawerState(state) {
+  showCharacters(state.characters);
   $("#item-list").replaceChildren(...state.items.map(renderItem));
   $("#inventory-empty").hidden = state.items.length > 0;
   $("#people-list").replaceChildren(...state.npcs.map(renderPerson));
   $("#people-empty").hidden = state.npcs.length > 0;
   showLatestEntry(state.latest_journal_id);
-  inventoryButton.disabled = false;
-  journalButton.disabled = false;
+  for (const [opener] of BUTTONS) opener.disabled = false;
 }
 
-/** Connect the drawer. onChange runs after an edit to the inventory, and showTurn
- *  scrolls to a turn, returning false if it is not on the page. */
+/** Connect the drawer. onChange runs after an edit to the party or the inventory, and
+ *  showTurn scrolls to a turn, returning false if it is not on the page. */
 export function setUpDrawers(campaignUrl, options) {
   url = campaignUrl;
   onChange = options.onChange;
@@ -182,6 +188,7 @@ export function setUpDrawers(campaignUrl, options) {
   $("#item-add").addEventListener("click", () => openItemForm());
   $("#item-cancel").addEventListener("click", closeItemForm);
   handleSubmit(itemForm, error, saveItem);
+  setUpCharacters(campaignUrl, onChange);
 
   setUpJournal(campaignUrl, {
     isShowing: () => isShowing("journal"),
