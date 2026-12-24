@@ -2,9 +2,17 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends
 
+from app.db.campaign_db import campaign_db_path
+from app.db.connection import open_db
 from app.dependencies import AvailableSlug, GlobalConn, RowId, SettingsDep, require_session
-from app.schemas.character import CharacterCreate, CharacterOut, CharacterUpdate
-from app.services import campaign_service, character_service
+from app.schemas.character import (
+    CharacterCreate,
+    CharacterOut,
+    CharacterUpdate,
+    LevelUpOut,
+    LevelUpRequest,
+)
+from app.services import campaign_service, character_service, level_service
 
 router = APIRouter(
     prefix="/api/campaigns/{slug}/characters",
@@ -39,3 +47,23 @@ def delete_character(
 ) -> None:
     with campaign_service.editing(conn, settings, slug) as db:
         character_service.delete(db, character_id)
+
+
+@router.get("/{character_id}/level-up")
+def get_level_up(
+    slug: AvailableSlug, character_id: RowId, settings: SettingsDep
+) -> LevelUpOut:
+    with open_db(campaign_db_path(settings, slug)) as db:
+        return level_service.options(db, character_id)
+
+
+@router.post("/{character_id}/level-up")
+def level_up(
+    slug: AvailableSlug,
+    character_id: RowId,
+    body: LevelUpRequest,
+    conn: GlobalConn,
+    settings: SettingsDep,
+) -> CharacterOut:
+    with campaign_service.editing(conn, settings, slug) as db:
+        return level_service.apply(db, character_id, body)

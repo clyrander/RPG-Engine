@@ -125,7 +125,7 @@ def to_out(character: Character) -> CharacterOut:
 # --- Edits by the player -----------------------------------------------------
 
 
-def _checked(values: dict[str, Any]) -> Character:
+def checked(values: dict[str, Any]) -> Character:
     """Validate a whole sheet, as fields that are fine alone may not fit together."""
     try:
         return Character.model_validate(values)
@@ -134,18 +134,30 @@ def _checked(values: dict[str, Any]) -> Character:
         raise InvalidCharacter(message) from exc
 
 
-def _get(conn: sqlite3.Connection, character_id: int) -> Character:
+def get(conn: sqlite3.Connection, character_id: int) -> Character:
     row = conn.execute("SELECT * FROM characters WHERE id = ?", (character_id,)).fetchone()
     if row is None:
         raise NotFound("Character not found")
     return _from_row(row)
 
 
+def save(conn: sqlite3.Connection, character: Character) -> CharacterOut:
+    """Store a changed sheet and return it as it is shown."""
+    row = _to_row(character)
+    try:
+        conn.execute(
+            f"UPDATE characters SET {', '.join(f'{c} = :{c}' for c in row)} WHERE id = :id", row
+        )
+    except sqlite3.IntegrityError as exc:
+        raise Conflict("There is already a character with this name") from exc
+    return to_out(character)
+
+
 def create(conn: sqlite3.Connection, choices: dict[str, Any]) -> CharacterOut:
     """Build a sheet at full health from the player's choices."""
     class_name, level = choices["class_name"], choices["level"]
     hit_points = rules.max_hit_points(class_name, level, choices["abilities"]["CON"])
-    character = _checked(
+    character = checked(
         {
             **choices,
             "id": 0,
@@ -162,62 +174,48 @@ def create(conn: sqlite3.Connection, choices: dict[str, Any]) -> CharacterOut:
         character_id = _insert(conn, _to_row(character) | {"id": None})
     except sqlite3.IntegrityError as exc:
         raise Conflict("There is already a character with this name") from exc
-    return to_out(_get(conn, character_id))
+    return to_out(get(conn, character_id))
 
 
-def _follow_constitution(old: Character, values: dict[str, Any], given: set[str]) -> None:
-    """Move the hit points along with Constitution, keeping manual adjustments."""
-    before, after = (
-        rules.max_hit_points(old.class_name, old.level, abilities["CON"])
-        for abilities in (old.abilities, values["abilities"])
+def shifted_hit_points(old: Character, level: int, constitution: int) -> dict[str, int]:
+    """Hit points at a new level or Constitution, keeping manual adjustments."""
+    change = rules.max_hit_points(old.class_name, level, constitution) - rules.max_hit_points(
+        old.class_name, old.level, old.abilities["CON"]
     )
-    change = after - before
-    if "hp_max" not in given:
-        values["hp_max"] = max(1, min(old.hp_max + change, MAX_HP))
-        # Someone at 0 hit points stays down.
-        if change > 0 and old.hp_current > 0 and "hp_current" not in given:
-            values["hp_current"] = old.hp_current + change
+    hp_max = max(1, min(old.hp_max + change, MAX_HP))
+    # Someone at 0 hit points stays down.
+    gained = change if change > 0 and old.hp_current > 0 else 0
+    return {"hp_max": hp_max, "hp_current": min(old.hp_current + gained, hp_max)}
 
 
-def _swap_subclass_features(old: Character, subclass: str | None) -> list[str]:
-    """Replace the old subclass's features, leaving everything else on the sheet."""
-    base = rules.class_features(old.class_name, old.level)
-    lost, gained = (
-        [f for f in rules.class_features(old.class_name, old.level, name) if f not in base]
-        for name in (old.subclass, subclass)
-    )
-    kept = [feature for feature in old.unlocked_features if feature not in lost]
-    return kept + [feature for feature in gained if feature not in kept]
+def swapped_features(old: Character, level: int, subclass: str | None) -> list[str]:
+    """Features at a new level or subclass, leaving the player's own changes alone."""
+    before = rules.class_features(old.class_name, old.level, old.subclass)
+    after = rules.class_features(old.class_name, level, subclass)
+    kept = [f for f in old.unlocked_features if f in after or f not in before]
+    return kept + [f for f in after if f not in before and f not in kept]
 
 
 def update(
     conn: sqlite3.Connection, character_id: int, changes: dict[str, Any]
 ) -> CharacterOut:
-    old = _get(conn, character_id)
-    given = set(changes)
-    values = old.model_dump() | changes
-    if "abilities" in given:
-        _follow_constitution(old, values, given)
-    if "hp_current" not in given:
+    old = get(conn, character_id)
+    values = old.model_dump()
+    if "abilities" in changes and "hp_max" not in changes:
+        values |= shifted_hit_points(old, old.level, changes["abilities"]["CON"])
+    if "subclass" in changes:
+        values["unlocked_features"] = swapped_features(old, old.level, changes["subclass"])
+    values |= changes
+    if "hp_current" not in changes:
         values["hp_current"] = min(values["hp_current"], values["hp_max"])
-    if "subclass" in given and "unlocked_features" not in given:
-        values["unlocked_features"] = _swap_subclass_features(old, changes["subclass"])
-    if "spell_slots_used" in given:
+    if "spell_slots_used" in changes:
         slots = rules.spell_slots(old.class_name, old.level)
         if any(count > slots.get(slot, 0) for slot, count in changes["spell_slots_used"].items()):
             raise InvalidCharacter("The character does not have that many spell slots")
 
-    character = _checked(values)
-    row = _to_row(character)
-    try:
-        conn.execute(
-            f"UPDATE characters SET {', '.join(f'{c} = :{c}' for c in row)} WHERE id = :id", row
-        )
-    except sqlite3.IntegrityError as exc:
-        raise Conflict("There is already a character with this name") from exc
-    return to_out(character)
+    return save(conn, checked(values))
 
 
 def delete(conn: sqlite3.Connection, character_id: int) -> None:
-    _get(conn, character_id)
+    get(conn, character_id)
     conn.execute("DELETE FROM characters WHERE id = ?", (character_id,))

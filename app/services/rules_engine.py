@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import re
 import secrets
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -105,6 +105,37 @@ def class_features(class_name: str, level: int, subclass: str | None = None) -> 
     return list(gained.values())
 
 
+@dataclass(frozen=True)
+class FeatOption:
+    """The abilities a feat can still raise, by how much in total and up to which score."""
+
+    abilities: tuple[str, ...]
+    increase: int
+    max_score: int
+
+
+def available_feats(
+    abilities: Mapping[str, int], level: int, features: Collection[str], taken: Collection[str]
+) -> dict[str, FeatOption]:
+    """SRD feats whose prerequisites are met."""
+    options = {}
+    for name, feat in SRD["feats"].items():
+        best = max((abilities[ability] for ability in feat["abilities"]), default=0)
+        if (
+            level < feat["min_level"]
+            or best < feat.get("min_score", 0)
+            or ("requires" in feat and feat["requires"] not in features)
+            or (name in taken and not feat["repeatable"])
+        ):
+            continue
+        room = {a: feat["max_score"] - abilities[a] for a in feat["abilities"]}
+        room = {ability: points for ability, points in room.items() if points > 0}
+        # Scores near the maximum may leave room for less than the full increase.
+        increase = min(feat["increase"], sum(room.values()))
+        options[name] = FeatOption(tuple(room), increase, feat["max_score"])
+    return options
+
+
 # --- Spells ------------------------------------------------------------------
 
 
@@ -116,6 +147,38 @@ def spell_slots(class_name: str, level: int) -> dict[int, int]:
         return {}
     row = SRD["spell_slots"][casting["slots"]][level - 1]
     return {spell_level: count for spell_level, count in enumerate(row, start=1) if count}
+
+
+def _has_mystic_arcanum(class_name: str, level: int) -> bool:
+    """Warlocks learn spells above their slot level from level 11."""
+    casting = CLASSES[class_name].get("spellcasting")
+    return casting is not None and casting["slots"] == "pact" and level >= 11
+
+
+def highest_spell_level(class_name: str, level: int) -> int:
+    """0 for classes that do not cast spells."""
+    if _has_mystic_arcanum(class_name, level):
+        return min(9, (level + 1) // 2)
+    return max(spell_slots(class_name, level), default=0)
+
+
+def spells_gained(class_name: str, level: int) -> tuple[int, int]:
+    """How many new cantrips and other spells come with reaching a level above 1."""
+    _check_level(level - 1)
+    _check_level(level)
+    casting = CLASSES[class_name].get("spellcasting")
+    if casting is None:
+        return 0, 0
+    cantrips, spells = (
+        casting[table][level - 1] - casting[table][level - 2] for table in ("cantrips", "prepared")
+    )
+    if class_name == "Wizard":
+        spells = 2  # added to the spellbook, which holds more than is prepared
+    elif _has_mystic_arcanum(class_name, level):
+        spells += highest_spell_level(class_name, level) > highest_spell_level(
+            class_name, level - 1
+        )
+    return cantrips, spells
 
 
 def spell_attack_modifier(

@@ -11,7 +11,7 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints, model_validator
 
 from app.schemas.common import Name, Note, StrictModel
-from app.services.rules_engine import ABILITIES, CLASSES, MAX_LEVEL, SKILLS
+from app.services.rules_engine import ABILITIES, CLASSES, MAX_LEVEL, SKILLS, FeatOption
 
 MAX_XP = 10**9
 MAX_HP = 9999
@@ -83,12 +83,15 @@ class Spell(BaseModel):
 Spells = Annotated[list[Spell], Field(max_length=MAX_ENTRIES)]
 
 
+Increases = dict[Ability, Annotated[int, Field(ge=1, le=2)]]
+
+
 class LevelChoice(BaseModel):
     """A feat chosen at a level, and the ability scores it raised."""
 
     level: Level
     feat: Name
-    increases: dict[Ability, Annotated[int, Field(ge=1, le=2)]] = Field(default_factory=dict)
+    increases: Increases = Field(default_factory=dict)
 
 
 class Character(BaseModel):
@@ -171,6 +174,34 @@ class CharacterUpdate(StrictModel):
     spell_slots_used: UsedSlots = Field(default_factory=dict)
     visual_prompt: Note = ""
     trust_note: Note = ""
+
+
+class LevelUpRequest(StrictModel):
+    """The choices for one level. to_level makes sending it twice harmless."""
+
+    to_level: Annotated[int, Field(ge=2, le=MAX_LEVEL)]
+    subclass: Name | None = None
+    feat: Name | None = None
+    increases: Increases = Field(default_factory=dict)
+    spells: Spells = Field(default_factory=list)
+
+
+class LevelUpOut(BaseModel):
+    """What the next level brings and which choices it needs."""
+
+    to_level: int
+    # Without enough XP, levelling up is a milestone.
+    has_enough_xp: bool
+    # Before any increase of Constitution.
+    hit_points: int
+    features: list[str]
+    needs_subclass: bool
+    needs_feat: bool
+    feats: dict[str, FeatOption]
+    # Suggestions, as features and feats can add more spells.
+    new_cantrips: int
+    new_spells: int
+    highest_spell_level: int
 
 
 class SlotsOut(BaseModel):

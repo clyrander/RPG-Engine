@@ -74,6 +74,8 @@ def test_invalid_requests_are_rejected(call, method, path, body):
         ),
         ("PATCH", "/characters/99", {"xp": 1}),
         ("DELETE", "/characters/99", None),
+        ("GET", "/characters/99/level-up", None),
+        ("POST", "/characters/99/level-up", {"to_level": 2}),
     ],
 )
 def test_requests_need_a_session_and_an_available_campaign(game, call, method, path, body):
