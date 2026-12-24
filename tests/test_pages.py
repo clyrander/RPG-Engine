@@ -9,6 +9,7 @@ from app.schemas.character import CharacterCreate, CharacterUpdate
 from app.schemas.settings import ImageProvider, SettingsUpdate
 from app.services.rules_engine import ABILITIES, CLASSES
 from app.services.state_service import AMBIENCE_TRACKS
+from app.services.world_generator import PlaceKind, Terrain
 
 
 def location(client, path):
@@ -42,7 +43,7 @@ def test_game_page_needs_a_session_and_a_campaign(client):
     # These must include every module that app.js loads.
     scripts = ("app", "api", "bubbles", "characterform", "characters", "coins", "dom")
     scripts += ("combat", "consent", "drawers", "images", "journal", "levelup", "relationships")
-    scripts += ("rules",)
+    scripts += ("rules", "world")
     for script in (f"{name}.js" for name in scripts):
         response = client.get(f"/static/js/{script}")
         assert response.status_code == 200
@@ -93,6 +94,17 @@ def test_fonts_are_self_hosted_with_their_licences(anon):
 def test_every_ambience_has_a_colour(anon):
     css = anon.get("/static/css/tavern.css").text
     assert set(re.findall(r'data-ambience="(\w+)"', css)) == AMBIENCE_TRACKS
+
+
+def test_the_map_can_show_every_terrain_and_place(client):
+    css = client.get("/static/css/tavern.css").text
+    assert set(re.findall(r'data-terrain="(\w+)"', css)) == set(get_args(Terrain))
+    client.post("/api/campaigns", json={"display_name": "Veleria"})
+    html = client.get("/play/veleria").text
+    marks = client.get("/static/js/world.js").text.split("const MARKS = {")[1].split("}")[0]
+    kinds = set(get_args(PlaceKind))
+    assert set(re.findall(r"(\w+):", marks)) == kinds
+    assert all(f'<option value="{kind}">' in html for kind in kinds)
 
 
 def test_every_class_has_a_colour(anon):

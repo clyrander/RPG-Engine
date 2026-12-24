@@ -428,6 +428,28 @@ button:disabled { opacity: .55; cursor: wait; }
 .memory-major { color: var(--brass); }
 .badge { margin-left: .5rem; padding: .05rem .5rem; border: 1px solid var(--danger); border-radius: 1rem; color: var(--danger); font-size: .8rem; }
 
+/* The map; see world.js. Every kind of terrain has a colour. */
+.map-scroll { max-height: min(24rem, 45dvh); overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: .35rem; background: var(--bg-deep); }
+.map-scroll svg { display: block; margin: auto; }
+.hex { cursor: pointer; }
+.hex > polygon { stroke: var(--bg-deep); stroke-width: 1.5; }
+.hex-seen > [data-terrain] { opacity: .55; }
+.hex > .hex-party { fill: none; stroke: var(--brass); stroke-width: 4; }
+.hex-selected > [data-terrain] { stroke: var(--text); stroke-width: 2.5; }
+.hex-mark { fill: #fff; stroke: #16110e; stroke-width: 3; paint-order: stroke; font: 1rem var(--sans); text-anchor: middle; pointer-events: none; }
+[data-terrain="water"] { fill: #2f5873; }
+[data-terrain="coast"] { fill: #b09a68; }
+[data-terrain="grassland"] { fill: #71803f; }
+[data-terrain="forest"] { fill: #3c5a37; }
+[data-terrain="hills"] { fill: #8a6d45; }
+[data-terrain="mountains"] { fill: #77716c; }
+[data-terrain="swamp"] { fill: #4b5a4e; }
+[data-terrain="desert"] { fill: #c9a55c; }
+[data-terrain="tundra"] { fill: #a9b6ba; }
+.hex-details { display: grid; gap: .5rem; padding: .75rem; }
+.hex-details button { min-height: 2.25rem; padding: .25rem .75rem; font-size: .875rem; }
+.relations { display: flex; flex-wrap: wrap; gap: .15rem 1rem; }
+
 /* Party */
 h3 { margin: 0; font-size: .875rem; font-weight: 600; color: var(--brass); }
 summary { min-height: 2.25rem; padding: .35rem 0; cursor: pointer; }
@@ -474,8 +496,14 @@ progress::-moz-progress-bar { background: #a8503c; }
   .portrait { width: 2.25rem; height: 2.25rem; font-size: .8rem; }
 }
 
+/* The narrowest phones have no room for the name beside five buttons and the coins. It
+   is still read aloud. */
+@media (max-width: 27rem) {
+  .game .topbar h1 { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+}
+
 /* Fingers need larger targets than a mouse. */
 @media (pointer: coarse) {
   .game .topbar button { min-height: 2.75rem; min-width: 2.75rem; }
-  .entry .actions button, .turn > .actions button, .scene > button { min-height: 2.75rem; }
+  .entry .actions button, .turn > .actions button, .scene > button, .hex-details button { min-height: 2.75rem; }
 }

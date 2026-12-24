@@ -7,6 +7,7 @@ from string import Formatter
 import pytest
 
 from app.db.connection import transaction
+from app.schemas.world import MAX_MINUTES
 from app.services import state_service, world_service, world_ticks
 from app.services.world_service import DAY
 from tests.test_world_storage import conn  # noqa: F401
@@ -72,6 +73,13 @@ def test_a_long_time_stays_small_and_valid(conn):  # noqa: F811
     before = max(item.id for item in world_service.read_rumors(conn))
     assert pass_days(conn, 365) == 365
     assert max(item.id for item in world_service.read_rumors(conn)) <= before + 14
+    state_service.read_state(conn)
+
+
+def test_the_clock_can_reach_its_end(conn):  # noqa: F811
+    with transaction(conn):
+        conn.execute("UPDATE world SET minutes = ?", (MAX_MINUTES,))
+        assert world_ticks.advance(conn, 1, MAX_MINUTES - DAY) == 1
     state_service.read_state(conn)
 
 

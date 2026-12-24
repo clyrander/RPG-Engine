@@ -168,8 +168,8 @@ World:
   Add "boat": true if the party goes by water. The app works out the way and the time.
 - new_landmarks are places the story adds outside the listed ones, seen from the party.
   Kinds are town, village, harbor, castle, tower, temple, ruin, cave, camp and other.
-- hours_passed is the time other things took, such as 8 for a night's rest. Leave it out
-  for short scenes.
+- hours_passed is the time the whole turn took, such as 8 for a night's rest. Leave it out
+  for short scenes, and when the party only travelled.
 - Rumors are what people here may talk about. Bring one up when it fits, not every turn."""
 
 

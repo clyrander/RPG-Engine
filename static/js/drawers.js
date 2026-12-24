@@ -1,4 +1,4 @@
-/** The drawer with the party, the inventory, the journal and the people met. It sits
+/** The drawer with the party, the inventory, the journal, the people and the map. It sits
  *  beside the story on wide screens and slides over it on small ones. */
 
 import { api, handleSubmit, runAction, showMessage } from "./api.js";
@@ -6,18 +6,20 @@ import { setUpCharacters, showCharacters } from "./characters.js";
 import { actions, button, element } from "./dom.js";
 import { openJournal, setUpJournal, showLatestEntry } from "./journal.js";
 import { setUpPeople, showPeople } from "./relationships.js";
+import { openWorld, refreshWorld, setUpWorld } from "./world.js";
 
 const $ = (selector) => document.querySelector(selector);
 const drawer = $("#drawer");
 const error = $("#drawer-error");
 const itemForm = $("#item-form");
 
-const VIEWS = ["party", "inventory", "journal", "people"];
+const VIEWS = ["party", "inventory", "journal", "people", "map", "realms"];
 // Each button opens the first of its views and closes the drawer from any of them.
 const BUTTONS = [
   [$("#party-button"), ["party"]],
   [$("#inventory-button"), ["inventory"]],
   [$("#journal-button"), ["journal", "people"]],
+  [$("#map-button"), ["map", "realms"]],
 ];
 const MAX_QUANTITY = 1_000_000;
 const wide = matchMedia("(min-width: 64rem)");
@@ -36,6 +38,8 @@ function updateButtons() {
   }
   $("#journal-tab").setAttribute("aria-pressed", view === "journal");
   $("#people-tab").setAttribute("aria-pressed", view === "people");
+  $("#map-tab").setAttribute("aria-pressed", view === "map");
+  $("#realms-tab").setAttribute("aria-pressed", view === "realms");
 }
 
 function show(name) {
@@ -44,6 +48,7 @@ function show(name) {
   $("#party-title").hidden = name !== "party";
   $("#inventory-title").hidden = name !== "inventory";
   $("#journal-tabs").hidden = name !== "journal" && name !== "people";
+  $("#world-tabs").hidden = name !== "map" && name !== "realms";
   showMessage(error, "");
   if (!drawer.open) {
     if (wide.matches) drawer.show();
@@ -51,6 +56,7 @@ function show(name) {
   }
   updateButtons();
   if (name === "journal") openJournal();
+  if (name === "map" || name === "realms") openWorld();
 }
 
 function setUpOpening() {
@@ -61,6 +67,8 @@ function setUpOpening() {
   }
   $("#journal-tab").addEventListener("click", () => show("journal"));
   $("#people-tab").addEventListener("click", () => show("people"));
+  $("#map-tab").addEventListener("click", () => show("map"));
+  $("#realms-tab").addEventListener("click", () => show("realms"));
   $("#drawer-close").addEventListener("click", () => drawer.close());
   drawer.addEventListener("close", updateButtons);
 
@@ -160,11 +168,12 @@ export function showDrawerState(state) {
   $("#inventory-empty").hidden = state.items.length > 0;
   showPeople(state);
   showLatestEntry(state.latest_journal_id);
+  refreshWorld();
   for (const [opener] of BUTTONS) opener.disabled = false;
 }
 
-/** Connect the drawer. onChange runs after an edit to the party, the inventory or
- *  the people, and showTurn scrolls to a turn, returning false if it is not on the page. */
+/** Connect the drawer. onChange runs after an edit to the party, the inventory,
+ *  the people or the map, and showTurn scrolls to a turn, returning false if it is not on the page. */
 export function setUpDrawers(campaignUrl, options) {
   url = campaignUrl;
   onChange = options.onChange;
@@ -174,6 +183,10 @@ export function setUpDrawers(campaignUrl, options) {
   handleSubmit(itemForm, error, saveItem);
   setUpCharacters(campaignUrl, onChange);
   setUpPeople(campaignUrl, onChange);
+  setUpWorld(campaignUrl, {
+    isShowing: () => isShowing("map") || isShowing("realms"),
+    onChange,
+  });
 
   setUpJournal(campaignUrl, {
     isShowing: () => isShowing("journal"),

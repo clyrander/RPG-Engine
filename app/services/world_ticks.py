@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from app.schemas.world import Clock, Landmark, Realm, Relation, Rumor, World
+from app.schemas.world import MAX_MINUTES, Clock, Landmark, Realm, Relation, Rumor, World
 from app.services import world_generator as generator
 from app.services import world_service
 from app.services.hexgrid import MAX_COORDINATE, Hex, distance
@@ -52,7 +52,7 @@ def _add_rumor(
         q=place[0],
         r=place[1],
         minutes=minutes,
-        expires=minutes + days * DAY,
+        expires=min(minutes + days * DAY, MAX_MINUTES),
     )
     world_service.insert_rumor(conn, rumor)
 

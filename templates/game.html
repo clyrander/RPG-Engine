@@ -18,6 +18,10 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.5-5-2-9-2v14c4 0 7 .5 9 2 2-1.5 5-2 9-2V4c-4 0-7 .5-9 2zv14"/></svg>
       <span>Journal</span>
     </button>
+    <button id="map-button" class="drawer-button" type="button" aria-label="Map" title="Map" aria-controls="drawer" aria-expanded="false" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg>
+      <span>Map</span>
+    </button>
     <button type="button" popovertarget="menu" aria-label="Menu" title="Menu">☰</button>
   </header>
 
@@ -40,13 +44,17 @@
     </div>
   </form>
 
-  <dialog id="drawer" class="drawer" aria-label="Party, inventory and journal">
+  <dialog id="drawer" class="drawer" aria-label="Party, inventory, journal and map">
     <header class="drawer-header">
       <h2 id="party-title" hidden>Party</h2>
       <h2 id="inventory-title">Inventory</h2>
       <div id="journal-tabs" class="actions" hidden>
         <button id="journal-tab" type="button">Journal</button>
         <button id="people-tab" type="button">People</button>
+      </div>
+      <div id="world-tabs" class="actions" hidden>
+        <button id="map-tab" type="button">Map</button>
+        <button id="realms-tab" type="button">Realms</button>
       </div>
       <button id="drawer-close" type="button" aria-label="Close" title="Close">✕</button>
     </header>
@@ -118,6 +126,82 @@
       </form>
       <p id="people-empty" class="muted" hidden>You have not met anyone of note yet.</p>
       <ul id="people-list" class="entries"></ul>
+    </section>
+
+    <section id="map-view" class="drawer-view" hidden>
+      <div id="world-off" class="stack" hidden>
+        <p class="muted">This campaign has no map in use. With one, the app keeps track of where the party is, the time and the realms, and tells the Dungeon Master.</p>
+        <form id="world-setup" class="stack" autocomplete="off">
+          <label>The world around the start
+          <select name="terrain">
+            <option value="">Choose for me</option>
+            <option value="coast">Coast</option>
+            <option value="grassland">Grassland</option>
+            <option value="forest">Forest</option>
+            <option value="hills">Hills</option>
+            <option value="mountains">Mountains</option>
+            <option value="swamp">Swamp</option>
+            <option value="desert">Desert</option>
+            <option value="tundra">Tundra</option>
+          </select>
+          </label>
+          <p class="muted small">Realms and places get made-up names, which you can change to fit your story.</p>
+          <div class="actions"><button class="primary">Create the world</button></div>
+        </form>
+        <button id="world-on" class="primary" type="button" hidden>Use the map again</button>
+      </div>
+      <div id="map-content" class="stack" hidden>
+        <p id="world-now" class="small"></p>
+        <div id="map-scroll" class="map-scroll" tabindex="0" role="region" aria-label="Map, also described by the list of places below">
+          <svg id="world-map" xmlns="http://www.w3.org/2000/svg"></svg>
+        </div>
+        <div id="hex-details" class="card hex-details" hidden></div>
+        <form id="place-form" class="card stack" autocomplete="off" hidden>
+          <h3 id="place-title"></h3>
+          <label>Name <input name="name" required maxlength="120"></label>
+          <label>Kind
+          <select name="kind">
+            <option value="town">Town</option>
+            <option value="village">Village</option>
+            <option value="harbor">Harbor</option>
+            <option value="castle">Castle</option>
+            <option value="tower">Tower</option>
+            <option value="temple">Temple</option>
+            <option value="ruin">Ruin</option>
+            <option value="cave">Cave</option>
+            <option value="camp">Camp</option>
+            <option value="other">Other</option>
+          </select>
+          </label>
+          <label>Note <textarea name="note" rows="2" maxlength="2000"></textarea></label>
+          <div class="actions">
+            <button class="primary">Save</button>
+            <button id="place-cancel" type="button">Cancel</button>
+          </div>
+        </form>
+        <h3>Places</h3>
+        <ul id="place-list" class="entries"></ul>
+        <button id="world-turn-off" type="button">Stop using the map</button>
+      </div>
+    </section>
+
+    <section id="realms-view" class="drawer-view" hidden>
+      <p id="realms-off" class="muted" hidden>This campaign has no map in use. Turn it on under Map.</p>
+      <div id="realms-content" class="stack" hidden>
+        <h3>Rumors</h3>
+        <p id="rumor-empty" class="muted" hidden>Nobody has any news. The world moves on as days pass.</p>
+        <ul id="rumor-list" class="entries"></ul>
+        <h3>Realms</h3>
+        <form id="realm-form" class="card stack" autocomplete="off" hidden>
+          <label>Name <input name="name" required maxlength="120"></label>
+          <label>Note <textarea name="note" rows="3" maxlength="2000"></textarea></label>
+          <div class="actions">
+            <button class="primary">Save</button>
+            <button id="realm-cancel" type="button">Cancel</button>
+          </div>
+        </form>
+        <ul id="realm-list" class="entries"></ul>
+      </div>
     </section>
   </dialog>
 </div>
