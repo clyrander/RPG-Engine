@@ -56,7 +56,7 @@ def _parse_messages(value: Any) -> list[LlmMessage]:
         messages = _messages.validate_python(value)
     except ValidationError:
         return []
-    return [message for message in messages if message.text or message.action]
+    return [message for message in messages if message.text or message.action or message.check]
 
 
 def parse_reply(raw: str) -> ParsedReply:

@@ -59,6 +59,12 @@ def level_for_xp(xp: int) -> int:
     return max(1, sum(xp >= threshold for threshold in SRD["xp_thresholds"]))
 
 
+def max_xp_award(level: int) -> int:
+    """The most XP one turn may give: half of what the level takes. Our own limit."""
+    start = min(level, MAX_LEVEL - 1)
+    return (xp_for_level(start + 1) - xp_for_level(start)) // 2
+
+
 def skill_modifier(
     skill: str,
     abilities: Mapping[str, int],
@@ -244,13 +250,17 @@ class DiceRoll:
         return sum(self.rolls) + self.modifier
 
 
-def roll_dice(notation: str) -> DiceRoll:
-    """Roll dice written like 2d6+3. Anything else raises ValueError."""
+def parse_dice(notation: str) -> tuple[int, int, int]:
+    """Count, sides and modifier of dice like 2d6+3. Anything else raises ValueError."""
     match = _DICE.fullmatch("".join(notation.split()))
     if match is None:
         raise ValueError("Dice must be written like 2d6+3")
     count, sides = int(match[1] or 1), int(match[2])
     if not 1 <= count <= MAX_DICE or sides not in DIE_SIZES:
         raise ValueError(f"Use 1 to {MAX_DICE} dice with {sorted(DIE_SIZES)} sides")
-    modifier = int(match[4] or 0) * (-1 if match[3] == "-" else 1)
+    return count, sides, int(match[4] or 0) * (-1 if match[3] == "-" else 1)
+
+
+def roll_dice(notation: str) -> DiceRoll:
+    count, sides, modifier = parse_dice(notation)
     return DiceRoll(tuple(secrets.randbelow(sides) + 1 for _ in range(count)), modifier)

@@ -19,10 +19,11 @@ from app.db.campaign_db import campaign_db_path
 from app.db.connection import open_db, transaction, utc_now
 from app.errors import AppError
 from app.schemas.game import TurnOut, TurnPage
-from app.schemas.llm import ParsedReply
+from app.schemas.llm import LlmMessage, ParsedReply
 from app.services import (
     campaign_service,
     llm_service,
+    party_service,
     prompt_service,
     settings_service,
     state_service,
@@ -142,6 +143,11 @@ def _begin(
 
 def _complete(db: sqlite3.Connection, turn_id: int, raw: str, reply: ParsedReply) -> None:
     with transaction(db):
+        state_service.save_snapshot(db, turn_id)
+        notes = state_service.apply_changes(db, turn_id, reply.changes)
+        messages = [
+            *reply.messages, *(LlmMessage(type="dice_check", text=note) for note in notes)
+        ]
         db.executemany(
             """
             INSERT INTO messages (turn_id, position, speaker, type, action, text)
@@ -149,11 +155,9 @@ def _complete(db: sqlite3.Connection, turn_id: int, raw: str, reply: ParsedReply
             """,
             [
                 (turn_id, position, item.speaker, item.type, item.action, item.text)
-                for position, item in enumerate(reply.messages)
+                for position, item in enumerate(messages)
             ],
         )
-        state_service.save_snapshot(db, turn_id)
-        state_service.apply_changes(db, turn_id, reply.changes)
         db.execute(
             """
             UPDATE turns
@@ -179,15 +183,21 @@ def play_turn(
         connection, model = settings_service.get_dungeon_master(conn)
         turn_id, dice = _begin(db, client_turn_id=client_turn_id, text=text, model=model)
         try:
+            state = state_service.read_state(db)
             prompt = prompt_service.build_prompt(
                 campaign,
-                state_service.read_state(db),
+                state,
                 completed_turns(db, limit=HISTORY_TURNS),
                 player_text=text,
                 dice_pool=dice,
             )
             raw = llm_service.chat(connection, model, prompt)
-            _complete(db, turn_id, raw, parse_reply(raw))
+            reply = parse_reply(raw)
+            # From the sheets the Dungeon Master saw, even if they were edited meanwhile.
+            reply.messages = party_service.resolve_checks(
+                reply.messages, state.characters or [], dice
+            )
+            _complete(db, turn_id, raw, reply)
         except BaseException as exc:
             db.execute(
                 "UPDATE turns SET status = 'failed', error = ? WHERE id = ?",

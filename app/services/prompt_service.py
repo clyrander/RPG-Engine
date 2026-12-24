@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
+from app.schemas.character import Character
 from app.schemas.game import MessageOut, TurnOut
 from app.schemas.state import CampaignState
+from app.services import character_service
 from app.services.state_service import AMBIENCE_TRACKS
 
 # Limits in characters, so long campaigns still fit the model's context.
 MAX_HISTORY = 24_000
 MAX_LIST = 4_000
+MAX_PARTY = 12_000
+# Features and spells listed per character.
+MAX_SHEET_ENTRIES = 80
 
 RULES = """\
 You are the Dungeon Master of a tabletop role-playing game. Narrate the world and voice
@@ -53,6 +59,34 @@ State changes:
 - in_combat is true when a fight starts and false when it ends.
 - ambience is one of: """ + ", ".join(sorted(AMBIENCE_TRACKS)) + "."
 
+# Added only when there are character sheets.
+PARTY_RULES = """
+Party:
+- The party list holds the character sheets, with every modifier already calculated. The
+  role pc is the player's own character. You voice companions and npcs.
+- The app calculates checks made by characters in that list. Give their dice_check a check
+  instead of a text:
+  {"type": "dice_check", "check": {"character": "Name", "type": "skill", "skill": "Stealth",
+   "ability": null, "dc": 15, "mode": "normal", "success": true}}
+- type is skill, ability, save, attack or spell_attack. Use the English skill names from
+  the sheet. ability and save need an ability such as DEX, and attack uses the ability of
+  the weapon. For attacks, dc is the target's armor class.
+- mode is normal, advantage or disadvantage. The last two use the next two rolls.
+- Work out the result from the roll and the sheet before you narrate it, and put what you
+  narrated in success.
+- Checks by anyone else have a text and no check, and use one roll.
+
+state_changes can also hold these, only for characters in the party list:
+  "hp_changes": [{"character": "Name", "type": "damage", "amount": "2d6+3"}],
+  "spell_slots_used": [{"character": "Name", "level": 1}],
+  "xp_award": 0
+- The type of an hp_change is damage, healing or temp_hp. The amount is dice or a number.
+  The app rolls and shows it, so describe the wound but never the number.
+- Report each spell slot used, with the level of the slot. Characters cannot cast with
+  slots they do not have.
+- xp_award is the XP for each party member, only for overcoming a real challenge.
+- Never level a character up. The player does that in the app."""
+
 
 def _newest(entries: list[str], limit: int) -> list[str]:
     """The latest entries that fit, in their original order."""
@@ -81,6 +115,49 @@ def _with_note(text: str, note: str) -> str:
     return f"{text} ({note})" if note else text
 
 
+def _sheet(character: Character) -> str:
+    """One character as compact JSON."""
+    sheet = character_service.to_out(character)
+    bonus, modifiers = sheet.proficiency_bonus, sheet.ability_modifiers
+    values = {
+        "name": sheet.name,
+        "role": sheet.role,
+        "class": sheet.class_name,
+        "subclass": sheet.subclass,
+        "level": sheet.level,
+        "hp": f"{sheet.hp_current}/{sheet.hp_max}",
+        "temp_hp": sheet.temp_hp,
+        "ac": sheet.ac,
+        "abilities": modifiers,
+        "saves": sheet.saves,
+        "skills": sheet.skills,
+        "attack": {ability: modifiers[ability] + bonus for ability in ("STR", "DEX")},
+        "spell_attack": sheet.spell_attack,
+        "spell_save_dc": sheet.spell_save_dc,
+        "spell_slots": {
+            level: f"{slot.current}/{slot.max}" for level, slot in sheet.spell_slots.items()
+        },
+        "spells": [spell.name for spell in sheet.spells[:MAX_SHEET_ENTRIES]],
+        "features": sheet.unlocked_features[:MAX_SHEET_ENTRIES],
+        "attitude": sheet.trust_note,
+    }
+    known = {key: value for key, value in values.items() if value not in (None, "", [], {})}
+    return json.dumps(known, ensure_ascii=False, separators=(",", ":"))
+
+
+def _party(characters: list[Character]) -> str:
+    """The sheets that fit, the player's own first."""
+    order = ("pc", "companion", "npc")
+    lines, remaining = [], MAX_PARTY
+    for character in sorted(characters, key=lambda item: order.index(item.role)):
+        line = _sheet(character)
+        remaining -= len(line)
+        if lines and remaining < 0:
+            break
+        lines.append(line)
+    return "\n".join(["Party (hp and spell slots are remaining/maximum):", *lines])
+
+
 def _message_line(message: MessageOut) -> str:
     if message.type == "dice_check":
         return f"[Dice check] {message.text}"
@@ -107,6 +184,7 @@ def build_prompt(
     system = "\n".join(
         [
             RULES,
+            *([PARTY_RULES] if state.characters else []),
             "",
             f"Campaign: {campaign['display_name']}",
             f"Rules system: {campaign['system_tag']}",
@@ -122,6 +200,7 @@ def build_prompt(
             f"Coins: {_coins(state.total_cp)}\n"
             f"In combat: {'yes' if state.in_combat else 'no'}\n"
             f"Ambience: {state.ambience or 'none'}",
+            *([_party(state.characters)] if state.characters else []),
             _section(
                 "Inventory",
                 [_with_note(f"{item.quantity} x {item.name}", item.note) for item in state.items],

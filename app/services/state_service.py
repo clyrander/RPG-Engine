@@ -15,7 +15,7 @@ from app.db.connection import utc_now
 from app.errors import Conflict, Forbidden, NotFound
 from app.schemas.game import CoinsOut, ItemOut, JournalEntryOut, JournalPage, StateOut
 from app.schemas.state import CampaignState, ItemChange, NpcUpdate, StateChanges
-from app.services import character_service
+from app.services import character_service, party_service
 from app.services.names import name_key
 
 AMBIENCE_TRACKS = frozenset({"tavern", "harbor_night", "dungeon", "combat"})
@@ -166,8 +166,11 @@ def _update_npc(conn: sqlite3.Connection, update: NpcUpdate) -> None:
     )
 
 
-def apply_changes(conn: sqlite3.Connection, turn_id: int, changes: StateChanges) -> None:
-    """Apply one turn's changes. The caller ensures this happens once per turn."""
+def apply_changes(conn: sqlite3.Connection, turn_id: int, changes: StateChanges) -> list[str]:
+    """Apply one turn's changes. The caller ensures this happens once per turn.
+
+    Returns lines about the party for the player, such as the damage rolled.
+    """
     state = read_state(conn)
     _write_scalars(
         conn,
@@ -187,6 +190,7 @@ def apply_changes(conn: sqlite3.Connection, turn_id: int, changes: StateChanges)
             "INSERT INTO journal_entries (turn_id, text, created_at) VALUES (?, ?, ?)",
             (turn_id, changes.journal_entry, utc_now()),
         )
+    return party_service.apply_changes(conn, changes)
 
 
 # --- Edits by the player -----------------------------------------------------

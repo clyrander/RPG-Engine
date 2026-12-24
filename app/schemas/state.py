@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, BeforeValidator, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringConstraints
 
-from app.schemas.character import Character
+from app.schemas.character import MAX_HP, Character
 from app.schemas.common import LlmModel, Name, Note
+from app.services.rules_engine import parse_dice
 
 MAX_AMOUNT = 1_000_000
 
@@ -41,6 +42,27 @@ class NpcUpdate(LlmModel):
     note: Note | None = None
 
 
+def _valid_dice(value: str) -> str:
+    parse_dice(value)
+    return value.strip()
+
+
+class HpChange(LlmModel):
+    character: Name
+    type: Literal["damage", "healing", "temp_hp"]
+    # A number or dice. The type gives the direction, so a minus sign adds nothing.
+    amount: (
+        Annotated[int, Field(ge=-MAX_HP, le=MAX_HP), AfterValidator(abs)]
+        | Annotated[str, AfterValidator(_valid_dice)]
+    )
+
+
+class SlotUse(LlmModel):
+    character: Name
+    # 0 is a cantrip, which uses no slot.
+    level: Annotated[int, Field(ge=0, le=9)]
+
+
 def _item_from_string(value: Any) -> Any:
     return {"name": value} if isinstance(value, str) else value
 
@@ -56,6 +78,10 @@ class StateChanges(LlmModel):
     npc_updates: list[NpcUpdate] = Field(default_factory=list)
     in_combat: bool | None = None
     ambience: str | None = None
+    hp_changes: list[HpChange] = Field(default_factory=list)
+    spell_slots_used: list[SlotUse] = Field(default_factory=list)
+    # For each member of the party.
+    xp_award: Annotated[int, Field(ge=0, le=MAX_AMOUNT)] = 0
 
 
 # --- Stored state ------------------------------------------------------------
