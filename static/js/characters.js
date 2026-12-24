@@ -3,6 +3,7 @@
 import { api, runAction } from "./api.js";
 import { closeCharacterForm, openCharacterForm, setUpCharacterForm } from "./characterform.js";
 import { actions, button, element, stats } from "./dom.js";
+import { openLevelUp, setUpLevelUp } from "./levelup.js";
 
 const $ = (selector) => document.querySelector(selector);
 const error = $("#drawer-error");
@@ -127,15 +128,24 @@ function renderHitPoints(character) {
 
 function renderCharacter(character) {
   const row = element("li", "entry");
+  row.dataset.class = character.class_name;
   const title = element("p", "entry-title", character.name);
   title.append(element("span", "entry-count", `Level ${character.level}`));
   const about = [ROLES[character.role], character.class_name, character.subclass];
+  // Always possible below the highest level, as a milestone needs no XP.
+  const levelUp = button(
+    "Level up",
+    `Level up ${character.name}`,
+    () => openLevelUp(character),
+    character.can_level_up ? "primary" : "",
+  );
   row.append(
     title,
     element("p", "muted small", about.filter(Boolean).join(" · ")),
     renderHitPoints(character),
     renderSheet(character),
     actions(
+      ...(character.next_level_xp === null ? [] : [levelUp]),
       button("Edit", `Edit ${character.name}`, () => openCharacterForm(character)),
       button("Delete", `Delete ${character.name}`, () => deleteCharacter(character), "danger"),
     ),
@@ -147,6 +157,9 @@ function renderCharacter(character) {
 export function showCharacters(characters) {
   $("#character-list").replaceChildren(...characters.map(renderCharacter));
   $("#party-empty").hidden = characters.length > 0;
+  const ready = characters.some((character) => character.can_level_up);
+  $("#party-button").classList.toggle("has-news", ready);
+  $("#party-button").setAttribute("aria-label", ready ? "Party, level-up ready" : "Party");
 }
 
 /** Connect the party. changed runs after an edit has been saved. */
@@ -155,4 +168,5 @@ export function setUpCharacters(campaignUrl, changed) {
   onChange = changed;
   $("#character-add").addEventListener("click", () => openCharacterForm());
   setUpCharacterForm(campaignUrl, changed);
+  setUpLevelUp(campaignUrl, changed);
 }

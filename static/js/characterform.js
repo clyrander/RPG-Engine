@@ -2,6 +2,7 @@
 
 import { api, handleSubmit, runAction } from "./api.js";
 import { element } from "./dom.js";
+import { fetchRules, parseSpells, toLines } from "./rules.js";
 
 const $ = (selector) => document.querySelector(selector);
 const form = $("#character-form");
@@ -44,7 +45,7 @@ function showClass() {
 
 async function loadRules() {
   if (rules) return;
-  const loaded = await api("GET", "/api/rules/dnd5e");
+  const loaded = await fetchRules();
   if (rules) return; // the button was pressed twice
   rules = loaded;
   fields.class_name.replaceChildren(...Object.keys(rules.classes).map((name) => new Option(name)));
@@ -63,20 +64,6 @@ function useStandardArray() {
 // --- Reading and filling the form -------------------------------------------
 
 const oneLine = (text) => text.replace(/\s+/g, " ");
-const lines = (name) => fields[name].value.split("\n").map((line) => line.trim()).filter(Boolean);
-
-/** Read "3 Fireball". The level may be left out for spells in the rules. */
-function parseSpell(line) {
-  const match = line.match(/^([0-9])[\s:.]+(.+)$/);
-  if (match) return { name: match[2], level: Number(match[1]) };
-  for (const { spellcasting } of Object.values(rules.classes)) {
-    for (const [level, names] of (spellcasting?.spells ?? []).entries()) {
-      const name = names.find((item) => item.toLowerCase() === line.toLowerCase());
-      if (name) return { name, level };
-    }
-  }
-  throw new Error(`Write the spell level first, such as “3 ${line}”. Cantrips are level 0.`);
-}
 
 function readForm() {
   const values = {};
@@ -91,8 +78,8 @@ function readForm() {
   values.skill_proficiencies = skills.filter((skill) => training(skill) >= 1);
   values.expertise = skills.filter((skill) => training(skill) === 2);
   values.save_proficiencies = ABILITIES.filter((ability) => fields[`save-${ability}`].checked);
-  values.unlocked_features = lines("unlocked_features");
-  values.spells = lines("spells").map(parseSpell);
+  values.unlocked_features = toLines(fields.unlocked_features.value);
+  values.spells = parseSpells(fields.spells.value);
   values.spell_slots_used = {};
   for (const input of $("#slot-fields").querySelectorAll("input")) {
     const used = Number(input.max) - Number(input.value);
@@ -139,6 +126,7 @@ export function openCharacterForm(character = null) {
     // The rest of the sheet follows from class and level, so they are fixed later on.
     fields.class_name.disabled = Boolean(character);
     fields.level.disabled = Boolean(character);
+    fields.ac.required = Boolean(character);
     editFields.hidden = !character;
     editFields.disabled = !character;
     const slots = Object.entries(character?.spell_slots ?? {});
@@ -152,6 +140,8 @@ export function openCharacterForm(character = null) {
     fields.name.focus();
   });
 }
+
+export const isEditing = (id) => editing?.id === id;
 
 /** Close the form. With an id, only if that character is being edited. */
 export function closeCharacterForm(id = null) {
@@ -176,6 +166,7 @@ async function save() {
     for (const name of ["xp", "hp_current", "hp_max", "temp_hp", "hit_dice_remaining"]) {
       delete values[name];
     }
+    if (!fields.ac.value) delete values.ac;
     delete values.save_proficiencies;
     delete values.unlocked_features;
     delete values.spell_slots_used;

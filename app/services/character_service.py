@@ -157,9 +157,13 @@ def create(conn: sqlite3.Connection, choices: dict[str, Any]) -> CharacterOut:
     """Build a sheet at full health from the player's choices."""
     class_name, level = choices["class_name"], choices["level"]
     hit_points = rules.max_hit_points(class_name, level, choices["abilities"]["CON"])
+    armor_class = choices["ac"]
+    if armor_class is None:
+        armor_class = rules.unarmored_armor_class(class_name, choices["abilities"])
     character = checked(
         {
             **choices,
+            "ac": armor_class,
             "id": 0,
             "xp": rules.xp_for_level(level),
             "hp_current": hit_points,

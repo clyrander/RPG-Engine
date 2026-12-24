@@ -8,7 +8,22 @@ const PARSE_NOTES = {
   raw_text: "This reply was not in the expected format, so no changes were saved.",
 };
 
-/** A steady colour per name, until characters have classes in Phase 3. */
+const nameKey = (name) => name.normalize("NFKC").toLowerCase().trim().replace(/\s+/g, " ");
+let classes = new Map(); // name -> class, for everyone with a sheet
+
+function colourByClass(row) {
+  const className = classes.get(nameKey(row.dataset.speaker));
+  if (className) row.dataset.class = className;
+  else delete row.dataset.class;
+}
+
+/** Give characters with a sheet the colour of their class, also in turns already shown. */
+export function showClasses(characters) {
+  classes = new Map(characters.map((item) => [nameKey(item.name), item.class_name]));
+  document.querySelectorAll(".character").forEach(colourByClass);
+}
+
+/** A steady colour per name, for characters without a sheet. */
 function hueFor(name) {
   let hash = 7;
   for (const char of name.toLowerCase()) hash = (hash * 31 + char.codePointAt(0)) % 360;
@@ -29,7 +44,9 @@ function renderNarration(message) {
 
 function renderCharacter(message) {
   const row = element("div", "character");
-  row.style.setProperty("--accent", `hsl(${hueFor(message.speaker)} 45% 62%)`);
+  row.style.setProperty("--name-accent", `hsl(${hueFor(message.speaker)} 45% 62%)`);
+  row.dataset.speaker = message.speaker;
+  colourByClass(row);
   const portrait = element("div", "portrait", initials(message.speaker));
   portrait.setAttribute("aria-hidden", "true");
   const bubble = element("div", "bubble bubble-character");

@@ -1,5 +1,5 @@
 import { api, runAction, showMessage } from "./api.js";
-import { renderTurn } from "./bubbles.js";
+import { renderTurn, showClasses } from "./bubbles.js";
 import { setUpCoins, showCoins } from "./coins.js";
 import { setUpDrawers, showDrawerState } from "./drawers.js";
 
@@ -103,6 +103,7 @@ async function refreshState() {
   if (request !== stateRequests) return;
   showCoins(state.coins);
   showDrawerState(state);
+  showClasses(state.characters);
   document.body.dataset.ambience = state.ambience ?? "";
 }
 

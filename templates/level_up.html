@@ -1,0 +1,36 @@
+<dialog id="levelup-dialog" class="levelup-dialog" aria-labelledby="levelup-title">
+  <form id="levelup-form" class="stack" autocomplete="off">
+    <h2 id="levelup-title">Level up</h2>
+    <p id="levelup-milestone" class="muted small" hidden>There is not enough XP for this level yet. Continue to level up as a milestone.</p>
+    <p id="levelup-gains"></p>
+    <p id="levelup-features"></p>
+
+    <label id="levelup-subclass">Subclass <input name="subclass" required maxlength="120" list="levelup-subclasses" placeholder="Pick one or write your own"></label>
+    <datalist id="levelup-subclasses"></datalist>
+
+    <fieldset id="levelup-feat">
+      <legend>Feat</legend>
+      <select name="feat" aria-label="Feat"></select>
+      <label id="levelup-own-feat">Name of your feat <input name="own_feat" required maxlength="120"></label>
+      <p id="levelup-increase-hint" class="muted small"></p>
+      <div id="levelup-increases" class="field-grid">
+        {% for ability in ("STR", "DEX", "CON", "INT", "WIS", "CHA") %}
+        <label><span data-score="{{ ability }}">{{ ability }}</span> <select name="increase-{{ ability }}"></select></label>
+        {% endfor %}
+      </div>
+    </fieldset>
+
+    <fieldset id="levelup-spells">
+      <legend>New spells</legend>
+      <p id="levelup-spell-hint" class="muted small"></p>
+      <select id="levelup-spell-list" aria-label="Add a spell from the class list"></select>
+      <label>Spells, one per line <textarea name="spells" rows="3" placeholder="2 A spell of my own"></textarea></label>
+    </fieldset>
+
+    <p id="levelup-error" class="error" role="alert" hidden></p>
+    <div class="actions">
+      <button class="primary">Level up</button>
+      <button id="levelup-cancel" type="button">Cancel</button>
+    </div>
+  </form>
+</dialog>

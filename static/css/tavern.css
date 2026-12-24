@@ -210,7 +210,20 @@ button:disabled { opacity: .55; cursor: wait; }
 .bubble-player { justify-self: end; max-width: 85%; background: #30251b; }
 .bubble-player .bubble-name { color: var(--muted); font-size: .875rem; }
 
-.character { display: flex; gap: .75rem; max-width: 92%; }
+/* bubbles.js sets --name-accent; the class colours below replace it. */
+.character { --accent: var(--name-accent); display: flex; gap: .75rem; max-width: 92%; }
+[data-class="Barbarian"] { --accent: #dd7a55; }
+[data-class="Bard"] { --accent: #d58fc0; }
+[data-class="Cleric"] { --accent: #e8dfb0; }
+[data-class="Druid"] { --accent: #a3b85f; }
+[data-class="Fighter"] { --accent: #c7a07c; }
+[data-class="Monk"] { --accent: #6fc2c4; }
+[data-class="Paladin"] { --accent: #e6b450; }
+[data-class="Ranger"] { --accent: #6fb58a; }
+[data-class="Rogue"] { --accent: #b0b3bd; }
+[data-class="Sorcerer"] { --accent: #ee8f9f; }
+[data-class="Warlock"] { --accent: #b394e0; }
+[data-class="Wizard"] { --accent: #7fa9e0; }
 .bubble-character { min-width: 0; background: var(--bg-deep); border-left: 3px solid var(--accent); }
 .bubble-character .bubble-name { color: var(--accent); }
 .portrait {
@@ -353,6 +366,8 @@ abbr[title] { text-decoration: none; }
 .check { display: flex; align-items: center; gap: .5rem; min-height: 2.25rem; }
 .check input { flex: none; width: 1.25rem; height: 1.25rem; accent-color: var(--brass); }
 
+.levelup-dialog { margin-top: 1rem; max-height: calc(var(--visible-height, 100dvh) - 2rem); }
+.entry[data-class] .entry-title { color: var(--accent); }
 .hit-points { display: grid; gap: .25rem; }
 progress { width: 100%; height: .5rem; overflow: hidden; appearance: none; border: 0; border-radius: .25rem; background: var(--bg-deep); }
 progress::-webkit-progress-bar { background: var(--bg-deep); }

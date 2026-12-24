@@ -56,6 +56,20 @@ def test_new_sheet_is_filled_in_by_the_rules(call, create):
     assert call("GET", "/state")["characters"] == [bard]
 
 
+@pytest.mark.parametrize(
+    ("changes", "expected"),
+    [
+        ({}, 12),
+        ({"ac": None}, 12),
+        ({"ac": 16}, 16),
+        ({"class_name": "Barbarian"}, 13),
+        ({"class_name": "Monk", "abilities": ABILITIES | {"WIS": 16}}, 15),
+    ],
+)
+def test_armor_class_is_unarmored_unless_given(create, changes, expected):
+    assert create(**changes)["ac"] == expected
+
+
 def test_classes_without_spells_and_the_highest_level(create):
     fighter = create(class_name="Fighter", subclass="My own", level=20)
     assert (fighter["spell_slots"], fighter["spell_attack"]) == ({}, None)

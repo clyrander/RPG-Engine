@@ -142,7 +142,8 @@ class CharacterCreate(StrictModel):
     subclass: Name | None = None
     level: Level = 1
     abilities: Abilities
-    ac: ArmorClass = 10
+    # None means unarmored, which the rules engine calculates.
+    ac: ArmorClass | None = None
     skill_proficiencies: Skills = Field(default_factory=list)
     expertise: Skills = Field(default_factory=list)
     spells: Spells = Field(default_factory=list)

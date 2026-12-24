@@ -5,7 +5,7 @@ import re
 import pytest
 
 from app.schemas.character import CharacterCreate, CharacterUpdate
-from app.services.rules_engine import ABILITIES
+from app.services.rules_engine import ABILITIES, CLASSES
 from app.services.state_service import AMBIENCE_TRACKS
 
 
@@ -39,7 +39,7 @@ def test_game_page_needs_a_session_and_a_campaign(client):
     assert not re.search(r"<style|\sstyle=|\son\w+=|<script(?![^>]*\ssrc=)", html)
     # These must include every module that app.js loads.
     scripts = ("app", "api", "bubbles", "characterform", "characters", "coins", "dom")
-    scripts += ("drawers", "journal")
+    scripts += ("drawers", "journal", "levelup", "rules")
     for script in (f"{name}.js" for name in scripts):
         response = client.get(f"/static/js/{script}")
         assert response.status_code == 200
@@ -60,7 +60,8 @@ def test_character_form_has_every_field(client):
     fields = {*CharacterCreate.model_fields, *CharacterUpdate.model_fields} - split
     assert fields <= names
     for ability in ABILITIES:
-        assert {f"ability-{ability}", f"save-{ability}"} <= names
+        assert {f"ability-{ability}", f"save-{ability}", f"increase-{ability}"} <= names
+    assert {"feat", "own_feat"} <= names
 
 
 def test_fonts_are_self_hosted_with_their_licences(anon):
@@ -79,6 +80,11 @@ def test_fonts_are_self_hosted_with_their_licences(anon):
 def test_every_ambience_has_a_colour(anon):
     css = anon.get("/static/css/tavern.css").text
     assert set(re.findall(r'data-ambience="(\w+)"', css)) == AMBIENCE_TRACKS
+
+
+def test_every_class_has_a_colour(anon):
+    css = anon.get("/static/css/tavern.css").text
+    assert set(re.findall(r'data-class="(\w+)"', css)) == set(CLASSES)
 
 
 @pytest.mark.parametrize(

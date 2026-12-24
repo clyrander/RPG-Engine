@@ -24,6 +24,8 @@ CLASSES: dict[str, dict[str, Any]] = SRD["classes"]
 
 MAX_LEVEL = 20
 MAX_DICE = 100
+# The ability that Unarmored Defense adds to Dexterity.
+UNARMORED_DEFENSE = {"Barbarian": "CON", "Monk": "WIS"}
 DIE_SIZES = frozenset({4, 6, 8, 10, 12, 20, 100})
 
 RollMode = Literal["normal", "advantage", "disadvantage"]
@@ -92,6 +94,14 @@ def max_hit_points(class_name: str, level: int, constitution: int) -> int:
     _check_level(level)
     die, modifier = CLASSES[class_name]["hit_die"], ability_modifier(constitution)
     return max(1, die + modifier) + (level - 1) * max(1, die // 2 + 1 + modifier)
+
+
+def unarmored_armor_class(class_name: str, abilities: Mapping[str, int]) -> int:
+    """Without armor or a shield, including the Unarmored Defense of two classes."""
+    counted = ["DEX"]
+    if class_name in UNARMORED_DEFENSE:
+        counted.append(UNARMORED_DEFENSE[class_name])
+    return 10 + sum(ability_modifier(abilities[ability]) for ability in counted)
 
 
 def class_features(class_name: str, level: int, subclass: str | None = None) -> list[str]:
