@@ -6,8 +6,12 @@ from urllib.parse import urlsplit
 from pydantic import AfterValidator, BaseModel, StringConstraints
 
 from app.schemas.common import StrictModel
+from app.services import comfyui_workflow
 
 Provider = Literal["openrouter", "custom"]
+ImageServer = Literal["openrouter", "custom", "comfyui"]
+ImageProvider = Literal["disabled", "openrouter", "custom", "comfyui"]
+ImageMode = Literal["manual", "automatic"]
 
 
 def _check_base_url(value: str) -> str:
@@ -38,6 +42,30 @@ BaseUrl = Annotated[
     AfterValidator(_check_base_url),
 ]
 ModelName = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+# Empty lets the provider choose, as some models accept no size in pixels.
+ImageSize = Annotated[
+    str,
+    # The pattern is checked before the text is made lowercase.
+    StringConstraints(
+        strip_whitespace=True,
+        to_lower=True,
+        pattern=r"^([1-9][0-9]{2,3}[xX][1-9][0-9]{2,3})?$",
+    ),
+]
+PromptText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)]
+
+
+def _check_workflow(value: str) -> str:
+    if value:
+        comfyui_workflow.parse(value)
+    return value
+
+
+Workflow = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, max_length=200_000),
+    AfterValidator(_check_workflow),
+]
 # Visible ASCII only, because the key is sent in an HTTP header.
 ApiKey = Annotated[
     str, StringConstraints(strip_whitespace=True, max_length=512, pattern=r"^[\x21-\x7e]+$")
@@ -54,9 +82,21 @@ class SettingsUpdate(StrictModel):
     llm_model: ModelName = ""
     prompt_translator_provider: Provider = "openrouter"
     prompt_translator_model: ModelName = ""
+    # Empty restores the built-in text, here and for the workflow.
+    prompt_translator_instructions: PromptText = ""
     custom_base_url: BaseUrl = ""
+    image_provider: ImageProvider = "disabled"
+    image_mode: ImageMode = "manual"
+    image_model: ModelName = ""
+    image_size: ImageSize = ""
+    image_prompt_prefix: PromptText = ""
+    image_negative_prompt: PromptText = ""
+    image_base_url: BaseUrl = ""
+    comfyui_base_url: BaseUrl = ""
+    comfyui_workflow: Workflow = ""
     openrouter_api_key: ApiKey | None = None
     custom_api_key: ApiKey | None = None
+    image_api_key: ApiKey | None = None
 
 
 class ApiKeyStatus(BaseModel):
@@ -71,9 +111,20 @@ class SettingsOut(BaseModel):
     llm_model: str
     prompt_translator_provider: Provider
     prompt_translator_model: str
+    prompt_translator_instructions: str
     custom_base_url: str
+    image_provider: ImageProvider
+    image_mode: ImageMode
+    image_model: str
+    image_size: str
+    image_prompt_prefix: str
+    image_negative_prompt: str
+    image_base_url: str
+    comfyui_base_url: str
+    comfyui_workflow: str
     openrouter_api_key: ApiKeyStatus
     custom_api_key: ApiKeyStatus
+    image_api_key: ApiKeyStatus
 
 
 class ModelList(BaseModel):

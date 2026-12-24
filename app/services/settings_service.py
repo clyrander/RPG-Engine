@@ -1,25 +1,53 @@
-"""LLM settings in global.db. API keys never leave this module unmasked, except
-through get_connection() for the LLM client."""
+"""LLM and image settings in global.db. API keys never leave this module unmasked,
+except in the connections made for the LLM and image clients."""
 
 from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass, field
+from typing import Any
 from urllib.parse import urlsplit
 
 from app.db import global_db
 from app.db.connection import transaction
 from app.errors import Conflict
-from app.schemas.settings import ApiKeyStatus, Provider, SettingsOut
+from app.schemas.settings import ApiKeyStatus, ImageServer, Provider, SettingsOut
+from app.services import comfyui_workflow
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+TRANSLATOR_INSTRUCTIONS = """\
+You write prompts for an image generator. Turn the scene you are given into one prompt
+in English that shows its most striking moment as a single picture.
+
+- Write short visual tags separated by commas: the subjects first, then what they do,
+  the place, the light and the mood.
+- Describe only what can be seen. Leave out sounds, thoughts, speech and game rules.
+- Never use the names of characters. Describe what they look like instead, and use the
+  appearance you are given for them unchanged.
+- Reply with the prompt only, without quotes, headings or explanations."""
 DEFAULTS = {
     "llm_provider": "openrouter",
     "llm_model": "",
     "prompt_translator_provider": "openrouter",
     "prompt_translator_model": "",
+    "prompt_translator_instructions": TRANSLATOR_INSTRUCTIONS,
     "custom_base_url": "",
+    "image_provider": "disabled",
+    "image_mode": "manual",
+    "image_model": "",
+    "image_size": "",
+    "image_prompt_prefix": "",
+    "image_negative_prompt": (
+        "worst quality, low quality, blurry, extra fingers, deformed hands, text, watermark"
+    ),
+    "image_base_url": "",
+    "comfyui_base_url": "",
+    "comfyui_workflow": comfyui_workflow.DEFAULT_WORKFLOW,
 }
+# Not stored while they are empty or unchanged, so a better default reaches everyone.
+BUILT_IN_TEXTS = ("prompt_translator_instructions", "comfyui_workflow")
+# Each key belongs to the server at this address.
+KEY_ADDRESSES = {"custom_api_key": "custom_base_url", "image_api_key": "image_base_url"}
 # Shorter keys are not hinted at: four characters would be too much of them.
 MIN_LENGTH_FOR_HINT = 12
 
@@ -29,6 +57,24 @@ class LlmConnection:
     provider: Provider
     base_url: str
     api_key: str | None = field(repr=False)
+
+
+@dataclass(frozen=True)
+class ImageConnection:
+    provider: ImageServer
+    base_url: str
+    api_key: str | None = field(repr=False)
+
+
+@dataclass(frozen=True)
+class ImageOptions:
+    """How to make images. Only ComfyUI uses the negative prompt and the workflow."""
+
+    model: str
+    size: str
+    prompt_prefix: str
+    negative_prompt: str
+    workflow: dict[str, Any] = field(repr=False)
 
 
 def _mask(key: str | None) -> ApiKeyStatus:
@@ -50,16 +96,23 @@ def read(conn: sqlite3.Connection) -> SettingsOut:
         **{name: stored.get(name, default) for name, default in DEFAULTS.items()},
         openrouter_api_key=_mask(stored.get("openrouter_api_key")),
         custom_api_key=_mask(stored.get("custom_api_key")),
+        image_api_key=_mask(stored.get("image_api_key")),
     )
 
 
 def update(conn: sqlite3.Connection, changes: dict[str, str | None]) -> SettingsOut:
+    changes = {
+        name: None if name in BUILT_IN_TEXTS and value in ("", DEFAULTS[name]) else value
+        for name, value in changes.items()
+    }
     with transaction(conn):
-        old_url = global_db.read_settings(conn).get("custom_base_url", "")
-        new_url = changes.get("custom_base_url", old_url) or ""
-        # Never send a key saved for one server to another.
-        if old_url and _server(old_url) != _server(new_url):
-            changes = {"custom_api_key": None, **changes}
+        stored = global_db.read_settings(conn)
+        for key, address in KEY_ADDRESSES.items():
+            old_url = stored.get(address, "")
+            new_url = changes.get(address, old_url) or ""
+            # Never send a key saved for one server to another.
+            if old_url and _server(old_url) != _server(new_url):
+                changes = {key: None, **changes}
         global_db.write_settings(conn, changes)
     return read(conn)
 
@@ -75,12 +128,67 @@ def get_connection(conn: sqlite3.Connection, provider: Provider) -> LlmConnectio
     return LlmConnection(provider, base_url, stored.get(f"{provider}_api_key"))
 
 
+def _require_openrouter_key(connection: LlmConnection | ImageConnection) -> None:
+    if connection.provider == "openrouter" and not connection.api_key:
+        raise Conflict("Save your OpenRouter API key in Settings first")
+
+
 def get_dungeon_master(conn: sqlite3.Connection) -> tuple[LlmConnection, str]:
     """The connection and model that play the DM, or an error saying what is missing."""
     settings = read(conn)
     if not settings.llm_model:
         raise Conflict("Choose a Dungeon Master model in Settings first")
     connection = get_connection(conn, settings.llm_provider)
-    if connection.provider == "openrouter" and not connection.api_key:
-        raise Conflict("Save your OpenRouter API key in Settings first")
+    _require_openrouter_key(connection)
     return connection, settings.llm_model
+
+
+def get_prompt_translator(conn: sqlite3.Connection) -> tuple[LlmConnection, str, str]:
+    """The connection, model and instructions that turn a scene into an image prompt.
+
+    Without a model of its own, the Dungeon Master's provider and model are used.
+    """
+    settings = read(conn)
+    instructions = settings.prompt_translator_instructions
+    if not settings.prompt_translator_model:
+        return *get_dungeon_master(conn), instructions
+    connection = get_connection(conn, settings.prompt_translator_provider)
+    _require_openrouter_key(connection)
+    return connection, settings.prompt_translator_model, instructions
+
+
+def get_image_connection(conn: sqlite3.Connection, provider: ImageServer) -> ImageConnection:
+    stored = global_db.read_settings(conn)
+    if provider == "openrouter":
+        key = stored.get("openrouter_api_key")
+        return ImageConnection(provider, OPENROUTER_BASE_URL, key)
+    if provider == "comfyui":
+        base_url, key, name = stored.get("comfyui_base_url", ""), None, "ComfyUI"
+    else:
+        base_url, key = stored.get("image_base_url", ""), stored.get("image_api_key")
+        name = "the image server"
+    if not base_url:
+        raise Conflict(f"Save the address of {name} in Settings first")
+    return ImageConnection(provider, base_url, key)
+
+
+def get_image_generator(conn: sqlite3.Connection) -> tuple[ImageConnection, ImageOptions]:
+    """Everything needed to make images, or an error saying what is missing."""
+    settings = read(conn)
+    if settings.image_provider == "disabled":
+        raise Conflict("Choose an image provider in Settings first")
+    connection = get_image_connection(conn, settings.image_provider)
+    _require_openrouter_key(connection)
+    # A workflow of the player's own may name its model itself.
+    needs_model = connection.provider != "comfyui" or comfyui_workflow.uses(
+        settings.comfyui_workflow, "model"
+    )
+    if needs_model and not settings.image_model:
+        raise Conflict("Choose an image model in Settings first")
+    return connection, ImageOptions(
+        model=settings.image_model,
+        size=settings.image_size,
+        prompt_prefix=settings.image_prompt_prefix,
+        negative_prompt=settings.image_negative_prompt,
+        workflow=comfyui_workflow.parse(settings.comfyui_workflow),
+    )

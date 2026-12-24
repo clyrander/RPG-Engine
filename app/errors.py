@@ -68,6 +68,11 @@ class LlmError(AppError):
     code = "llm_error"
 
 
+class ImageError(AppError):
+    status_code = 502
+    code = "image_error"
+
+
 class CampaignUnavailable(AppError):
     status_code = 503
     code = "campaign_unavailable"

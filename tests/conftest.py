@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import create_app
-from app.services import llm_service
+from app.services import image_service, llm_service
 
 USERNAME = "calle"
 PASSWORD = "correct horse battery"
@@ -49,6 +49,18 @@ def provider(monkeypatch):
     fake = FakeProvider()
     monkeypatch.setattr(
         llm_service,
+        "_client",
+        lambda timeout: httpx.Client(transport=httpx.MockTransport(fake.handle)),
+    )
+    return fake
+
+
+@pytest.fixture
+def image_server(monkeypatch):
+    """Replace the network between the app and the image server."""
+    fake = FakeProvider()
+    monkeypatch.setattr(
+        image_service,
         "_client",
         lambda timeout: httpx.Client(transport=httpx.MockTransport(fake.handle)),
     )
