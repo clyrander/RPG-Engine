@@ -13,8 +13,8 @@ from collections.abc import Iterable
 from app.schemas.state import StateChanges
 from app.schemas.world import MAX_MINUTES, Clock, Landmark, Position, World
 from app.schemas.world_changes import NewLandmark, Travel
+from app.services import relationship_service, world_service, world_ticks
 from app.services import world_generator as generator
-from app.services import world_service
 from app.services.hexgrid import HEX_MILES, Hex, direction_to, in_bounds, walk
 from app.services.names import name_key
 
@@ -146,4 +146,6 @@ def apply_changes(
         tick_turn=world.tick_turn,
     )
     world_service.write_clock(conn, clock)
+    number = relationship_service.number_of_turn(conn, turn_id)
+    world_ticks.advance(conn, number, world.minutes)
     return notes

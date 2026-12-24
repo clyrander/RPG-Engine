@@ -156,6 +156,10 @@ def restore(conn: sqlite3.Connection, parts: Collection[str], before: dict[str, 
         _replace(conn, "world_events", before["rumors"])
 
 
+def insert_rumor(conn: sqlite3.Connection, rumor: Rumor) -> None:
+    _insert(conn, "world_events", rumor)
+
+
 # --- Discovering -------------------------------------------------------------
 
 

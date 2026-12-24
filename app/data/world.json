@@ -35,6 +35,17 @@
     "desert": ["camp", "ruin", "temple", "village"],
     "tundra": ["camp", "ruin", "cave", "village"]
   },
+  "events": {
+    "war": ["{a} and {b} are at war, and both sides are calling up soldiers", "War has broken out between {a} and {b}"],
+    "worse": ["Envoys from {a} were turned away at the border of {b}", "{a} has closed a border crossing to people from {b}", "{b} accuses {a} of sending spies"],
+    "skirmish": ["Riders from {a} clashed with a border patrol from {b}", "A watchtower burned on the border between {a} and {b}", "Farmers are fleeing the border between {a} and {b}"],
+    "truce": ["{a} and {b} have agreed to a truce, though few believe it will last"],
+    "better": ["{a} and {b} have reopened a trade road between them", "An envoy from {a} was received with honour in {b}"],
+    "alliance": ["{a} and {b} have sworn an alliance", "A wedding will bind the rulers of {a} and {b}"],
+    "trade": ["A large caravan is expected in {place}", "Prices in {place} have risen, as a shipment never arrived", "Merchants in {place} are hiring guards", "A market draws people to {place}"],
+    "trouble": ["Travellers have gone missing near {place}", "Bandits have been seen on the road by {place}", "Something is killing livestock around {place}", "Lights were seen at night near {place}"],
+    "omen": ["People near {place} speak of a strange star", "The birds have left the woods around {place}", "A wandering seer warns everyone away from {place}", "Old stones near {place} are said to hum at dusk"]
+  },
   "weather": {
     "tundra": ["clear and freezing", "light snow", "heavy snow", "icy wind", "grey and cold"],
     "desert": ["clear and hot", "clear and hot", "hot wind", "sandstorm", "hazy"],
