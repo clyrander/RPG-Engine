@@ -1,14 +1,16 @@
-"""Build the prompt for the Dungeon Master. No database or network access here."""
+"""Build the prompts for the LLMs. No database or network access here."""
 
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 from app.schemas.character import Character
 from app.schemas.game import MessageOut, TurnOut
 from app.schemas.state import CampaignState
 from app.services import character_service
+from app.services.names import name_key
 from app.services.state_service import AMBIENCE_TRACKS
 
 # Limits in characters, so long campaigns still fit the model's context.
@@ -17,6 +19,12 @@ MAX_LIST = 4_000
 MAX_PARTY = 12_000
 # Features and spells listed per character.
 MAX_SHEET_ENTRIES = 80
+# For the prompt translator, which may be a small local model.
+MAX_SCENE = 6_000
+MAX_EARLIER = 2_000
+MAX_APPEARANCES = 6_000
+# Shorter parts of a name, such as "the" and "of", are too common to look for.
+MIN_NAME_PART = 4
 
 RULES = """\
 You are the Dungeon Master of a tabletop role-playing game. Narrate the world and voice
@@ -219,3 +227,57 @@ def build_prompt(
         ]
     )
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
+
+
+# --- Scene images ------------------------------------------------------------
+
+
+def _scene(turns: list[TurnOut]) -> list[str]:
+    """The story without dice checks, which cannot be seen."""
+    lines: list[str] = []
+    for turn in turns:
+        lines.append(f"Player: {turn.player_text}")
+        lines.extend(_message_line(item) for item in turn.messages if item.type != "dice_check")
+    return lines
+
+
+def _is_mentioned(name: str, text: str) -> bool:
+    """Whether a name, or a longer part of it, is in text folded by name_key()."""
+    key = name_key(name)
+    names = [key, *(part for part in key.split() if len(part) >= MIN_NAME_PART)]
+    pattern = "|".join(map(re.escape, names))
+    # "Mira's" and the Swedish "Miras" are also Mira.
+    return re.search(rf"(?<!\w)(?:{pattern})(?:['’]?s)?(?!\w)", text) is not None
+
+
+def build_image_prompt(
+    instructions: str, story: list[TurnOut], characters: list[Character]
+) -> list[dict[str, str]]:
+    """Ask the prompt translator to describe the last turn of the story as a picture."""
+    scene = _newest(_scene(story[-1:]), MAX_SCENE)
+    earlier = _newest(_scene(story[:-1]), MAX_EARLIER)
+    text = name_key("\n".join(scene))
+    # The player writes as "I", so their own character is present without being named.
+    present = [
+        item
+        for item in characters
+        if item.visual_prompt and (item.role == "pc" or _is_mentioned(item.name, text))
+    ]
+    # Last, as _section() keeps the end of a list that is too long.
+    present.sort(key=lambda item: item.role == "pc")
+    appearances = [
+        f"{item.name}{' (the player)' if item.role == 'pc' else ''}: {item.visual_prompt}"
+        for item in present
+    ]
+    parts = []
+    if earlier:
+        parts.append("\n".join(["WHAT HAPPENED BEFORE, ONLY FOR CONTEXT", *earlier]))
+    parts.append("\n".join(["THE SCENE TO DRAW", *scene]))
+    if appearances:
+        title = "APPEARANCE OF CHARACTERS, IF THEY ARE SEEN"
+        parts.append(_section(title, appearances, MAX_APPEARANCES))
+    parts.append("Reply with the image prompt only.")
+    return [
+        {"role": "system", "content": instructions},
+        {"role": "user", "content": "\n\n".join(parts)},
+    ]

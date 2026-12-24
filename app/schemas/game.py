@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.schemas.character import CharacterOut
 from app.schemas.common import Name, Note, StrictModel
+from app.schemas.scene_image import TurnImageOut
 from app.schemas.state import MAX_AMOUNT, CurrencyDelta
 
 Quantity = Annotated[int, Field(ge=1, le=MAX_AMOUNT)]
@@ -45,6 +46,9 @@ class TurnOut(BaseModel):
     error: str | None
     created_at: str
     messages: list[MessageOut]
+    image: TurnImageOut | None
+    # A picture is being made, also while an earlier one is still shown.
+    image_pending: bool
 
 
 class TurnPage(BaseModel):

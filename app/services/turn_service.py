@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import secrets
 import sqlite3
+from collections.abc import Collection
 from typing import Annotated, Any
 
 from pydantic import Field, TypeAdapter, ValidationError
@@ -45,9 +46,13 @@ _dice_pool = TypeAdapter(
 
 
 def _to_turns(
-    db: sqlite3.Connection, rows: list[sqlite3.Row], *, working: bool = False
+    db: sqlite3.Connection,
+    rows: list[sqlite3.Row],
+    *,
+    working: bool = False,
+    drawn: Collection[str] = (),
 ) -> list[TurnOut]:
-    """Attach messages to turns sorted by id.
+    """Attach messages and pictures to turns sorted by id.
 
     A pending turn that nobody is working on was cut off by a crash or an export.
     """
@@ -60,9 +65,21 @@ def _to_turns(
     ):
         if message["turn_id"] in messages:
             messages[message["turn_id"]].append(dict(message))
+    images = {
+        image["turn_id"]: dict(image)
+        for image in db.execute(
+            "SELECT turn_id, filename, prompt FROM scene_images WHERE turn_id BETWEEN ? AND ?",
+            (rows[0]["id"], rows[-1]["id"]),
+        )
+    }
     turns = []
     for row in rows:
-        values = {**dict(row), "messages": messages[row["id"]]}
+        values = {
+            **dict(row),
+            "messages": messages[row["id"]],
+            "image": images.get(row["id"]),
+            "image_pending": row["client_turn_id"] in drawn,
+        }
         if row["status"] == "pending" and not working:
             values |= {"status": "failed", "error": INTERRUPTED}
         turns.append(TurnOut(**values))
@@ -73,6 +90,7 @@ def list_turns(settings: Settings, slug: str, *, before: int | None, limit: int)
     """The latest turns, or the ones just before a given turn id."""
     # Checked on both sides of the read, as a turn may start or finish meanwhile.
     working = campaign_service.is_generating(slug)
+    drawn = scene_image_service.turns_being_drawn(slug)
     with open_db(campaign_db_path(settings, slug)) as db:
         rows = db.execute(
             """
@@ -83,7 +101,8 @@ def list_turns(settings: Settings, slug: str, *, before: int | None, limit: int)
         ).fetchall()
         working = working or campaign_service.is_generating(slug)
         page = rows[:limit][::-1]
-        return TurnPage(turns=_to_turns(db, page, working=working), has_more=len(rows) > limit)
+        turns = _to_turns(db, page, working=working, drawn=drawn)
+        return TurnPage(turns=turns, has_more=len(rows) > limit)
 
 
 def _find_turn(db: sqlite3.Connection, client_turn_id: str) -> sqlite3.Row | None:
@@ -92,18 +111,33 @@ def _find_turn(db: sqlite3.Connection, client_turn_id: str) -> sqlite3.Row | Non
     ).fetchone()
 
 
-def _completed_turn(db: sqlite3.Connection, client_turn_id: str) -> TurnOut | None:
+def _completed_turn(db: sqlite3.Connection, slug: str, client_turn_id: str) -> TurnOut | None:
+    drawn = scene_image_service.turns_being_drawn(slug)
     rows = db.execute(
         "SELECT * FROM turns WHERE client_turn_id = ? AND status = 'complete'",
         (client_turn_id,),
     ).fetchall()
-    return _to_turns(db, rows)[0] if rows else None
+    return _to_turns(db, rows, drawn=drawn)[0] if rows else None
 
 
 def completed_turns(db: sqlite3.Connection, *, limit: int = -1) -> list[TurnOut]:
     """The latest completed turns, oldest first. A negative limit means all of them."""
     rows = db.execute(
         "SELECT * FROM turns WHERE status = 'complete' ORDER BY id DESC LIMIT ?", (limit,)
+    ).fetchall()
+    return _to_turns(db, rows[::-1])
+
+
+def completed_until(db: sqlite3.Connection, client_turn_id: str, *, limit: int) -> list[TurnOut]:
+    """A completed turn and those just before it, oldest first. Empty if it is missing."""
+    rows = db.execute(
+        """
+        SELECT * FROM turns WHERE status = 'complete' AND id <= (
+            SELECT id FROM turns WHERE client_turn_id = ? AND status = 'complete'
+        )
+        ORDER BY id DESC LIMIT ?
+        """,
+        (client_turn_id, limit),
     ).fetchall()
     return _to_turns(db, rows[::-1])
 
@@ -236,7 +270,7 @@ def _play(
         )
         raise
     global_db.mark_played(conn, campaign["slug"])
-    return _completed_turn(db, client_turn_id)
+    return _completed_turn(db, campaign["slug"], client_turn_id)
 
 
 def play_turn(
@@ -244,12 +278,12 @@ def play_turn(
 ) -> TurnOut:
     path = campaign_db_path(settings, slug)
     with open_db(path) as db:
-        if done := _completed_turn(db, client_turn_id):
+        if done := _completed_turn(db, slug, client_turn_id):
             return done
 
     with campaign_service.generating(conn, slug) as campaign, open_db(path) as db:
         # The same turn may have finished just before the campaign was reserved.
-        if done := _completed_turn(db, client_turn_id):
+        if done := _completed_turn(db, slug, client_turn_id):
             return done
         return _play(conn, settings, db, campaign, client_turn_id=client_turn_id, text=text)
 
@@ -301,7 +335,7 @@ def regenerate_turn(
     path = campaign_db_path(settings, slug)
     with open_db(path) as db:
         if _find_turn(db, client_turn_id) is None:
-            if done := _completed_turn(db, new_client_turn_id):
+            if done := _completed_turn(db, slug, new_client_turn_id):
                 return done
 
     with campaign_service.generating(conn, slug) as campaign, open_db(path) as db:
@@ -323,7 +357,7 @@ def regenerate_turn(
             raise NotFound("Turn not found")
         # An earlier request already replaced the old turn, and may have finished
         # just before the campaign was reserved.
-        if done := _completed_turn(db, new_client_turn_id):
+        if done := _completed_turn(db, slug, new_client_turn_id):
             return done
         return _play(
             conn,

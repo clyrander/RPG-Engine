@@ -16,3 +16,10 @@ class SceneImage(BaseModel):
     prompt: Annotated[str, StringConstraints(max_length=10_000)]
     model: Annotated[str, StringConstraints(max_length=200)] | None
     created_at: Annotated[str, StringConstraints(max_length=40)]
+
+
+class TurnImageOut(BaseModel):
+    """The picture shown with a turn. The prompt describes it, without the prefix."""
+
+    filename: str
+    prompt: str

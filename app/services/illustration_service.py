@@ -1,0 +1,84 @@
+"""Illustrate a turn: turn its text into an image prompt, make the image and store it.
+
+Neither the campaign nor a transaction is held while the servers work, so the player can
+go on playing. If the turn is undone meanwhile, storing fails and the image is dropped.
+"""
+
+from __future__ import annotations
+
+import re
+import sqlite3
+
+from app.config import Settings
+from app.db.campaign_db import campaign_db_path
+from app.db.connection import open_db
+from app.errors import LlmError, NotFound
+from app.schemas.scene_image import TurnImageOut
+from app.services import (
+    character_service,
+    image_service,
+    llm_service,
+    prompt_service,
+    scene_image_service,
+    settings_service,
+    turn_service,
+)
+
+# The turn to draw and the one before it.
+STORY_TURNS = 2
+MAX_PROMPT = 4_000
+QUOTES = "\"'“”"
+
+_fence = re.compile(r"```\w*\n|```")
+_negative = re.compile(r"\n[\s*#]*negative prompt\b", re.IGNORECASE)
+_label = re.compile(r"[\s*#]*(?:(?:image|positive) )?prompt[\s*]*:[\s*]*", re.IGNORECASE)
+
+
+def clean_prompt(raw: str) -> str:
+    """Remove what small models add around the prompt, such as their reasoning."""
+    text = raw.rpartition("</think>")[2].partition("<think>")[0]
+    text = _negative.split(_fence.sub("", text), maxsplit=1)[0]
+    if label := _label.match(text):
+        text = text[label.end() :]
+    text = " ".join(text.split())
+    if text[:1] in QUOTES and text[-1:] in QUOTES:
+        text = text[1:-1].strip()
+    return text[:MAX_PROMPT]
+
+
+def illustrate(
+    conn: sqlite3.Connection, settings: Settings, slug: str, *, client_turn_id: str
+) -> TurnImageOut:
+    """Make a new picture of a completed turn. An earlier one is kept until it is saved."""
+    # First, so missing settings are reported before anything is sent or billed.
+    server, options = settings_service.get_image_generator(conn)
+    translator, model, instructions = settings_service.get_prompt_translator(conn)
+
+    with scene_image_service.drawing(slug, client_turn_id):
+        with open_db(campaign_db_path(settings, slug)) as db:
+            story = turn_service.completed_until(db, client_turn_id, limit=STORY_TURNS)
+            characters = character_service.read_all(db)
+        if not story:
+            raise NotFound("Turn not found")
+
+        request = prompt_service.build_image_prompt(instructions, story, characters)
+        try:
+            prompt = clean_prompt(
+                llm_service.chat(translator, model, request, json_mode=False)
+            )
+            if not prompt:
+                raise LlmError("The LLM sent an empty reply")
+        except LlmError as exc:
+            # The translator can be another server than the Dungeon Master's.
+            raise LlmError(f"The image prompt could not be written. {exc.message}") from exc
+
+        image = scene_image_service.store(
+            conn,
+            settings,
+            slug,
+            client_turn_id=client_turn_id,
+            data=image_service.generate_image(server, options, prompt),
+            prompt=prompt,
+            model=options.model or None,
+        )
+    return TurnImageOut(filename=image.filename, prompt=image.prompt)

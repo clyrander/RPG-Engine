@@ -9,15 +9,17 @@ from __future__ import annotations
 import logging
 import secrets
 import sqlite3
-from collections.abc import Iterable
+import threading
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from pydantic import TypeAdapter, ValidationError
 
 from app.config import Settings
-from app.db.campaign_db import ASSETS_DIRNAME, DB_FILENAME, campaign_dir
+from app.db.campaign_db import ASSETS_DIRNAME, DB_FILENAME, campaign_db_path, campaign_dir
 from app.db.connection import open_db, transaction, utc_now
-from app.errors import NotFound
+from app.errors import ImageInProgress, NotFound
 from app.schemas.scene_image import SceneFilename, SceneImage
 from app.services import campaign_service
 from app.services.image_files import image_extension
@@ -26,6 +28,32 @@ logger = logging.getLogger(__name__)
 
 SCENES_DIRNAME = "scenes"
 _filename = TypeAdapter(SceneFilename)
+
+# Turns whose picture is being made, as (slug, client_turn_id). One process, as elsewhere.
+_drawing: set[tuple[str, str]] = set()
+_drawing_lock = threading.Lock()
+
+
+@contextmanager
+def drawing(slug: str, client_turn_id: str) -> Iterator[None]:
+    """Reserve one turn's picture, so a double click does not make and bill two."""
+    key = (slug, client_turn_id)
+    with _drawing_lock:
+        if key in _drawing:
+            raise ImageInProgress("A picture of this turn is already being made")
+        _drawing.add(key)
+    try:
+        yield
+    finally:
+        with _drawing_lock:
+            _drawing.discard(key)
+
+
+def turns_being_drawn(slug: str) -> set[str]:
+    """Their client_turn_ids. Read this before the database: a picture finished in
+    between is then seen as both stored and pending, instead of as neither."""
+    with _drawing_lock:
+        return {turn_id for campaign, turn_id in _drawing if campaign == slug}
 
 
 def _scenes_dir(campaign: Path) -> Path:
@@ -42,6 +70,18 @@ def find_filename(db: sqlite3.Connection, turn_id: int) -> str | None:
         "SELECT filename FROM scene_images WHERE turn_id = ?", (turn_id,)
     ).fetchone()
     return row["filename"] if row else None
+
+
+def find_file(settings: Settings, slug: str, filename: str) -> Path:
+    """The file of a picture that a turn in this campaign has."""
+    with open_db(campaign_db_path(settings, slug)) as db:
+        known = db.execute("SELECT 1 FROM scene_images WHERE filename = ?", (filename,))
+        if known.fetchone() is None:
+            raise NotFound("Image not found")
+    path = image_path(campaign_dir(settings, slug), filename)
+    if not path.is_file():
+        raise NotFound("Image not found")
+    return path
 
 
 def store(

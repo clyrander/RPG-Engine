@@ -94,10 +94,16 @@ def _request(
     return response
 
 
-def chat(connection: LlmConnection, model: str, messages: list[dict[str, str]]) -> str:
+def chat(
+    connection: LlmConnection,
+    model: str,
+    messages: list[dict[str, str]],
+    *,
+    json_mode: bool = True,
+) -> str:
     """Return the raw text of the model's reply."""
     body: dict[str, Any] = {"model": model, "messages": messages, "stream": False}
-    if connection.provider == "openrouter":
+    if json_mode and connection.provider == "openrouter":
         # Some local servers reject this option; the parser copes without it.
         body["response_format"] = {"type": "json_object"}
     response = _request(

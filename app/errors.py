@@ -37,6 +37,10 @@ class TurnInProgress(Conflict):
     code = "turn_in_progress"
 
 
+class ImageInProgress(Conflict):
+    code = "image_in_progress"
+
+
 class EditsWouldBeLost(Conflict):
     """Undoing a turn needs the player's consent to discard their own edits."""
 

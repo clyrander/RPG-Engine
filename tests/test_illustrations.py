@@ -1,0 +1,271 @@
+from __future__ import annotations
+
+import base64
+import json
+
+import httpx
+import pytest
+
+from app.db.campaign_db import campaign_dir
+from app.services.illustration_service import MAX_PROMPT, clean_prompt
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"pixels"
+WEBP = b"RIFF\0\0\0\0WEBP" + b"pixels"
+ABILITIES = {"STR": 8, "DEX": 14, "CON": 13, "INT": 10, "WIS": 12, "CHA": 18}
+
+
+def picture(data=PNG):
+    return httpx.Response(200, json={"data": [{"b64_json": base64.b64encode(data).decode()}]})
+
+
+@pytest.fixture
+def scene(game, image_server):
+    """A played turn, with images set up and a translator that answers."""
+    game.answer("Mira's lantern lights the harbour.")
+    game.play(text="I wave")
+    changes = {"image_provider": "openrouter", "image_model": "some/image-model"}
+    changes |= {"image_prompt_prefix": "score_9"}
+    assert game.client.patch("/api/settings", json=changes).status_code == 200
+    game.provider.reply = game.completion("foggy harbour, lantern light")
+    game.provider.requests.clear()
+    image_server.reply = picture()
+    return game
+
+
+@pytest.fixture
+def draw(call):
+    def send(turn_id="turn-0001", *, status=200):
+        response = call("POST", f"/turns/{turn_id}/image", status=status)
+        return response if status == 200 else response["error"]
+
+    return send
+
+
+@pytest.fixture
+def files(game, settings):
+    folder = campaign_dir(settings, game.slug) / "assets" / "scenes"
+    return lambda: sorted(path.name for path in folder.glob("*"))
+
+
+def test_turn_is_illustrated_and_the_image_served(scene, image_server, draw, files):
+    before = scene.turns()[0]
+    assert (before["image"], before["image_pending"]) == (None, False)
+    image = draw()
+    assert image["prompt"] == "foggy harbour, lantern light"
+    assert scene.turns()[0] == before | {"image": image}
+    assert files() == [image["filename"]]
+    sent = json.loads(image_server.requests[0].content)
+    assert sent["prompt"] == "score_9, foggy harbour, lantern light"
+
+    response = scene.client.get(f"/api/campaigns/{scene.slug}/scene-images/{image['filename']}")
+    assert (response.status_code, response.content) == (200, PNG)
+    assert response.headers["content-type"] == "image/png"
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["cache-control"].startswith("private")
+
+
+def test_image_is_replaced_and_kept_if_that_fails(scene, image_server, draw, files):
+    draw()
+    image_server.reply = picture(WEBP)
+    image = draw()
+    assert image["filename"].endswith(".webp")
+    assert files() == [image["filename"]]
+
+    image_server.reply = httpx.ConnectError("refused")
+    assert draw(status=502)["code"] == "image_error"
+    turn = scene.turns()[0]
+    assert (turn["image"], turn["image_pending"]) == (image, False)
+    assert files() == [image["filename"]]
+
+
+def test_translator_failure_is_named_and_makes_no_image(scene, image_server, draw):
+    for reply in (httpx.Response(401), scene.completion("<think>Hmm</think>")):
+        scene.provider.reply = reply
+        error = draw(status=502)
+        assert error["code"] == "llm_error"
+        assert error["message"].startswith("The image prompt could not be written")
+    assert image_server.requests == []
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"image_provider": "disabled"}, {"image_model": ""}, {"llm_model": ""}],
+)
+def test_missing_settings_are_reported_before_anything_is_sent(
+    scene, image_server, draw, change
+):
+    scene.client.patch("/api/settings", json=change)
+    assert "Settings" in draw(status=409)["message"]
+    assert scene.provider.requests == image_server.requests == []
+
+
+def test_only_completed_turns_can_be_illustrated(scene, image_server, draw):
+    draw("turn-0009", status=404)
+    scene.provider.reply = httpx.Response(400)
+    scene.play("turn-0002")
+    draw("turn-0002", status=404)
+    assert image_server.requests == []
+
+
+# --- While the image is made -------------------------------------------------
+
+
+def test_turn_is_pending_and_a_double_click_is_refused(scene, image_server, draw):
+    seen, errors = [], []
+
+    def handle(_request):
+        seen.append(scene.turns()[0]["image_pending"])
+        # Resending the turn itself says the same.
+        seen.append(scene.play().json()["image_pending"])
+        errors.append(draw(status=409)["code"])
+        return picture()
+
+    image_server.handle = handle
+    draw()
+    assert (seen, errors) == ([True, True], ["image_in_progress"])
+    assert scene.turns()[0]["image_pending"] is False
+
+
+def test_playing_goes_on_meanwhile(scene, image_server, draw):
+    def handle(_request):
+        assert scene.play("turn-0002").status_code == 200
+        return picture()
+
+    image_server.handle = handle
+    image = draw()
+    assert [turn["image"] for turn in scene.turns()] == [image, None]
+
+
+@pytest.mark.parametrize("action", ["undo", "regenerate", "delete"])
+def test_image_of_a_turn_that_is_gone_is_dropped(
+    scene, settings, call, image_server, draw, files, action
+):
+    def handle(_request):
+        if action == "undo":
+            call("POST", "/turns/turn-0001/undo", {}, status=204)
+        elif action == "regenerate":
+            call("POST", "/turns/turn-0001/regenerate", {"client_turn_id": "turn-0002"})
+        else:
+            call("DELETE", "", status=204)
+        return picture()
+
+    image_server.handle = handle
+    draw(status=404)
+    assert files() == []
+    assert not list(settings.data_dir.rglob("*.png"))
+
+
+# --- The prompt translator ---------------------------------------------------
+
+
+def create(call, name, role, visual_prompt):
+    body = {"name": name, "role": role, "class_name": "Bard", "abilities": ABILITIES}
+    call("POST", "/characters", body | {"visual_prompt": visual_prompt}, status=201)
+
+
+def test_translator_gets_the_scene_and_who_is_in_it(scene, call, draw):
+    create(call, "Örjan", "pc", "red hair")
+    create(call, "Captain Mira", "companion", "eyepatch")
+    create(call, "Baron", "npc", "tall hat")
+    create(call, "Lantern", "npc", "")
+    call("POST", "/journal", {"text": "My secret"}, status=201)
+    draw()
+    (request,) = scene.provider.requests
+    body = json.loads(request.content)
+    assert "response_format" not in body
+    system, user = (message["content"] for message in body["messages"])
+    assert "image generator" in system
+    assert "Player: I wave" in user
+    assert "Mira's lantern" in user
+    assert "Örjan (the player): red hair" in user
+    assert "Captain Mira: eyepatch" in user
+    assert "tall hat" not in user
+    assert "- Lantern" not in user
+    assert "secret" not in user
+    assert "BEFORE" not in user
+
+
+def test_translator_gets_the_turn_before_but_no_later_ones_or_dice(scene, call, draw):
+    create(call, "Mira", "companion", "eyepatch")
+    messages = [
+        {"speaker": "DM", "text": "A cave."},
+        {"speaker": "DM", "type": "dice_check", "text": "Perception: 14"},
+    ]
+    scene.provider.reply = scene.completion(json.dumps({"messages": messages}))
+    scene.play("turn-0002", text="I enter")
+    scene.answer("A dragon!")
+    scene.play("turn-0003", text="I run")
+    scene.provider.reply = scene.completion("cave")
+    draw("turn-0002")
+    before, drawn = scene.prompt().split("THE SCENE TO DRAW")
+    assert "lantern" in before
+    assert "A cave." in drawn
+    assert "Perception" not in drawn
+    assert "dragon" not in before + drawn
+    # Mira was only there the turn before.
+    assert "eyepatch" not in drawn
+
+
+def test_translator_can_be_another_server(scene, draw):
+    changes = {"prompt_translator_provider": "custom", "prompt_translator_model": "local"}
+    changes |= {"custom_base_url": "http://localhost:11434/v1"}
+    changes |= {"prompt_translator_instructions": "Tags only"}
+    scene.client.patch("/api/settings", json=changes)
+    draw()
+    (request,) = scene.provider.requests
+    assert request.url.host == "localhost"
+    assert "authorization" not in request.headers
+    body = json.loads(request.content)
+    assert (body["model"], body["messages"][0]["content"]) == ("local", "Tags only")
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("fog, harbour", "fog, harbour"),
+        ("<think>A quay?</think>\n\nfog,\nharbour", "fog, harbour"),
+        ("A quay?</think>fog", "fog"),
+        ("<think>never finished", ""),
+        ("```text\nfog\n```", "fog"),
+        ("```fog, harbour```", "fog, harbour"),
+        ('"fog, harbour"', "fog, harbour"),
+        ('a sign reading "Inn"', 'a sign reading "Inn"'),
+        ("**Prompt:** fog", "fog"),
+        ("Image prompt: fog\n\n**Negative prompt:** blurry", "fog"),
+        ("(fog:1.2), harbour", "(fog:1.2), harbour"),
+        ("x" * 9000, "x" * MAX_PROMPT),
+        ('"', ""),
+    ],
+)
+def test_prompt_is_cleaned(raw, expected):
+    assert clean_prompt(raw) == expected
+
+
+# --- Serving -----------------------------------------------------------------
+
+
+def test_only_images_of_the_campaign_are_served(scene, settings, draw):
+    image = draw()
+    url = f"/api/campaigns/{scene.slug}/scene-images"
+    folder = campaign_dir(settings, scene.slug) / "assets" / "scenes"
+    unknown = "0" * 32 + ".png"
+    (folder / unknown).write_bytes(PNG)
+    assert scene.client.get(f"{url}/{unknown}").status_code == 404
+    assert scene.client.get(f"{url}/campaign.db").status_code == 422
+    assert scene.client.get(f"{url}/..%2F..%2Fcampaign.db").status_code in (404, 422)
+
+    other = scene.client.post("/api/campaigns", json={"display_name": "Other"}).json()["slug"]
+    address = f"/api/campaigns/{other}/scene-images/{image['filename']}"
+    assert scene.client.get(address).status_code == 404
+
+    (folder / image["filename"]).unlink()
+    assert scene.client.get(f"{url}/{image['filename']}").status_code == 404
+
+
+def test_images_need_a_session(scene, image_server, draw):
+    image = draw()
+    scene.client.cookies.clear()
+    url = f"/api/campaigns/{scene.slug}"
+    assert scene.client.get(f"{url}/scene-images/{image['filename']}").status_code == 401
+    assert scene.client.post(f"{url}/turns/turn-0001/image").status_code == 401
+    assert len(image_server.requests) == 1

@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Response
+from fastapi.responses import FileResponse
 
 from app.db.campaign_db import campaign_db_path
 from app.db.connection import open_db
@@ -24,7 +25,15 @@ from app.schemas.game import (
     TurnRequest,
     UndoRequest,
 )
-from app.services import campaign_service, log_service, state_service, turn_service
+from app.schemas.scene_image import SceneFilename, TurnImageOut
+from app.services import (
+    campaign_service,
+    illustration_service,
+    log_service,
+    scene_image_service,
+    state_service,
+    turn_service,
+)
 
 router = APIRouter(
     prefix="/api/campaigns/{slug}", tags=["game"], dependencies=[Depends(require_session)]
@@ -80,6 +89,27 @@ def regenerate_turn(
         client_turn_id=client_turn_id,
         new_client_turn_id=body.client_turn_id,
         discard_edits=body.discard_edits,
+    )
+
+
+@router.post("/turns/{client_turn_id}/image")
+def illustrate_turn(
+    slug: AvailableSlug, client_turn_id: str, conn: GlobalConn, settings: SettingsDep
+) -> TurnImageOut:
+    """Make or replace the picture of a turn and wait for it, which can take minutes."""
+    return illustration_service.illustrate(
+        conn, settings, slug, client_turn_id=client_turn_id
+    )
+
+
+@router.get("/scene-images/{filename}")
+def get_scene_image(
+    slug: AvailableSlug, filename: SceneFilename, settings: SettingsDep
+) -> FileResponse:
+    path = scene_image_service.find_file(settings, slug, filename)
+    # A new picture gets a new name, so the browser never has to ask again.
+    return FileResponse(
+        path, headers={"Cache-Control": "private, max-age=31536000, immutable"}
     )
 
 
