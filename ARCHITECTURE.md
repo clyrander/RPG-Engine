@@ -90,8 +90,7 @@ data/
 ### Undo
 
 - Undo deletes the latest completed turn, its messages and its journal entries, and rolls
-  back the state in the same transaction. It has no button yet. During a turn it gets a
-  409.
+  back the state in the same transaction. During a turn it gets a 409.
 - Only the parts the turn changed are rolled back: coins, combat, ambience, items, people
   and characters. Notes are always kept.
 - If the player has since edited one of those parts, that whole part goes back too. This
@@ -107,7 +106,7 @@ data/
 ### Regenerate
 
 - Regenerate undoes the latest completed turn by the rules above and plays its text again
-  with the same dice, so it is no way to reroll them. It has no button yet.
+  with the same dice, so it is no way to reroll them.
 - The path names the old turn and the body has the `client_turn_id` of the new one. The
   old turn is replaced by a `pending` one in a single transaction, before the LLM is
   called. Missing LLM settings are reported before that and leave the old turn alone.
@@ -161,6 +160,7 @@ data/
 | `app.js` | Plays turns, fetches the state and connects the parts |
 | `bubbles.js` | Renders a turn |
 | `coins.js` | Coin badge and dialog |
+| `consent.js` | Asks before undoing discards the player's own edits |
 | `drawers.js` | The drawer, the inventory and the people met |
 | `journal.js` | Journal entries, notes and the new-entry dot |
 | `characters.js` | The party, the sheets and the level-up dot |
@@ -172,6 +172,12 @@ data/
 - The drawer is one `<dialog>`: beside the story from 64rem, a modal sheet below that.
 - Forms are outside the lists they edit, so new state never clears what is being typed.
 - The newest journal entry seen is kept in `localStorage`, per browser and campaign.
+  SQLite reuses the ids of deleted entries, so after Regenerate the page looks up the new
+  turn's entry instead of trusting `latest_journal_id`.
+- Undo and Regenerate are shown on the turn in `state.undo`. Undo puts the player's text
+  back in the text field.
+- If the connection is lost during Regenerate, Retry repeats that request with the same
+  new id. `POST /turns` could add a turn without replacing the old one.
 - `--visible-height` follows `visualViewport`, because iOS lays the keyboard over the page
   without changing `100dvh`.
 - `body[data-ambience]` tints the background. A new track in

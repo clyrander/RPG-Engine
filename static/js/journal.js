@@ -102,6 +102,15 @@ export function openJournal() {
   return run(load);
 }
 
+/** Show the entry of a turn that replaced another. SQLite reuses the ids of deleted
+ *  entries, so it can look like one that was already shown and seen. */
+export async function showReplacedEntry(turnId) {
+  if (isShowing()) return openJournal();
+  const page = await api("GET", `${url}/journal`);
+  const entry = page.entries.find((item) => item.turn_id === turnId);
+  if (entry && entry.id <= seenId() && !isShowing()) markSeen(entry.id - 1);
+}
+
 async function loadOlder() {
   const before = entries.at(-1).id;
   older.disabled = true;

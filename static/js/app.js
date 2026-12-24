@@ -1,7 +1,10 @@
 import { api, runAction, showMessage } from "./api.js";
 import { renderTurn, showClasses } from "./bubbles.js";
 import { setUpCoins, showCoins } from "./coins.js";
+import { sendWithConsent } from "./consent.js";
+import { actions, button } from "./dom.js";
 import { setUpDrawers, showDrawerState } from "./drawers.js";
+import { showReplacedEntry } from "./journal.js";
 
 const $ = (selector) => document.querySelector(selector);
 const story = $("#story");
@@ -16,15 +19,25 @@ const turnsUrl = `${campaignUrl}/turns`;
 const POLL_MS = 3000;
 
 const elements = new Map(); // client_turn_id -> rendered turn
+const playerTexts = new Map(); // client_turn_id -> what the player wrote
 let oldestId = null;
 let busy = false;
 let stateRequests = 0;
+let undoable = null; // the turn that can be undone, from the state
 
-/** Lock everything that would start a turn. The text field stays usable for drafts. */
+// One pair of buttons, moved to the turn that can be undone.
+const turnActions = actions(
+  button("Undo", "Undo this turn", () => undo(undoable)),
+  button("Regenerate", "Regenerate the answer to this turn", () => startRegenerating(undoable)),
+);
+
+/** Lock everything that would start or remove a turn. The text field stays usable for
+ *  drafts. */
 function setBusy(value) {
   busy = value;
   $("#send").disabled = value;
-  for (const button of log.querySelectorAll("[data-retry]")) button.disabled = value;
+  for (const node of log.querySelectorAll("[data-retry]")) node.disabled = value;
+  for (const node of turnActions.children) node.disabled = value;
 }
 
 /** crypto.randomUUID() is missing on plain HTTP, which LAN setups use. */
@@ -36,23 +49,48 @@ function newTurnId() {
 // --- Showing turns ----------------------------------------------------------
 
 /** Add turns at the end, or the start. Turns already shown are replaced and moved. */
-function showTurns(turns, { atStart = false } = {}) {
+function showTurns(turns, { atStart = false, onRetry = retry } = {}) {
   const nodes = turns.map((turn) => {
     elements.get(turn.client_turn_id)?.remove();
-    const node = renderTurn(turn, retry);
+    const node = renderTurn(turn, onRetry);
     if (turn.id) node.dataset.turnId = turn.id;
     elements.set(turn.client_turn_id, node);
+    playerTexts.set(turn.client_turn_id, turn.player_text);
     return node;
   });
   if (atStart) log.prepend(...nodes);
   else log.append(...nodes);
   $("#empty").hidden = elements.size > 0;
+  placeActions();
 }
 
 function removeTurn(id) {
   elements.get(id)?.remove();
   elements.delete(id);
+  playerTexts.delete(id);
   $("#empty").hidden = elements.size > 0;
+}
+
+/** Show the latest turns and remove those the server no longer has. Turns it never
+ *  confirmed are kept, as they hold text the player may want to send again. */
+function syncTurns(page) {
+  const current = new Set(page.turns.map((turn) => turn.client_turn_id));
+  const first = page.turns[0]?.id ?? 0;
+  for (const [id, node] of elements) {
+    if (!current.has(id) && Number(node.dataset.turnId) >= first) removeTurn(id);
+  }
+  showTurns(page.turns);
+}
+
+function placeActions() {
+  const node = elements.get(undoable?.client_turn_id);
+  if (node) node.append(turnActions);
+  else turnActions.remove();
+}
+
+function showUndo(turn) {
+  undoable = turn;
+  placeActions();
 }
 
 function scrollToEnd() {
@@ -73,6 +111,8 @@ function showTurn(turnId) {
 
 const fetchLatest = () => api("GET", `${turnsUrl}?limit=50`);
 const isPending = (page) => page.turns.at(-1)?.status === "pending";
+/** Whether an error leaves open what the server did, unlike an answer from the app. */
+const isUnclear = (error) => error.code === "network" || error.code === "unknown";
 
 /** Wait for a turn this page is not itself waiting for, for example after a reload. */
 async function waitForAnswer() {
@@ -83,11 +123,11 @@ async function waitForAnswer() {
       page = await fetchLatest();
     } catch (error) {
       // The server or proxy may be restarting, so keep trying.
-      if (error.code === "network" || error.code === "unknown") continue;
+      if (isUnclear(error)) continue;
       throw error;
     }
     if (isPending(page)) continue;
-    showTurns(page.turns);
+    syncTurns(page);
     reveal(page.turns.at(-1)?.client_turn_id);
     return;
   }
@@ -104,28 +144,35 @@ async function refreshState() {
   showCoins(state.coins);
   showDrawerState(state);
   showClasses(state.characters);
+  showUndo(state.undo);
   document.body.dataset.ambience = state.ambience ?? "";
 }
 
 // --- Playing ----------------------------------------------------------------
 
+/** Put text back in the text field, before anything typed there meanwhile. */
+function returnText(text) {
+  input.value = [text, input.value].filter(Boolean).join("\n");
+}
+
 /** After an error, ask the server what happened: a proxy can give up on a long
- *  answer while the turn is still being played. */
-async function recover(turn, error) {
+ *  answer while the turn is still being played. onRetry is for an unknown outcome, and
+ *  onUnsaved runs if the server never saved the turn. */
+async function recover(turn, error, { onRetry, onUnsaved }) {
   if (error.status === 401) throw error;
   let page;
   try {
     page = await fetchLatest();
   } catch {
     // Unknown outcome. Retrying is safe, as the same turn id is never played twice.
-    showTurns([{ ...turn, status: "failed", error: error.message }]);
+    showTurns([{ ...turn, status: "failed", error: error.message }], { onRetry });
     return;
   }
-  showTurns(page.turns);
+  syncTurns(page);
   const saved = page.turns.find((item) => item.client_turn_id === turn.client_turn_id);
   if (!saved) {
     removeTurn(turn.client_turn_id);
-    input.value = [turn.player_text, input.value].filter(Boolean).join("\n");
+    onUnsaved?.();
   }
   if (!saved || (saved.status === "failed" && saved.error !== error.message)) {
     showMessage(status, error.message);
@@ -133,16 +180,25 @@ async function recover(turn, error) {
   if (isPending(page)) await waitForAnswer();
 }
 
+const pendingTurn = (id, text) => ({
+  client_turn_id: id,
+  player_text: text,
+  status: "pending",
+  messages: [],
+});
+
 function play(id, text) {
   setBusy(true);
   return run(async () => {
-    const turn = { client_turn_id: id, player_text: text, status: "pending", messages: [] };
+    const turn = pendingTurn(id, text);
+    // Another turn may be the latest soon; refreshState brings the buttons back.
+    showUndo(null);
     showTurns([turn]);
     scrollToEnd();
     try {
       showTurns([await api("POST", turnsUrl, { client_turn_id: id, text })]);
     } catch (error) {
-      await recover(turn, error);
+      await recover(turn, error, { onRetry: retry, onUnsaved: () => returnText(text) });
     } finally {
       setBusy(false);
     }
@@ -154,6 +210,95 @@ function play(id, text) {
 function retry(turn) {
   if (!busy) play(turn.client_turn_id, turn.player_text);
 }
+
+// --- Undoing and regenerating -----------------------------------------------
+
+/** After a failed undo, show what the server has. Returns whether the turn is gone, as an
+ *  earlier request can have worked although its answer was lost. */
+async function recoverUndo(id, error) {
+  if (error.status === 401) throw error;
+  const page = await fetchLatest();
+  syncTurns(page);
+  const gone = !page.turns.some((turn) => turn.client_turn_id === id);
+  if (!gone) showMessage(status, error.message);
+  if (isPending(page)) await waitForAnswer();
+  return gone;
+}
+
+function undo({ client_turn_id: id, warning }) {
+  if (busy) return;
+  const text = playerTexts.get(id);
+  setBusy(true);
+  run(async () => {
+    try {
+      let undone;
+      try {
+        undone = await sendWithConsent("Undo", warning, (discardEdits) =>
+          api("POST", `${turnsUrl}/${id}/undo`, { discard_edits: discardEdits }),
+        );
+      } catch (error) {
+        undone = await recoverUndo(id, error);
+      }
+      if (undone) {
+        removeTurn(id);
+        returnText(text);
+        // Not on phones, where it would open the keyboard over the story.
+        if (matchMedia("(pointer: fine)").matches) input.focus();
+      }
+    } finally {
+      setBusy(false);
+    }
+    await refreshState();
+  });
+}
+
+/** Replace a turn with a new one. Retrying after an unknown outcome repeats this with the
+ *  same new turn, as playing it instead could add a turn without replacing the old one. */
+function regenerate(id, turn, warning) {
+  if (busy) return;
+  const newId = turn.client_turn_id;
+
+  async function send(discardEdits) {
+    const old = elements.get(id);
+    if (old) old.hidden = true;
+    showUndo(null);
+    showTurns([turn]);
+    scrollToEnd();
+    try {
+      const body = { client_turn_id: newId, discard_edits: discardEdits };
+      const answered = await api("POST", `${turnsUrl}/${id}/regenerate`, body);
+      removeTurn(id);
+      showTurns([answered]);
+    } catch (error) {
+      if (old) old.hidden = false;
+      if (error.code === "edits_would_be_lost") {
+        removeTurn(newId);
+        throw error;
+      }
+      await recover(turn, error, { onRetry: () => regenerate(id, turn, null) });
+    }
+  }
+
+  setBusy(true);
+  run(async () => {
+    let sent;
+    try {
+      sent = await sendWithConsent("Regenerate", warning, send);
+    } finally {
+      setBusy(false);
+    }
+    if (sent) reveal(newId);
+    await refreshState();
+    if (sent) await showReplacedEntry(Number(elements.get(newId)?.dataset.turnId));
+  });
+}
+
+/** Each click gets one new turn id, which every resend of it reuses. */
+function startRegenerating({ client_turn_id: id, warning }) {
+  regenerate(id, pendingTurn(newTurnId(), playerTexts.get(id)), warning);
+}
+
+// --- Sending ----------------------------------------------------------------
 
 $("#composer").addEventListener("submit", (event) => {
   event.preventDefault();

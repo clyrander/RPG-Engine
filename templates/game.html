@@ -98,6 +98,17 @@
 
 {% include "level_up.html" %}
 
+<dialog id="consent-dialog" aria-labelledby="consent-title" aria-describedby="consent-warning">
+  <div class="stack">
+    <h2 id="consent-title">Undo this turn?</h2>
+    <p id="consent-warning"></p>
+    <div class="actions">
+      <button id="consent-confirm" class="danger" type="button">Undo anyway</button>
+      <button id="consent-cancel" type="button" autofocus>Cancel</button>
+    </div>
+  </div>
+</dialog>
+
 <dialog id="coins-dialog" class="coins-dialog" aria-labelledby="coins-title">
   <form id="coins-form" class="stack" autocomplete="off">
     <h2 id="coins-title">Coins</h2>
