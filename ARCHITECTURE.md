@@ -2,7 +2,8 @@
 
 The [roadmap](rpg_engine_v2_architecture_roadmap_for_cline.md) describes all phases.
 This file describes what is built: **Phases 0 to 4**, with Undo and Regenerate, and the
-death saves and combat strip of Phase 5, and Phase 6: relationships and content rating.
+death saves and combat strip of Phase 5, Phase 6: relationships and content rating, and
+Phase 7: the world.
 
 ## Principle
 
@@ -24,6 +25,7 @@ and everything about monsters, as they have no sheets.
 | `app/db/` | Connections, migrations, campaign registry, settings and paths |
 | `app/data/srd_5e.json` | D&D 5e tables from the SRD 5.2.1 |
 | `app/data/comfyui_sdxl.json` | The default ComfyUI workflow |
+| `app/data/world.json` | Names, weather and events for generated worlds |
 | `templates/`, `static/` | Page shells and plain JavaScript using the API |
 
 Playing a turn uses these services:
@@ -39,6 +41,17 @@ Playing a turn uses these services:
 | `party_service` | Calculates the party's checks; applies death saves, damage, spell slots and XP |
 | `settings_service` | Provider settings and API keys |
 | `log_service` | Markdown and JSON story logs |
+
+The world uses these:
+
+| Service | Responsibility |
+|---|---|
+| `hexgrid` | Distances, directions and areas of hexes |
+| `world_generator` | Calculates terrain, realms, places, weather and routes |
+| `world_service` | Stores what is known, sets up worlds and applies player edits |
+| `world_travel` | Applies a turn's travel, new places and time |
+| `world_ticks` | Moves realms on and makes rumors |
+| `world_brief` | Describes the surroundings for the prompt |
 
 Scene images use these:
 
@@ -78,7 +91,8 @@ data/
   `global.db`, protected by those permissions and masked by the API.
 - `campaign.db` holds `turns`, `messages`, `campaign_state` (coins, combat, ambience),
   `inventory_items`, `npcs`, `journal_entries`, `characters`, `scene_images`,
-  `relationships` and `relationship_events`. These tables are `STRICT`.
+  `relationships`, `relationship_events`, `world` and the `world_*` tables. These tables
+  are `STRICT`.
 - Items, NPCs and characters are matched by `name_key`, folded in Python because SQLite's
   `NOCASE` ignores letters such as å, ä and ö.
 
@@ -106,7 +120,7 @@ data/
 - Undo deletes the latest completed turn, its messages and its journal entries, and rolls
   back the state in the same transaction. During a turn it gets a 409.
 - Only the parts the turn changed are rolled back: coins, combat, ambience, items, people,
-  characters and relationships. Notes are always kept.
+  characters, relationships and the parts of the world. Notes are always kept.
 - If the player has since edited one of those parts, that whole part goes back too. This
   needs `discard_edits`; without it the answer is a 409 with the code
   `edits_would_be_lost`. `undo.warning` in `GET /state` has the same text in advance.
@@ -206,6 +220,35 @@ data/
   treated as a stranger.
 - `npcs.disposition` is no longer used. Migration v7 copied it, divided by ten.
 
+## World
+
+- The world follows from `world.seed`. `world_generator` calculates terrain, realms, places
+  and weather for any hex, and `hexgrid` does the geometry. Neither uses the database.
+- Hexes are pointy-top with axial coordinates `(q, r)`, 6 miles across, up to 10,000 from
+  the origin. No neighbour lies straight north or south, so going there zigzags.
+- **Consequence:** changing the generator or `app/data/world.json` redraws existing maps.
+  `tests/test_world_generator.py` holds checksums of what it makes. A new version must live
+  beside the old one, chosen by `world.generator_version`. The event texts may change.
+- Only visited hexes are stored. Their neighbours count as seen and are calculated when
+  read. Places and realms are stored when found, so that they can be renamed.
+- `world_hexes.turn_id` makes undoing a turn forget the hexes it discovered. It is null for
+  those the player moved the party to.
+- New campaigns get a world unless the player declines. Migration v8 gives older ones a
+  seed but leaves it off, as made-up realms could contradict their story. While it is off,
+  nothing about it is in the prompt or the snapshots, and world changes are ignored.
+- `world_travel` applies `travel`, `new_landmarks` and `hours_passed`. The LLM names a place
+  or a direction, and Python finds the way, its time and what stops the party. If the
+  player moved the party during the turn, that move stands.
+- A turn takes the longer of the travel and the reported time, or 10 minutes. Travel over
+  8 hours includes nights.
+- `world_ticks` runs in the transaction that saves the turn: once per new day, at most the
+  last seven, or after 15 turns without one. Events depend on the seed, the tick's number
+  and what is known, so regenerating the same changes gives the same events.
+- `world_brief` tells the Dungeon Master about the hex, its realm, up to eight places and
+  five rumors nearby, in at most 3,000 characters.
+- Undo treats position, time, places, realms and rumors as separate parts. A snapshot
+  without a world, or from another seed, leaves the world alone.
+
 ## Content rating
 
 - `campaigns.mature` in `global.db` is off unless the player turns it on. It selects the
@@ -265,6 +308,7 @@ data/
 | `consent.js` | Asks before undoing discards the player's own edits |
 | `drawers.js` | The drawer and the inventory |
 | `relationships.js` | The people met, what they feel and what they remember |
+| `world.js` | The map, places, realms and rumors |
 | `journal.js` | Journal entries, notes and the new-entry dot |
 | `characters.js` | The party, the sheets and the level-up dot |
 | `characterform.js` | Creating and editing a character |
@@ -273,6 +317,8 @@ data/
 | `dom.js`, `api.js` | Shared helpers |
 
 - The drawer is one `<dialog>`: beside the story from 64rem, a modal sheet below that.
+- The map is only fetched while one of its views is open. It is an SVG that scrolls
+  inside the drawer, and the list of places has the same places as text.
 - The combat strip shows the party during a fight, and otherwise only those at 0 hit points.
   It is hidden when there is nobody to show.
 - Forms are outside the lists they edit, so new state never clears what is being typed.
@@ -314,8 +360,9 @@ are added only when the campaign has characters.
 | `state_rejected` | Messages shown, but invalid `state_changes`, so none were applied |
 | `raw_text` | Not usable as JSON; shown as one DM message, with no changes |
 
-Relationship updates are the exception: one that cannot be read is left out by itself, as
-it must not cost the turn its other changes.
+Relationship updates and the world's `travel`, `new_landmarks` and `hours_passed` are the
+exception: one that cannot be read is left out by itself, as it must not cost the turn its
+other changes.
 
 Values that are valid but impossible are limited: coins stop at 0, relationships at ±10,
 hit points between 0 and the maximum, and XP at half of what the level takes per turn.
@@ -365,7 +412,7 @@ rules out triggers and views. **Consequence:** changing the text of a shipped
 migration, even its whitespace, makes older exports fail to import.
 
 After migrating, every character sheet is validated, as the schema cannot check its JSON.
-One invalid sheet rejects the archive. So does an invalid relationship or an invalid row
+One invalid sheet rejects the archive. So does an invalid world, relationship or row
 in `scene_images`, but a row whose file is missing is only dropped, as a lost picture
 should not cost the whole story.
 
@@ -415,6 +462,13 @@ Errors look like `{"error": {"code": "...", "message": "..."}}`. Everything unde
 | `PATCH`, `DELETE /api/campaigns/{slug}/relationships/{id}` | Set the score, delete |
 | `POST /api/campaigns/{slug}/relationships/{id}/events` | Add a memory |
 | `DELETE /api/campaigns/{slug}/relationships/{id}/events/{event_id}` | Delete a memory |
+| `GET /api/campaigns/{slug}/world` | The known map around the party, or around `q` and `r` within `radius` |
+| `POST /api/campaigns/{slug}/world` | Create the world; `replace` starts another |
+| `PATCH /api/campaigns/{slug}/world` | Turn the world on or off |
+| `POST /api/campaigns/{slug}/world/position` | Move the party |
+| `POST /api/campaigns/{slug}/world/landmarks` | Add a place |
+| `PATCH`, `DELETE /api/campaigns/{slug}/world/landmarks/{id}` | Edit, delete a place |
+| `PATCH /api/campaigns/{slug}/world/realms/{id}` | Rename a realm or change its note |
 | `GET /api/rules/dnd5e` | Classes, skills, feats and spells from the SRD |
 | `GET /api/campaigns/{slug}/log` | Story log, `format=md` or `json` |
 | `GET`, `PATCH /api/settings` | LLM and image settings with masked keys |

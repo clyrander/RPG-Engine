@@ -16,6 +16,8 @@ characters, coins, items and the journal.
 - Characters who remember: feelings toward the party and each other change with the story.
   Passing moods fade, while betrayals and rescues last. See and change them under
   **Journal → People**
+- A world of its own for each campaign: a hex map that grows as you travel, realms with
+  their quarrels, weather, and rumors that change as days pass. See it under **Map**
 - An optional mature content setting per campaign, off by default
 - Edit coins and items yourself, and keep private notes the Dungeon Master never sees
 - A tavern look for phones and desktops, tinted by where the story takes place
@@ -52,6 +54,9 @@ cp .env.example .env
    Master works from.
    **Mature content** is off unless you turn it on here or later under **Edit**. Your
    provider and model may still refuse such scenes.
+   You can also choose the terrain the story starts in. Realms and places get made-up
+   names, which you can change under **Map**. Campaigns from before the map have it off
+   until you create a world there.
 4. Open **Party** and add your character. This is optional: without character sheets, the
    Dungeon Master handles modifiers and damage itself.
 
