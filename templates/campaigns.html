@@ -47,6 +47,20 @@
     <label>System tag
       <input name="system_tag" required maxlength="32" pattern="[a-z0-9][a-z0-9_\-]*" value="dnd5e" autocapitalize="none">
     </label>
+    <label id="start-field">The world around the start
+      <select name="start">
+        <option value="">Choose for me</option>
+        <option value="coast">Coast</option>
+        <option value="grassland">Grassland</option>
+        <option value="forest">Forest</option>
+        <option value="hills">Hills</option>
+        <option value="mountains">Mountains</option>
+        <option value="swamp">Swamp</option>
+        <option value="desert">Desert</option>
+        <option value="tundra">Tundra</option>
+        <option value="none">No world map</option>
+      </select>
+    </label>
     <label class="check"><input name="mature" type="checkbox"> Mature content (18+)</label>
     <p class="muted small">Allows graphic violence, dark themes and sexual content between adults, in the story and its pictures. Off, the story stays PG-13. Your provider's own rules still apply.</p>
     <p class="error" role="alert" hidden></p>

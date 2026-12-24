@@ -13,9 +13,9 @@ import sqlite3
 from collections.abc import Collection, Iterable
 from typing import Any
 
-from app.errors import Conflict, NotFound
+from app.errors import Conflict, Forbidden, NotFound
 from app.schemas.world import (
-    MAX_MINUTES,
+    MAX_VIEW_RADIUS,
     Attitude,
     Clock,
     HexOut,
@@ -307,4 +307,196 @@ def set_enabled(conn: sqlite3.Connection, enabled: bool) -> None:
     conn.execute("UPDATE world SET enabled = ?", (int(enabled),))
 
 
-# NEXT PART
+# --- Showing it to the player ------------------------------------------------
+
+
+def describe_time(minutes: int) -> str:
+    day, rest = divmod(minutes, DAY)
+    return f"Day {day + 1}, {rest // 60:02}:{rest % 60:02}"
+
+
+def attitude(tension: int) -> Attitude:
+    if tension >= 9:
+        return "At war"
+    if tension >= 7:
+        return "Hostile"
+    if tension >= 5:
+        return "Wary"
+    return "Friendly" if tension >= 2 else "Allied"
+
+
+def _landmark_out(item: Landmark, here: Hex) -> LandmarkOut:
+    place = (item.q, item.r)
+    return LandmarkOut(
+        **item.model_dump(exclude={"name_key"}),
+        distance=distance(here, place),
+        direction=direction_to(here, place),
+    )
+
+
+def _rumor_out(item: Rumor, here: Hex, minutes: int) -> RumorOut:
+    place = (item.q, item.r)
+    return RumorOut(
+        **item.model_dump(exclude={"minutes", "expires"}),
+        days_ago=max(0, minutes // DAY - item.minutes // DAY),
+        distance=distance(here, place),
+        direction=direction_to(here, place),
+    )
+
+
+def _realms_out(stored: Realms) -> list[RealmOut]:
+    names = {realm.id: realm.name for realm in stored.realms}
+    relations: dict[int, list[RelationOut]] = {realm_id: [] for realm_id in names}
+    for item in stored.relations:
+        for one, other in ((item.realm_a, item.realm_b), (item.realm_b, item.realm_a)):
+            relations[one].append(
+                RelationOut(name=names[other], attitude=attitude(item.tension))
+            )
+    return [
+        RealmOut(**realm.model_dump(), relations=relations[realm.id]) for realm in stored.realms
+    ]
+
+
+def _hexes_out(
+    conn: sqlite3.Connection, seed: int, center: Hex, radius: int, realm_ids: dict[Hex, int]
+) -> list[HexOut]:
+    """The discovered hexes in an area. One step more is read, as neighbours are seen."""
+    rows = conn.execute(
+        """
+        SELECT q, r FROM world_hexes
+        WHERE q BETWEEN :q - :reach AND :q + :reach AND r BETWEEN :r - :reach AND :r + :reach
+        """,
+        {"q": center[0], "r": center[1], "reach": radius + 1},
+    )
+    visited = {(row["q"], row["r"]) for row in rows}
+    seen = visited | {near for place in visited for near in neighbours(place)}
+    return [
+        HexOut(
+            q=place[0],
+            r=place[1],
+            terrain=generator.terrain_at(seed, place),
+            visited=place in visited,
+            realm_id=realm_ids.get(generator.realm_at(seed, place)),
+        )
+        for place in sorted(seen)
+        if in_bounds(place) and distance(center, place) <= radius
+    ]
+
+
+def _map(conn: sqlite3.Connection, world: World, center: Hex | None, radius: int) -> MapOut:
+    here = (world.q, world.r)
+    center = center or here
+    stored = read_realms(conn)
+    realm_ids = {(realm.cell_x, realm.cell_y): realm.id for realm in stored.realms}
+    rumors = [
+        _rumor_out(item, here, world.minutes)
+        for item in read_rumors(conn)
+        if item.expires > world.minutes
+    ]
+    landmarks = [_landmark_out(item, here) for item in read_landmarks(conn)]
+    return MapOut(
+        seed=world.seed,
+        position=Position(q=world.q, r=world.r),
+        center=Position(q=center[0], r=center[1]),
+        time=describe_time(world.minutes),
+        weather=generator.weather_at(world.seed, here, world.minutes // DAY),
+        terrain=generator.terrain_at(world.seed, here),
+        realm_id=realm_ids.get(generator.realm_at(world.seed, here)),
+        hexes=_hexes_out(conn, world.seed, center, radius, realm_ids),
+        landmarks=sorted(landmarks, key=lambda item: (item.distance, item.id)),
+        realms=_realms_out(stored),
+        rumors=rumors[::-1],
+    )
+
+
+def read_view(
+    conn: sqlite3.Connection, *, center: Hex | None = None, radius: int = MAX_VIEW_RADIUS
+) -> WorldOut:
+    world = read_active(conn)
+    return WorldOut(
+        enabled=world is not None,
+        is_set_up=_is_set_up(conn),
+        map=_map(conn, world, center, radius) if world else None,
+    )
+
+
+# --- Edits by the player -----------------------------------------------------
+
+
+def _require_active(conn: sqlite3.Connection) -> World:
+    world = read_active(conn)
+    if world is None:
+        raise Conflict("The world is off in this campaign")
+    return world
+
+
+def move_party(conn: sqlite3.Connection, place: Hex) -> None:
+    """Put the party anywhere. It takes no time, as it corrects the map."""
+    world = _require_active(conn)
+    visit(conn, world.seed, [place], None)
+    write_position(conn, place)
+
+
+def _get_landmark(conn: sqlite3.Connection, landmark_id: int) -> LandmarkOut:
+    world = _require_active(conn)
+    for item in read_landmarks(conn):
+        if item.id == landmark_id:
+            return _landmark_out(item, (world.q, world.r))
+    raise NotFound("Place not found")
+
+
+def _require_key(name: str) -> str:
+    key = name_key(name)
+    if not key:
+        raise Conflict("The name needs at least one visible character")
+    return key
+
+
+def create_landmark(
+    conn: sqlite3.Connection, *, name: str, kind: str, q: int, r: int, note: str
+) -> LandmarkOut:
+    _require_active(conn)
+    _require_key(name)
+    try:
+        landmark_id = add_landmark(conn, name, kind, (q, r), note=note, source="player")
+    except sqlite3.IntegrityError as exc:
+        raise Conflict("There is already a place with this name") from exc
+    return _get_landmark(conn, landmark_id)
+
+
+def update_landmark(
+    conn: sqlite3.Connection, landmark_id: int, changes: dict[str, Any]
+) -> LandmarkOut:
+    item = _get_landmark(conn, landmark_id).model_copy(update=changes)
+    try:
+        conn.execute(
+            """
+            UPDATE world_landmarks SET name = ?, name_key = ?, kind = ?, note = ? WHERE id = ?
+            """,
+            (item.name, _require_key(item.name), item.kind, item.note, landmark_id),
+        )
+    except sqlite3.IntegrityError as exc:
+        raise Conflict("There is already a place with this name") from exc
+    return item
+
+
+def delete_landmark(conn: sqlite3.Connection, landmark_id: int) -> None:
+    if _get_landmark(conn, landmark_id).source == "generated":
+        raise Forbidden("This place is part of the world. You can rename it instead")
+    conn.execute("DELETE FROM world_landmarks WHERE id = ?", (landmark_id,))
+
+
+def update_realm(conn: sqlite3.Connection, realm_id: int, changes: dict[str, Any]) -> RealmOut:
+    _require_active(conn)
+    realm = next((item for item in _realms_out(read_realms(conn)) if item.id == realm_id), None)
+    if realm is None:
+        raise NotFound("Realm not found")
+    realm = realm.model_copy(update=changes)
+    try:
+        conn.execute(
+            "UPDATE world_realms SET name = ?, name_key = ?, note = ? WHERE id = ?",
+            (realm.name, _require_key(realm.name), realm.note, realm_id),
+        )
+    except sqlite3.IntegrityError as exc:
+        raise Conflict("There is already a realm with this name") from exc
+    return realm

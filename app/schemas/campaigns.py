@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, StringConstraints
 
 from app.schemas.common import StrictModel
+from app.schemas.world import StartTerrain
 
 DisplayName = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)
@@ -19,6 +20,9 @@ class CampaignCreate(StrictModel):
     description: Description = ""
     system_tag: SystemTag = "dnd5e"
     mature: bool = False
+    # Whether to make a world, and where in it to start. None lets the app choose.
+    world: bool = True
+    start_terrain: StartTerrain | None = None
 
 
 class CampaignUpdate(StrictModel):

@@ -8,7 +8,6 @@ import pytest
 
 from app.db.campaign_db import campaign_db_path
 from app.db.connection import open_db, transaction, utc_now
-from app.schemas.state import CampaignState
 from app.services import prompt_service, state_service, turn_service
 
 
@@ -30,6 +29,7 @@ def insert_pending(db, turn_id="turn-0001"):
 
 
 def test_turn_is_saved_with_messages_and_state(game, db):
+    before = state_service.read_state(db)
     game.answer("You find a purse.", currency_delta={"gp": 5}, journal_entry="Found a purse")
     response = game.play()
     assert response.status_code == 200, response.text
@@ -45,8 +45,8 @@ def test_turn_is_saved_with_messages_and_state(game, db):
 
     with transaction(db):
         state_service.roll_back(db, turn["id"])
-    empty = CampaignState(items=[], npcs=[], journal=[], characters=[], relationships=[])
-    assert state_service.read_state(db) == empty
+    assert state_service.read_state(db) == before
+    assert (before.total_cp, before.items, before.journal) == (0, [], [])
 
 
 def test_resending_a_turn_applies_it_only_once(game, db):

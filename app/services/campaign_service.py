@@ -17,9 +17,15 @@ from typing import Any
 
 from app.config import Settings
 from app.db import global_db
-from app.db.campaign_db import campaign_db_path, campaign_dir, create_campaign_files
+from app.db.campaign_db import (
+    DB_FILENAME,
+    campaign_db_path,
+    campaign_dir,
+    create_campaign_files,
+)
 from app.db.connection import open_db, transaction, utc_now
 from app.errors import NotFound, TurnInProgress
+from app.services import world_service
 
 SLUG_MAX_LENGTH = 63
 # Letters that Unicode decomposition does not reduce to ASCII.
@@ -154,10 +160,15 @@ def create(
     description: str,
     system_tag: str,
     mature: bool,
+    world: bool,
+    start_terrain: str | None,
 ) -> dict[str, Any]:
     with staging_dir(settings) as staging:
         staged = staging / "campaign"
         create_campaign_files(staged)
+        if world:
+            with open_db(staged / DB_FILENAME) as db, transaction(db):
+                world_service.set_up(db, terrain=start_terrain)
         return install(
             conn,
             settings,
