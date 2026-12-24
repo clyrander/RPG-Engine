@@ -1,4 +1,4 @@
-import { api, handleSubmit, showMessage } from "./api.js";
+import { api, handleSubmit, runAction, showMessage } from "./api.js";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const list = $("#campaign-list");
@@ -9,16 +9,7 @@ const securityDialog = $("#security-dialog");
 const securityError = $(".error", securityDialog);
 let editingSlug = null;
 
-/** Run a page-level action, reporting failures in the status line. */
-async function run(action) {
-  showMessage(status, "");
-  try {
-    await action();
-  } catch (error) {
-    if (error.status === 401) location.assign("/login");
-    else showMessage(status, error.message);
-  }
-}
+const run = (action) => runAction(status, action);
 
 // --- Campaign list ----------------------------------------------------------
 
@@ -34,6 +25,8 @@ function renderCampaign(campaign) {
   showMessage(field("description"), campaign.description);
   field("unavailable").hidden = campaign.available;
 
+  action("play").href = `/play/${campaign.slug}`;
+  action("play").hidden = !campaign.available;
   action("edit").addEventListener("click", () => openCampaignDialog(campaign));
   action("export").href = `/api/campaigns/${campaign.slug}/export`;
   action("export").hidden = !campaign.available;

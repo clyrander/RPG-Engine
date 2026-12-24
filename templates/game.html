@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Play · RPG Engine{% endblock %}
+{% block scripts %}<script type="module" src="/static/js/app.js"></script>{% endblock %}
+{% block content %}
+<div class="game">
+  <header class="topbar">
+    <h1 id="campaign-name">Campaign</h1>
+    <nav class="actions">
+      <a class="button" href="/">Campaigns</a>
+      <a class="button" href="/settings">Settings</a>
+      <a class="button" id="log-md">Log (.md)</a>
+      <a class="button" id="log-json">Log (.json)</a>
+    </nav>
+  </header>
+
+  <main id="story" class="story">
+    <button id="earlier" hidden>Show earlier turns</button>
+    <p id="empty" class="muted" hidden>The story has not begun. What do you do?</p>
+    <div id="log" class="log" role="log"></div>
+  </main>
+
+  <form id="composer" class="composer">
+    <p id="status" class="error" role="alert" hidden></p>
+    <div class="composer-row">
+      <textarea id="player-text" rows="2" maxlength="8000" required aria-label="What do you do?" placeholder="What do you do?"></textarea>
+      <button id="send" class="primary" disabled>Send</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

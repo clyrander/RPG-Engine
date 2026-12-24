@@ -63,6 +63,72 @@ GLOBAL_MIGRATIONS: tuple[Migration, ...] = (
 
 CAMPAIGN_MIGRATIONS: tuple[Migration, ...] = (
     ("CREATE TABLE campaign_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",),
+    (
+        """
+        CREATE TABLE turns (
+            id             INTEGER PRIMARY KEY,
+            client_turn_id TEXT NOT NULL UNIQUE,
+            status         TEXT NOT NULL CHECK (status IN ('pending', 'complete', 'failed')),
+            player_text    TEXT NOT NULL,
+            dice_pool      TEXT NOT NULL DEFAULT '[]',
+            model          TEXT,
+            parse_status   TEXT,
+            raw_reply      TEXT,
+            error          TEXT,
+            state_before   TEXT,
+            created_at     TEXT NOT NULL,
+            completed_at   TEXT
+        ) STRICT
+        """,
+        """
+        CREATE TABLE messages (
+            id       INTEGER PRIMARY KEY,
+            turn_id  INTEGER NOT NULL REFERENCES turns (id) ON DELETE CASCADE,
+            position INTEGER NOT NULL,
+            speaker  TEXT NOT NULL,
+            type     TEXT NOT NULL CHECK (type IN ('narration', 'character', 'dice_check')),
+            action   TEXT,
+            text     TEXT NOT NULL,
+            UNIQUE (turn_id, position)
+        ) STRICT
+        """,
+        """
+        CREATE TABLE campaign_state (
+            id        INTEGER PRIMARY KEY CHECK (id = 1),
+            total_cp  INTEGER NOT NULL DEFAULT 0 CHECK (total_cp >= 0),
+            in_combat INTEGER NOT NULL DEFAULT 0 CHECK (in_combat IN (0, 1)),
+            ambience  TEXT
+        ) STRICT
+        """,
+        "INSERT INTO campaign_state (id) VALUES (1)",
+        """
+        CREATE TABLE inventory_items (
+            id       INTEGER PRIMARY KEY,
+            name     TEXT NOT NULL,
+            name_key TEXT NOT NULL UNIQUE,
+            quantity INTEGER NOT NULL CHECK (quantity > 0),
+            note     TEXT NOT NULL DEFAULT ''
+        ) STRICT
+        """,
+        """
+        CREATE TABLE npcs (
+            id          INTEGER PRIMARY KEY,
+            name        TEXT NOT NULL,
+            name_key    TEXT NOT NULL UNIQUE,
+            disposition INTEGER NOT NULL DEFAULT 0 CHECK (disposition BETWEEN -100 AND 100),
+            note        TEXT NOT NULL DEFAULT ''
+        ) STRICT
+        """,
+        """
+        CREATE TABLE journal_entries (
+            id         INTEGER PRIMARY KEY,
+            turn_id    INTEGER REFERENCES turns (id) ON DELETE SET NULL,
+            text       TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        ) STRICT
+        """,
+        "CREATE INDEX idx_journal_turn ON journal_entries (turn_id)",
+    ),
 )
 
 

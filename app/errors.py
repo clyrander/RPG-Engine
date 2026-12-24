@@ -33,6 +33,10 @@ class Conflict(AppError):
     code = "conflict"
 
 
+class TurnInProgress(Conflict):
+    code = "turn_in_progress"
+
+
 class PayloadTooLarge(AppError):
     status_code = 413
     code = "payload_too_large"
@@ -46,6 +50,11 @@ class InvalidArchive(AppError):
 class TooManyAttempts(AppError):
     status_code = 429
     code = "too_many_attempts"
+
+
+class LlmError(AppError):
+    status_code = 502
+    code = "llm_error"
 
 
 class CampaignUnavailable(AppError):

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Settings · RPG Engine{% endblock %}
+{% block scripts %}<script type="module" src="/static/js/settings.js"></script>{% endblock %}
+{% block content %}
+<header class="topbar">
+  <h1>Settings</h1>
+  <a class="button" href="/">Campaigns</a>
+</header>
+
+<main class="page stack">
+  <p id="status" role="status" hidden></p>
+  <form id="settings-form" class="stack" autocomplete="off" hidden>
+    <section class="card stack">
+      <h2>Dungeon Master</h2>
+      <label>Provider
+        <select name="llm_provider">
+          <option value="openrouter">OpenRouter</option>
+          <option value="custom">Custom (OpenAI-compatible)</option>
+        </select>
+      </label>
+      <label>Model <input name="llm_model" maxlength="200" list="llm-models" autocapitalize="none" spellcheck="false"></label>
+      <datalist id="llm-models"></datalist>
+      <div class="actions"><button type="button" data-models="llm">Load model list</button></div>
+    </section>
+
+    <section class="card stack">
+      <h2>Image prompt translator</h2>
+      <p class="muted small">Used for scene images in a later version. It can run on a different provider than the Dungeon Master.</p>
+      <label>Provider
+        <select name="prompt_translator_provider">
+          <option value="openrouter">OpenRouter</option>
+          <option value="custom">Custom (OpenAI-compatible)</option>
+        </select>
+      </label>
+      <label>Model <input name="prompt_translator_model" maxlength="200" list="prompt-translator-models" autocapitalize="none" spellcheck="false"></label>
+      <datalist id="prompt-translator-models"></datalist>
+      <div class="actions"><button type="button" data-models="prompt_translator">Load model list</button></div>
+    </section>
+
+    <section class="card stack">
+      <h2>OpenRouter</h2>
+      <label>API key <input name="openrouter_api_key" type="password" maxlength="512" autocomplete="new-password"></label>
+      <div class="actions"><button type="button" class="danger" data-remove-key="openrouter_api_key" hidden>Remove saved key</button></div>
+    </section>
+
+    <section class="card stack">
+      <h2>Custom provider</h2>
+      <p class="muted small">For Ollama, LM Studio, llama.cpp and similar. The address must be reachable from the server running this app.</p>
+      <label>Base URL <input name="custom_base_url" type="url" maxlength="500" placeholder="http://localhost:11434/v1"></label>
+      <label>API key (optional) <input name="custom_api_key" type="password" maxlength="512" autocomplete="new-password"></label>
+      <div class="actions"><button type="button" class="danger" data-remove-key="custom_api_key" hidden>Remove saved key</button></div>
+      <p class="muted small">Moving to a different server removes the saved key, so it is never sent to the wrong one.</p>
+    </section>
+
+    <p class="error" role="alert" hidden></p>
+    <div class="actions"><button class="primary">Save</button></div>
+  </form>
+</main>
+{% endblock %}

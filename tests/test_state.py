@@ -1,0 +1,211 @@
+from __future__ import annotations
+
+import io
+import json
+import zipfile
+
+import pytest
+from pydantic import ValidationError
+
+from app.db.campaign_db import campaign_db_path, migrate_campaign
+from app.db.connection import open_db, transaction, utc_now
+from app.db.migrations import CAMPAIGN_MIGRATIONS, migrate, schema_version
+from app.errors import Conflict
+from app.schemas.state import StateChanges
+from app.services import state_service
+
+
+@pytest.fixture
+def conn(tmp_path):
+    path = tmp_path / "campaign.db"
+    migrate_campaign(path, create=True)
+    with open_db(path) as connection:
+        yield connection
+
+
+def play(conn, **changes) -> int:
+    """Save a completed turn the way the turn service will."""
+    with transaction(conn):
+        number = conn.execute("SELECT COUNT(*) FROM turns").fetchone()[0]
+        turn_id = conn.execute(
+            """
+            INSERT INTO turns (client_turn_id, status, player_text, created_at)
+            VALUES (?, 'complete', 'hi', ?)
+            """,
+            (f"turn-{number}", utc_now()),
+        ).lastrowid
+        state_service.save_snapshot(conn, turn_id)
+        state_service.apply_changes(conn, turn_id, StateChanges.model_validate(changes))
+    return turn_id
+
+
+def held(conn):
+    return {item.name: item.quantity for item in state_service.read_state(conn).items}
+
+
+def make_v1(path):
+    migrate(path, CAMPAIGN_MIGRATIONS[:1], create=True)
+    with open_db(path) as connection:
+        connection.execute("INSERT INTO campaign_meta VALUES ('note', 'hej')")
+
+
+def assert_upgraded(path):
+    with open_db(path) as connection:
+        assert schema_version(connection) == len(CAMPAIGN_MIGRATIONS)
+        assert connection.execute("SELECT value FROM campaign_meta").fetchone()[0] == "hej"
+        assert state_service.read_state(connection).total_cp == 0
+
+
+def test_v1_campaign_is_upgraded_with_its_data(tmp_path):
+    path = tmp_path / "campaign.db"
+    make_v1(path)
+    migrate_campaign(path)
+    assert_upgraded(path)
+
+
+def test_v1_export_can_still_be_imported(client, settings, tmp_path):
+    path = tmp_path / "old.db"
+    make_v1(path)
+    manifest = {
+        "slug": "old",
+        "display_name": "Old",
+        "exported_at": utc_now(),
+        "schema_version": 1,
+    }
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("manifest.json", json.dumps(manifest))
+        archive.write(path, "campaign.db")
+    response = client.post("/api/campaigns/import", content=buffer.getvalue())
+    assert response.status_code == 201, response.text
+    assert_upgraded(campaign_db_path(settings, "old"))
+
+
+def test_currency_is_converted_and_stops_at_zero(conn):
+    play(conn, currency_delta={"pp": 1, "gp": 2, "sp": 3, "cp": 4})
+    assert state_service.read_state(conn).total_cp == 1234
+    play(conn, currency_delta={"gp": -500})
+    assert state_service.read_state(conn).total_cp == 0
+
+
+def test_items_stack_and_are_removed(conn):
+    play(conn, add_items=["Ångbåt", {"name": "Arrow", "quantity": 20, "note": "Silver"}])
+    play(conn, add_items=[{"name": "  ÅNGBÅT ", "quantity": 2}], remove_items=["arrow"])
+    assert held(conn) == {"Ångbåt": 3, "Arrow": 19}
+    assert state_service.read_state(conn).items[1].note == "Silver"
+    play(conn, remove_items=[{"name": "arrow", "quantity": 99}, "Unknown"])
+    assert held(conn) == {"Ångbåt": 3}
+    play(conn, add_items=["Potion"], remove_items=["Potion"])
+    assert held(conn) == {"Ångbåt": 3}
+
+
+def test_names_match_across_unicode_forms():
+    assert state_service.name_key("A\u030angbåt") == state_service.name_key("ångbåt")
+
+
+def test_npc_disposition_is_clamped_and_notes_are_kept(conn):
+    play(conn, npc_updates=[{"name": "Örjan", "disposition_delta": 90, "note": "Smith"}])
+    play(conn, npc_updates=[{"name": "örjan", "disposition_delta": 90}])
+    (npc,) = state_service.read_state(conn).npcs
+    assert (npc.name, npc.disposition, npc.note) == ("Örjan", 100, "Smith")
+    play(conn, npc_updates=[{"name": "Örjan", "disposition_delta": -200}] * 2)
+    assert state_service.read_state(conn).npcs[0].disposition == -100
+
+
+def test_null_means_no_change_and_unknown_ambience_is_ignored(conn):
+    play(conn, in_combat=True, ambience="dungeon")
+    nulls = dict.fromkeys(set(StateChanges.model_fields) - {"ambience"})
+    play(conn, ambience="disco", **nulls)
+    state = state_service.read_state(conn)
+    assert (state.in_combat, state.ambience) == (True, "dungeon")
+    play(conn, in_combat=False)
+    assert state_service.read_state(conn).in_combat is False
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"currency_delta": {"gp": 10**30}},
+        {"add_items": [{"name": "Rope", "quantity": -1}]},
+        {"add_items": [" "]},
+        {"npc_updates": [{"disposition_delta": 1}]},
+    ],
+)
+def test_invalid_changes_are_rejected(changes):
+    with pytest.raises(ValidationError):
+        StateChanges.model_validate(changes)
+
+
+def test_restore_returns_exactly_the_previous_state(conn):
+    play(
+        conn,
+        currency_delta={"gp": 5},
+        add_items=["Rope", "Torch"],
+        journal_entry="Arrived",
+        npc_updates=[{"name": "Mira", "disposition_delta": 10}],
+        ambience="tavern",
+    )
+    before = state_service.read_state(conn)
+    turn_id = play(
+        conn,
+        currency_delta={"gp": -3},
+        add_items=["Sword"],
+        remove_items=["Rope"],
+        journal_entry="Fought",
+        npc_updates=[{"name": "Mira", "disposition_delta": -50, "note": "Angry"}, {"name": "Bo"}],
+        in_combat=True,
+        ambience="combat",
+    )
+    assert state_service.read_state(conn) != before
+    with transaction(conn):
+        state_service.restore_snapshot(conn, turn_id)
+    assert state_service.read_state(conn) == before
+
+
+def test_only_the_latest_completed_turn_can_be_restored(conn):
+    first, second = play(conn), play(conn)
+    with pytest.raises(Conflict, match="latest"), transaction(conn):
+        state_service.restore_snapshot(conn, first)
+    # A failed turn changed nothing, so it does not block the one before it.
+    conn.execute(
+        """
+        INSERT INTO turns (client_turn_id, status, player_text, created_at)
+        VALUES ('failed', 'failed', 'hi', '')
+        """
+    )
+    with transaction(conn):
+        state_service.restore_snapshot(conn, second)
+
+
+@pytest.mark.parametrize("damage", ["duplicate", "foreign_key", "not_json"])
+def test_damaged_snapshot_changes_nothing(conn, damage):
+    play(conn, add_items=["Rope"], journal_entry="Arrived")
+    turn_id = play(conn, add_items=["Torch"])
+    raw = conn.execute("SELECT state_before FROM turns WHERE id = ?", (turn_id,)).fetchone()[0]
+    state = json.loads(raw)
+    if damage == "duplicate":
+        state["items"] *= 2
+    elif damage == "foreign_key":
+        state["journal"][0]["turn_id"] = 999
+    broken = "nonsense" if damage == "not_json" else json.dumps(state)
+    conn.execute("UPDATE turns SET state_before = ? WHERE id = ?", (broken, turn_id))
+
+    before = state_service.read_state(conn)
+    with pytest.raises(Conflict, match="damaged"), transaction(conn):
+        state_service.restore_snapshot(conn, turn_id)
+    assert state_service.read_state(conn) == before
+
+
+def test_only_recent_snapshots_are_kept(conn):
+    turns = [play(conn) for _ in range(state_service.SNAPSHOTS_KEPT + 3)]
+    kept = [
+        row["id"]
+        for row in conn.execute("SELECT id FROM turns WHERE state_before IS NOT NULL ORDER BY id")
+    ]
+    assert kept == turns[3:]
+
+
+def test_missing_state_row_from_an_import_is_recreated(conn):
+    conn.execute("DELETE FROM campaign_state")
+    play(conn, currency_delta={"cp": 7})
+    assert state_service.read_state(conn).total_cp == 7

@@ -19,7 +19,7 @@ from app.config import Settings
 from app.db import global_db
 from app.db.campaign_db import campaign_dir, create_campaign_files
 from app.db.connection import transaction, utc_now
-from app.errors import NotFound
+from app.errors import NotFound, TurnInProgress
 
 SLUG_MAX_LENGTH = 63
 # Letters that Unicode decomposition does not reduce to ASCII.
@@ -27,6 +27,8 @@ TRANSLITERATION = str.maketrans({"ø": "o", "æ": "ae", "ß": "ss", "đ": "d", "
 
 # Serialises operations on campaign folders. The app runs as a single process.
 files_lock = threading.Lock()
+# Campaigns with a turn being generated. Added to only while holding files_lock.
+_generating: set[str] = set()
 
 
 def slugify(name: str) -> str:
@@ -72,6 +74,24 @@ def require_campaign(conn: sqlite3.Connection, slug: str) -> dict[str, Any]:
     if campaign is None:
         raise NotFound("Campaign not found")
     return campaign
+
+
+def is_generating(slug: str) -> bool:
+    return slug in _generating
+
+
+@contextmanager
+def generating(conn: sqlite3.Connection, slug: str) -> Iterator[dict[str, Any]]:
+    """Reserve a campaign for one turn, so it cannot be deleted or play another."""
+    with files_lock:
+        campaign = require_campaign(conn, slug)
+        if slug in _generating:
+            raise TurnInProgress("The Dungeon Master is still answering the last turn")
+        _generating.add(slug)
+    try:
+        yield campaign
+    finally:
+        _generating.discard(slug)
 
 
 def install(
@@ -141,6 +161,8 @@ def soft_delete(conn: sqlite3.Connection, settings: Settings, slug: str) -> Path
     """Move the campaign to the trash together with its registry details."""
     with files_lock:
         campaign = require_campaign(conn, slug)
+        if slug in _generating:
+            raise TurnInProgress("Wait for the Dungeon Master to finish the current turn")
         source = campaign_dir(settings, slug)
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%f")
         target = settings.trash_dir / f"{slug}_{stamp}"

@@ -115,12 +115,12 @@ def test_settings_defaults_are_secure_and_env_is_parsed(tmp_path):
     parsed = load_settings(
         {
             "RPG_DATA_DIR": str(tmp_path),
-            "RPG_PUBLIC_ORIGIN": "https://RP.clyrander.com/",
+            "RPG_PUBLIC_ORIGIN": "https://RPG.example.com/",
             "RPG_TRUSTED_PROXIES": "172.18.0.0/16, 10.0.0.1",
             "RPG_MAX_UPLOAD_MB": "2",
         }
     )
-    assert parsed.public_origin == "https://rp.clyrander.com"
+    assert parsed.public_origin == "https://rpg.example.com"
     assert len(parsed.trusted_proxies) == 2
     assert parsed.max_upload_bytes == 2 * 1024 * 1024
 
@@ -129,7 +129,7 @@ def test_settings_defaults_are_secure_and_env_is_parsed(tmp_path):
     "env",
     [
         {"RPG_COOKIE_SECURE": "maybe"},
-        {"RPG_PUBLIC_ORIGIN": "rp.clyrander.com"},
+        {"RPG_PUBLIC_ORIGIN": "rpg.example.com"},
         {"RPG_MAX_UPLOAD_MB": "-1"},
     ],
 )

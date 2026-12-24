@@ -11,8 +11,8 @@ from fastapi import Depends, Request
 
 from app.config import Settings
 from app.db.connection import open_db
-from app.errors import NotAuthenticated
-from app.services import auth_service
+from app.errors import CampaignUnavailable, NotAuthenticated
+from app.services import auth_service, campaign_service
 
 SESSION_COOKIE = "rpg_session"
 
@@ -41,6 +41,17 @@ def require_session(request: Request, conn: GlobalConn) -> str:
 
 
 SessionToken = Annotated[str, Depends(require_session)]
+
+
+def get_available_slug(slug: str, request: Request, conn: GlobalConn) -> str:
+    """The slug from the path, if that campaign exists and its database loaded."""
+    campaign_service.require_campaign(conn, slug)
+    if slug in request.app.state.unavailable_campaigns:
+        raise CampaignUnavailable("This campaign could not be loaded; see the server log")
+    return slug
+
+
+AvailableSlug = Annotated[str, Depends(get_available_slug)]
 
 
 def get_client_ip(request: Request, settings: SettingsDep) -> str:

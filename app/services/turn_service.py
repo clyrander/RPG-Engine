@@ -1,0 +1,198 @@
+"""Play turns: save the player's text, ask the LLM, then store the result once.
+
+No transaction is open while the LLM works. A turn's messages, snapshot and state
+changes are saved together, so a failed turn leaves the campaign as it was.
+"""
+
+from __future__ import annotations
+
+import json
+import secrets
+import sqlite3
+from typing import Annotated, Any
+
+from pydantic import Field, TypeAdapter, ValidationError
+
+from app.config import Settings
+from app.db import global_db
+from app.db.campaign_db import campaign_db_path
+from app.db.connection import open_db, transaction, utc_now
+from app.errors import AppError
+from app.schemas.game import TurnOut, TurnPage
+from app.schemas.llm import ParsedReply
+from app.services import (
+    campaign_service,
+    llm_service,
+    prompt_service,
+    settings_service,
+    state_service,
+)
+from app.services.llm_parser import parse_reply
+
+DICE_POOL_SIZE = 10
+HISTORY_TURNS = 50
+INTERRUPTED = "This turn was interrupted before the Dungeon Master answered"
+UNEXPECTED = "Something went wrong while playing this turn; see the server log"
+
+_dice_pool = TypeAdapter(
+    Annotated[list[Annotated[int, Field(ge=1, le=20)]], Field(min_length=DICE_POOL_SIZE)]
+)
+
+
+# --- Reading -----------------------------------------------------------------
+
+
+def _to_turns(
+    db: sqlite3.Connection, rows: list[sqlite3.Row], *, working: bool = False
+) -> list[TurnOut]:
+    """Attach messages to turns sorted by id.
+
+    A pending turn that nobody is working on was cut off by a crash or an export.
+    """
+    if not rows:
+        return []
+    messages: dict[int, list[dict[str, Any]]] = {row["id"]: [] for row in rows}
+    for message in db.execute(
+        "SELECT * FROM messages WHERE turn_id BETWEEN ? AND ? ORDER BY turn_id, position",
+        (rows[0]["id"], rows[-1]["id"]),
+    ):
+        if message["turn_id"] in messages:
+            messages[message["turn_id"]].append(dict(message))
+    turns = []
+    for row in rows:
+        values = {**dict(row), "messages": messages[row["id"]]}
+        if row["status"] == "pending" and not working:
+            values |= {"status": "failed", "error": INTERRUPTED}
+        turns.append(TurnOut(**values))
+    return turns
+
+
+def list_turns(settings: Settings, slug: str, *, before: int | None, limit: int) -> TurnPage:
+    """The latest turns, or the ones just before a given turn id."""
+    # Checked on both sides of the read, as a turn may start or finish meanwhile.
+    working = campaign_service.is_generating(slug)
+    with open_db(campaign_db_path(settings, slug)) as db:
+        rows = db.execute(
+            """
+            SELECT * FROM turns WHERE :before IS NULL OR id < :before
+            ORDER BY id DESC LIMIT :limit
+            """,
+            {"before": before, "limit": limit + 1},
+        ).fetchall()
+        working = working or campaign_service.is_generating(slug)
+        page = rows[:limit][::-1]
+        return TurnPage(turns=_to_turns(db, page, working=working), has_more=len(rows) > limit)
+
+
+def _completed_turn(db: sqlite3.Connection, client_turn_id: str) -> TurnOut | None:
+    rows = db.execute(
+        "SELECT * FROM turns WHERE client_turn_id = ? AND status = 'complete'",
+        (client_turn_id,),
+    ).fetchall()
+    return _to_turns(db, rows)[0] if rows else None
+
+
+def completed_turns(db: sqlite3.Connection, *, limit: int = -1) -> list[TurnOut]:
+    """The latest completed turns, oldest first. A negative limit means all of them."""
+    rows = db.execute(
+        "SELECT * FROM turns WHERE status = 'complete' ORDER BY id DESC LIMIT ?", (limit,)
+    ).fetchall()
+    return _to_turns(db, rows[::-1])
+
+
+# --- Playing -----------------------------------------------------------------
+
+
+def _roll_dice() -> list[int]:
+    return [secrets.randbelow(20) + 1 for _ in range(DICE_POOL_SIZE)]
+
+
+def _begin(
+    db: sqlite3.Connection, *, client_turn_id: str, text: str, model: str
+) -> tuple[int, list[int]]:
+    """Save a pending turn and return its id and dice.
+
+    A retry replaces the failed turn, so it always becomes the latest one, which
+    snapshots rely on. It keeps its dice, so failing is no way to reroll them.
+    """
+    with transaction(db):
+        # This campaign is reserved for us, so any other pending turn is dead.
+        db.execute(
+            "UPDATE turns SET status = 'failed', error = ? WHERE status = 'pending'",
+            (INTERRUPTED,),
+        )
+        earlier = db.execute(
+            "SELECT dice_pool FROM turns WHERE client_turn_id = ?", (client_turn_id,)
+        ).fetchone()
+        try:
+            dice = _dice_pool.validate_json(earlier["dice_pool"]) if earlier else _roll_dice()
+        except ValidationError:
+            dice = _roll_dice()
+        db.execute("DELETE FROM turns WHERE client_turn_id = ?", (client_turn_id,))
+        cursor = db.execute(
+            """
+            INSERT INTO turns
+                (client_turn_id, status, player_text, dice_pool, model, created_at)
+            VALUES (?, 'pending', ?, ?, ?, ?)
+            """,
+            (client_turn_id, text, json.dumps(dice), model, utc_now()),
+        )
+    return cursor.lastrowid, dice
+
+
+def _complete(db: sqlite3.Connection, turn_id: int, raw: str, reply: ParsedReply) -> None:
+    with transaction(db):
+        db.executemany(
+            """
+            INSERT INTO messages (turn_id, position, speaker, type, action, text)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            [
+                (turn_id, position, item.speaker, item.type, item.action, item.text)
+                for position, item in enumerate(reply.messages)
+            ],
+        )
+        state_service.save_snapshot(db, turn_id)
+        state_service.apply_changes(db, turn_id, reply.changes)
+        db.execute(
+            """
+            UPDATE turns
+            SET status = 'complete', parse_status = ?, raw_reply = ?, completed_at = ?
+            WHERE id = ?
+            """,
+            (reply.status, raw, utc_now(), turn_id),
+        )
+
+
+def play_turn(
+    conn: sqlite3.Connection, settings: Settings, slug: str, *, client_turn_id: str, text: str
+) -> TurnOut:
+    path = campaign_db_path(settings, slug)
+    with open_db(path) as db:
+        if done := _completed_turn(db, client_turn_id):
+            return done
+
+    with campaign_service.generating(conn, slug) as campaign, open_db(path) as db:
+        # The same turn may have finished just before the campaign was reserved.
+        if done := _completed_turn(db, client_turn_id):
+            return done
+        connection, model = settings_service.get_dungeon_master(conn)
+        turn_id, dice = _begin(db, client_turn_id=client_turn_id, text=text, model=model)
+        try:
+            prompt = prompt_service.build_prompt(
+                campaign,
+                state_service.read_state(db),
+                completed_turns(db, limit=HISTORY_TURNS),
+                player_text=text,
+                dice_pool=dice,
+            )
+            raw = llm_service.chat(connection, model, prompt)
+            _complete(db, turn_id, raw, parse_reply(raw))
+        except BaseException as exc:
+            db.execute(
+                "UPDATE turns SET status = 'failed', error = ? WHERE id = ?",
+                (exc.message if isinstance(exc, AppError) else UNEXPECTED, turn_id),
+            )
+            raise
+        global_db.mark_played(conn, slug)
+        return _completed_turn(db, client_turn_id)

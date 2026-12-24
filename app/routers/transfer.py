@@ -10,11 +10,10 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
-from app.dependencies import GlobalConn, SettingsDep, require_session
-from app.errors import CampaignUnavailable
+from app.dependencies import AvailableSlug, GlobalConn, SettingsDep, require_session
 from app.routers.campaigns import to_response
 from app.schemas.campaigns import CampaignOut
-from app.services import campaign_service, export_service
+from app.services import export_service
 
 router = APIRouter(
     prefix="/api/campaigns", tags=["transfer"], dependencies=[Depends(require_session)]
@@ -23,11 +22,8 @@ router = APIRouter(
 
 @router.get("/{slug}/export")
 def export_campaign(
-    slug: str, request: Request, conn: GlobalConn, settings: SettingsDep
+    slug: AvailableSlug, conn: GlobalConn, settings: SettingsDep
 ) -> FileResponse:
-    campaign_service.require_campaign(conn, slug)
-    if slug in request.app.state.unavailable_campaigns:
-        raise CampaignUnavailable("This campaign could not be loaded; see the server log")
     path = export_service.export_campaign(conn, settings, slug)
     return FileResponse(
         path,

@@ -6,7 +6,7 @@ import sqlite3
 from typing import Any
 
 from app.config import Settings
-from app.db.connection import open_db
+from app.db.connection import open_db, utc_now
 from app.db.migrations import GLOBAL_MIGRATIONS, migrate
 
 EDITABLE_CAMPAIGN_FIELDS = frozenset({"display_name", "description", "system_tag"})
@@ -62,5 +62,30 @@ def update_campaign(conn: sqlite3.Connection, slug: str, changes: dict[str, str]
     )
 
 
+def mark_played(conn: sqlite3.Connection, slug: str) -> None:
+    conn.execute(
+        "UPDATE campaigns SET last_played_at = ? WHERE slug = ?", (utc_now(), slug)
+    )
+
+
 def delete_campaign(conn: sqlite3.Connection, slug: str) -> None:
     conn.execute("DELETE FROM campaigns WHERE slug = ?", (slug,))
+
+
+def read_settings(conn: sqlite3.Connection) -> dict[str, str]:
+    return {row["key"]: row["value"] for row in conn.execute("SELECT * FROM settings")}
+
+
+def write_settings(conn: sqlite3.Connection, changes: dict[str, str | None]) -> None:
+    """Store each value; None removes the setting."""
+    for key, value in changes.items():
+        if value is None:
+            conn.execute("DELETE FROM settings WHERE key = ?", (key,))
+        else:
+            conn.execute(
+                """
+                INSERT INTO settings (key, value) VALUES (?, ?)
+                ON CONFLICT (key) DO UPDATE SET value = excluded.value
+                """,
+                (key, value),
+            )

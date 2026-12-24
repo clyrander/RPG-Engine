@@ -42,6 +42,17 @@ export function showMessage(element, message) {
   element.hidden = !message;
 }
 
+/** Run a page-level action, reporting failures in the status element. */
+export async function runAction(status, action) {
+  showMessage(status, "");
+  try {
+    await action();
+  } catch (error) {
+    if (error.status === 401) location.assign("/login");
+    else showMessage(status, error.message);
+  }
+}
+
 /** Run a form's action on submit, blocking double submits and showing errors. */
 export function handleSubmit(form, errorElement, action) {
   form.addEventListener("submit", async (event) => {
