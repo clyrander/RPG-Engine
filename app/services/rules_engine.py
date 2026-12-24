@@ -1,0 +1,193 @@
+"""D&D 5e rules for levels 1-20, using the tables in app/data/srd_5e.json (SRD 5.2.1).
+
+Pure calculations: no database, network or HTTP here. Class names, skills and abilities
+are the keys used in the data file, and an unknown one raises KeyError, so callers
+validate them first.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import secrets
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal
+
+SRD: dict[str, Any] = json.loads(
+    (Path(__file__).resolve().parent.parent / "data" / "srd_5e.json").read_text(encoding="utf-8")
+)
+ABILITIES: tuple[str, ...] = tuple(SRD["abilities"])
+SKILLS: dict[str, str] = SRD["skills"]
+CLASSES: dict[str, dict[str, Any]] = SRD["classes"]
+
+MAX_LEVEL = 20
+MAX_DICE = 100
+DIE_SIZES = frozenset({4, 6, 8, 10, 12, 20, 100})
+
+RollMode = Literal["normal", "advantage", "disadvantage"]
+
+_DICE = re.compile(r"([0-9]{0,3})d([0-9]{1,3})(?:([+-])([0-9]{1,4}))?", re.IGNORECASE)
+_USES = re.compile(r" \((?:one|two|three) uses?\)$")
+
+
+def _check_level(level: int) -> None:
+    if not 1 <= level <= MAX_LEVEL:
+        raise ValueError(f"Level must be from 1 to {MAX_LEVEL}, got {level}")
+
+
+# --- Levels and modifiers ----------------------------------------------------
+
+
+def ability_modifier(score: int) -> int:
+    return (score - 10) // 2
+
+
+def proficiency_bonus(level: int) -> int:
+    _check_level(level)
+    return 2 + (level - 1) // 4
+
+
+def xp_for_level(level: int) -> int:
+    _check_level(level)
+    return SRD["xp_thresholds"][level - 1]
+
+
+def level_for_xp(xp: int) -> int:
+    """The level this much XP is enough for, which may be above the current level."""
+    return max(1, sum(xp >= threshold for threshold in SRD["xp_thresholds"]))
+
+
+def skill_modifier(
+    skill: str,
+    abilities: Mapping[str, int],
+    level: int,
+    *,
+    proficient: bool = False,
+    expertise: bool = False,
+) -> int:
+    """Expertise doubles the proficiency bonus, and only counts with proficiency."""
+    times = (2 if expertise else 1) if proficient else 0
+    return ability_modifier(abilities[SKILLS[skill]]) + times * proficiency_bonus(level)
+
+
+def save_modifier(
+    ability: str, abilities: Mapping[str, int], level: int, *, proficient: bool = False
+) -> int:
+    return ability_modifier(abilities[ability]) + proficient * proficiency_bonus(level)
+
+
+# --- Classes -----------------------------------------------------------------
+
+
+def max_hit_points(class_name: str, level: int, constitution: int) -> int:
+    """The full hit die at level 1, then the fixed value for each level after it."""
+    _check_level(level)
+    die, modifier = CLASSES[class_name]["hit_die"], ability_modifier(constitution)
+    return max(1, die + modifier) + (level - 1) * max(1, die // 2 + 1 + modifier)
+
+
+def class_features(class_name: str, level: int, subclass: str | None = None) -> list[str]:
+    """Features gained up to a level. A subclass that is not in the SRD adds none.
+
+    Choices such as feats are left out, as they differ between characters.
+    """
+    _check_level(level)
+    entry = CLASSES[class_name]
+    sources = (entry["features"], entry["subclasses"].get(subclass, {}))
+    # Keyed without the number of uses, so "(two uses)" replaces "(one use)".
+    gained: dict[str, str] = {}
+    for reached in range(1, level + 1):
+        for source in sources:
+            for feature in source.get(str(reached), ()):
+                gained[_USES.sub("", feature)] = feature
+    return list(gained.values())
+
+
+# --- Spells ------------------------------------------------------------------
+
+
+def spell_slots(class_name: str, level: int) -> dict[int, int]:
+    """Slots per spell level, leaving out levels without any."""
+    _check_level(level)
+    casting = CLASSES[class_name].get("spellcasting")
+    if casting is None:
+        return {}
+    row = SRD["spell_slots"][casting["slots"]][level - 1]
+    return {spell_level: count for spell_level, count in enumerate(row, start=1) if count}
+
+
+def spell_attack_modifier(
+    class_name: str, abilities: Mapping[str, int], level: int
+) -> int | None:
+    """None for classes that do not cast spells."""
+    casting = CLASSES[class_name].get("spellcasting")
+    if casting is None:
+        return None
+    return ability_modifier(abilities[casting["ability"]]) + proficiency_bonus(level)
+
+
+def spell_save_dc(class_name: str, abilities: Mapping[str, int], level: int) -> int | None:
+    modifier = spell_attack_modifier(class_name, abilities, level)
+    return None if modifier is None else 8 + modifier
+
+
+# --- Dice --------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class CheckResult:
+    natural: int
+    modifier: int
+    total: int
+    dc: int
+    success: bool
+    critical: bool
+
+
+def rolls_needed(mode: RollMode) -> int:
+    return 1 if mode == "normal" else 2
+
+
+def resolve_check(
+    rolls: Sequence[int],
+    modifier: int,
+    dc: int,
+    *,
+    mode: RollMode = "normal",
+    is_attack: bool = False,
+) -> CheckResult:
+    """Compare d20 rolls that were already made with a DC, or an AC for attacks.
+
+    Only attacks always hit on a 20 and miss on a 1.
+    """
+    if len(rolls) != rolls_needed(mode):
+        raise ValueError(f"{mode} needs {rolls_needed(mode)} rolls, got {len(rolls)}")
+    natural = min(rolls) if mode == "disadvantage" else max(rolls)
+    total = natural + modifier
+    critical = is_attack and natural == 20
+    success = critical or (total >= dc and not (is_attack and natural == 1))
+    return CheckResult(natural, modifier, total, dc, success, critical)
+
+
+@dataclass(frozen=True)
+class DiceRoll:
+    rolls: tuple[int, ...]
+    modifier: int
+
+    @property
+    def total(self) -> int:
+        return sum(self.rolls) + self.modifier
+
+
+def roll_dice(notation: str) -> DiceRoll:
+    """Roll dice written like 2d6+3. Anything else raises ValueError."""
+    match = _DICE.fullmatch("".join(notation.split()))
+    if match is None:
+        raise ValueError("Dice must be written like 2d6+3")
+    count, sides = int(match[1] or 1), int(match[2])
+    if not 1 <= count <= MAX_DICE or sides not in DIE_SIZES:
+        raise ValueError(f"Use 1 to {MAX_DICE} dice with {sorted(DIE_SIZES)} sides")
+    modifier = int(match[4] or 0) * (-1 if match[3] == "-" else 1)
+    return DiceRoll(tuple(secrets.randbelow(sides) + 1 for _ in range(count)), modifier)
