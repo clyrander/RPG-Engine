@@ -25,7 +25,7 @@ def test_state_of_a_new_campaign(call):
     state = call("GET", "/state")
     assert state["coins"]["label"] == "0s"
     assert (state["items"], state["npcs"]) == ([], [])
-    assert (state["ambience"], state["latest_journal_id"]) == (None, None)
+    assert (state["ambience"], state["latest_journal_id"], state["undo"]) == (None, None, None)
 
 
 def test_state_follows_the_turns(game, call):

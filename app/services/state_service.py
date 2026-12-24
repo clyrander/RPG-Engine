@@ -14,7 +14,14 @@ from pydantic import ValidationError
 
 from app.db.connection import utc_now
 from app.errors import Conflict, EditsWouldBeLost, Forbidden, NotFound
-from app.schemas.game import CoinsOut, ItemOut, JournalEntryOut, JournalPage, StateOut
+from app.schemas.game import (
+    CoinsOut,
+    ItemOut,
+    JournalEntryOut,
+    JournalPage,
+    StateOut,
+    UndoOut,
+)
 from app.schemas.state import CampaignState, ItemChange, NpcUpdate, StateChanges
 from app.services import character_service, party_service
 from app.services.names import name_key
@@ -80,6 +87,7 @@ def read_overview(conn: sqlite3.Connection) -> StateOut:
         latest = conn.execute(
             "SELECT MAX(id) FROM journal_entries WHERE turn_id IS NOT NULL"
         ).fetchone()[0]
+        undo = _read_undo(conn)
     finally:
         conn.execute("ROLLBACK")
     return StateOut(
@@ -89,6 +97,7 @@ def read_overview(conn: sqlite3.Connection) -> StateOut:
         npcs=[npc.model_dump() for npc in state.npcs],
         characters=[character_service.to_out(item) for item in state.characters or []],
         latest_journal_id=latest,
+        undo=undo,
     )
 
 
@@ -369,6 +378,27 @@ def _lost_edits_message(edited: tuple[str, ...] | None) -> str:
     *others, last = [PART_NAMES[part] for part in edited]
     names = f"{', '.join(others)} and {last}" if others else last
     return f"Undoing this turn also undoes your own later changes to: {names}"
+
+
+def _read_undo(conn: sqlite3.Connection) -> UndoOut | None:
+    """The turn the player can undo, with a warning if that discards their edits."""
+    latest = conn.execute(
+        """
+        SELECT id, client_turn_id FROM turns
+        WHERE status = 'complete' ORDER BY id DESC LIMIT 1
+        """
+    ).fetchone()
+    if latest is None:
+        return None
+    try:
+        edited = plan_rollback(conn, latest["id"]).edited
+    except Conflict:
+        # A missing or damaged snapshot must not keep the page from loading.
+        return None
+    return UndoOut(
+        client_turn_id=latest["client_turn_id"],
+        warning=None if edited == () else _lost_edits_message(edited),
+    )
 
 
 def roll_back(conn: sqlite3.Connection, turn_id: int, *, discard_edits: bool = False) -> None:

@@ -17,7 +17,7 @@ from app.config import Settings
 from app.db import global_db
 from app.db.campaign_db import campaign_db_path
 from app.db.connection import open_db, transaction, utc_now
-from app.errors import AppError
+from app.errors import AppError, NotFound
 from app.schemas.game import TurnOut, TurnPage
 from app.schemas.llm import LlmMessage, ParsedReply
 from app.services import (
@@ -207,3 +207,32 @@ def play_turn(
             raise
         global_db.mark_played(conn, slug)
         return _completed_turn(db, client_turn_id)
+
+
+# --- Undoing -----------------------------------------------------------------
+
+
+def undo_turn(
+    conn: sqlite3.Connection,
+    settings: Settings,
+    slug: str,
+    *,
+    client_turn_id: str,
+    discard_edits: bool,
+) -> None:
+    """Delete the latest completed turn and roll back what it changed.
+
+    The turn is named by client_turn_id because SQLite reuses the id of a deleted last
+    turn, so a late or repeated request could otherwise undo a newer one.
+    """
+    path = campaign_db_path(settings, slug)
+    # Reserved, as a turn being played has the latest turn in its prompt.
+    with campaign_service.generating(conn, slug), open_db(path) as db, transaction(db):
+        row = db.execute(
+            "SELECT id FROM turns WHERE client_turn_id = ?", (client_turn_id,)
+        ).fetchone()
+        if row is None:
+            raise NotFound("Turn not found")
+        # First, as it needs the snapshot and finds journal entries by their turn.
+        state_service.roll_back(db, row["id"], discard_edits=discard_edits)
+        db.execute("DELETE FROM turns WHERE id = ?", (row["id"],))

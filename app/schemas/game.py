@@ -51,6 +51,18 @@ class TurnPage(BaseModel):
     has_more: bool
 
 
+class UndoRequest(StrictModel):
+    # Consent to losing the player's own edits, asked for with edits_would_be_lost.
+    discard_edits: bool = False
+
+
+class UndoOut(BaseModel):
+    """The turn that can be undone, and what the player would lose by it."""
+
+    client_turn_id: str
+    warning: str | None
+
+
 # --- State -------------------------------------------------------------------
 
 
@@ -107,6 +119,8 @@ class StateOut(BaseModel):
     characters: list[CharacterOut]
     # The newest entry by the Dungeon Master, so the page can tell when one is added.
     latest_journal_id: int | None
+    # None if there is no turn to undo, or its saved state is missing or damaged.
+    undo: UndoOut | None
 
 
 class NoteRequest(StrictModel):

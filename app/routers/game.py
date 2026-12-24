@@ -21,6 +21,7 @@ from app.schemas.game import (
     TurnOut,
     TurnPage,
     TurnRequest,
+    UndoRequest,
 )
 from app.services import campaign_service, log_service, state_service, turn_service
 
@@ -46,6 +47,19 @@ def play_turn(
     """Play a turn and wait for the answer, which can take minutes."""
     return turn_service.play_turn(
         conn, settings, slug, client_turn_id=body.client_turn_id, text=body.text
+    )
+
+
+@router.post("/turns/{client_turn_id}/undo", status_code=204)
+def undo_turn(
+    slug: AvailableSlug,
+    client_turn_id: str,
+    body: UndoRequest,
+    conn: GlobalConn,
+    settings: SettingsDep,
+) -> None:
+    turn_service.undo_turn(
+        conn, settings, slug, client_turn_id=client_turn_id, discard_edits=body.discard_edits
     )
 
 

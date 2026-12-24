@@ -84,14 +84,25 @@ data/
   on turns completing in `id` order.
 - A `pending` turn that nobody is working on was cut off by a crash or an export. It is
   reported as failed and can be retried.
-- `turns.state_before` is the full state before the turn, kept for the latest 20.
-  `restore_snapshot()` accepts only the latest completed turn. Undo and Regenerate will
-  use it; they have no API or buttons yet.
-- Snapshots from before migration v3 have no `characters`. Restoring one leaves the
+- `turns.state_before` and `state_after` are the state around the turn without the
+  journal, kept for the latest 20.
+
+### Undo
+
+- Undo deletes the latest completed turn, its messages and its journal entries, and rolls
+  back the state in the same transaction. It has no button yet. During a turn it gets a
+  409.
+- Only the parts the turn changed are rolled back: coins, combat, ambience, items, people
+  and characters. Notes are always kept.
+- If the player has since edited one of those parts, that whole part goes back too. This
+  needs `discard_edits`; without it the answer is a 409 with the code
+  `edits_would_be_lost`. `undo.warning` in `GET /state` has the same text in advance.
+- Turns from before migration v4 have no `state_after`, so edits cannot be told apart.
+  Undoing one rolls back every part and always needs `discard_edits`.
+- Snapshots from before migration v3 have no `characters`. Rolling back to one leaves the
   sheets alone.
-- **Limitation:** restoring a snapshot also discards coins, items, notes and sheets the
-  player edited, and level-ups made, after that turn began saving. Undo must handle this
-  or warn about it.
+- Turns are undone by `client_turn_id`, because SQLite reuses the `id` of a deleted last
+  turn. A repeated request then gets a 404 instead of undoing a newer turn.
 
 ## State and player edits
 
@@ -250,7 +261,8 @@ Errors look like `{"error": {"code": "...", "message": "..."}}`. Everything unde
 | `POST /api/campaigns/import` | Upload zip as the request body |
 | `GET /api/campaigns/{slug}/turns` | Latest turns; page back with `before` and `limit` |
 | `POST /api/campaigns/{slug}/turns` | Play or retry a turn; waits for the answer |
-| `GET /api/campaigns/{slug}/state` | Coins, items, NPCs, characters, ambience, newest DM journal id |
+| `POST /api/campaigns/{slug}/turns/{client_turn_id}/undo` | Undo the latest completed turn |
+| `GET /api/campaigns/{slug}/state` | Coins, items, NPCs, characters, ambience, newest DM journal id, turn that can be undone |
 | `POST /api/campaigns/{slug}/coins` | Add coins, or remove with negative amounts |
 | `POST /api/campaigns/{slug}/items` | Add an item |
 | `PATCH`, `DELETE /api/campaigns/{slug}/items/{id}` | Edit, remove an item |
