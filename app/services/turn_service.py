@@ -145,6 +145,7 @@ def _complete(db: sqlite3.Connection, turn_id: int, raw: str, reply: ParsedReply
     with transaction(db):
         state_service.save_snapshot(db, turn_id)
         notes = state_service.apply_changes(db, turn_id, reply.changes)
+        state_service.save_outcome(db, turn_id)
         messages = [
             *reply.messages, *(LlmMessage(type="dice_check", text=note) for note in notes)
         ]

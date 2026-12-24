@@ -7,12 +7,13 @@ messages, snapshot and state changes are saved together or not at all.
 from __future__ import annotations
 
 import sqlite3
+from dataclasses import dataclass
 from typing import Any
 
 from pydantic import ValidationError
 
 from app.db.connection import utc_now
-from app.errors import Conflict, Forbidden, NotFound
+from app.errors import Conflict, EditsWouldBeLost, Forbidden, NotFound
 from app.schemas.game import CoinsOut, ItemOut, JournalEntryOut, JournalPage, StateOut
 from app.schemas.state import CampaignState, ItemChange, NpcUpdate, StateChanges
 from app.services import character_service, party_service
@@ -22,8 +23,17 @@ AMBIENCE_TRACKS = frozenset({"tavern", "harbor_night", "dungeon", "combat"})
 MAX_TOTAL_CP = 10**12
 MAX_QUANTITY = 10**9
 MAX_DISPOSITION = 100
-# Each snapshot holds the whole journal, so old ones are dropped.
+# Each snapshot holds every item, person and sheet, so old ones are dropped.
 SNAPSHOTS_KEPT = 20
+# The parts of the state that are rolled back separately, as the player knows them.
+PART_NAMES = {
+    "total_cp": "coins",
+    "in_combat": "combat",
+    "ambience": "ambience",
+    "items": "items",
+    "npcs": "people",
+    "characters": "characters",
+}
 
 
 def _clamp(value: int, low: int, high: int) -> int:
@@ -278,14 +288,17 @@ def delete_note(conn: sqlite3.Connection, entry_id: int) -> None:
 
 
 def save_snapshot(conn: sqlite3.Connection, turn_id: int) -> None:
-    """Store the current state on a turn. Call before apply_changes."""
+    """Store the current state on a turn. Call before apply_changes.
+
+    The journal is left out, as its entries know which turn they are from.
+    """
     conn.execute(
         "UPDATE turns SET state_before = ? WHERE id = ?",
-        (read_state(conn).model_dump_json(), turn_id),
+        (_read_without_journal(conn).model_dump_json(), turn_id),
     )
     conn.execute(
         """
-        UPDATE turns SET state_before = NULL
+        UPDATE turns SET state_before = NULL, state_after = NULL
         WHERE state_before IS NOT NULL AND id NOT IN (
             SELECT id FROM turns WHERE state_before IS NOT NULL ORDER BY id DESC LIMIT ?
         )
@@ -294,48 +307,107 @@ def save_snapshot(conn: sqlite3.Connection, turn_id: int) -> None:
     )
 
 
-def restore_snapshot(conn: sqlite3.Connection, turn_id: int) -> None:
-    """Put the state back to what it was before the latest completed turn.
+def save_outcome(conn: sqlite3.Connection, turn_id: int) -> None:
+    """Store the state a turn led to. Call after apply_changes.
 
-    Only the state changes; the turn and its messages are left to the caller.
+    Comparing it with the current state later shows what the player edited since.
     """
+    conn.execute(
+        "UPDATE turns SET state_after = ? WHERE id = ?",
+        (_read_without_journal(conn).model_dump_json(), turn_id),
+    )
+
+
+@dataclass(frozen=True)
+class Rollback:
+    """What undoing a turn puts back. Parts are keys of PART_NAMES."""
+
+    before: CampaignState
+    parts: tuple[str, ...]
+    # The parts the player has edited as well, or None if the turn is too old to tell.
+    edited: tuple[str, ...] | None
+
+
+def _load_snapshot(raw: str) -> CampaignState:
+    """Snapshots can come from an imported campaign, so they are not trusted."""
+    try:
+        return CampaignState.model_validate_json(raw)
+    except ValidationError as exc:
+        raise Conflict("The saved state for this turn is damaged") from exc
+
+
+def plan_rollback(conn: sqlite3.Connection, turn_id: int) -> Rollback:
+    """Find out what undoing the latest completed turn would do, changing nothing."""
     latest = conn.execute(
-        "SELECT id, state_before FROM turns WHERE status = 'complete' ORDER BY id DESC LIMIT 1"
+        """
+        SELECT id, state_before, state_after FROM turns
+        WHERE status = 'complete' ORDER BY id DESC LIMIT 1
+        """
     ).fetchone()
     if latest is None or latest["id"] != turn_id:
         raise Conflict("Only the latest turn can be undone")
     if latest["state_before"] is None:
         raise Conflict("This turn has no saved state to return to")
 
-    # Snapshots can come from an imported campaign, so they are not trusted.
+    before = _load_snapshot(latest["state_before"])
+    # A snapshot from before characters existed says nothing about them.
+    known = [part for part in PART_NAMES if part != "characters" or before.characters is not None]
+    if latest["state_after"] is None:
+        return Rollback(before, tuple(known), None)
+    after, now = _load_snapshot(latest["state_after"]), _read_without_journal(conn)
+    parts = [part for part in known if getattr(before, part) != getattr(after, part)]
+    edited = [part for part in parts if getattr(after, part) != getattr(now, part)]
+    return Rollback(before, tuple(parts), tuple(edited))
+
+
+def _lost_edits_message(edited: tuple[str, ...] | None) -> str:
+    if edited is None:
+        return (
+            "This turn is from an older version of the app, so undoing it also undoes "
+            "everything you have changed since, except your notes"
+        )
+    *others, last = [PART_NAMES[part] for part in edited]
+    names = f"{', '.join(others)} and {last}" if others else last
+    return f"Undoing this turn also undoes your own later changes to: {names}"
+
+
+def roll_back(conn: sqlite3.Connection, turn_id: int, *, discard_edits: bool = False) -> None:
+    """Undo what the latest completed turn changed, leaving the rest of the state alone.
+
+    Only the state and the turn's journal entries change; the turn and its messages are
+    left to the caller.
+    """
+    plan = plan_rollback(conn, turn_id)
+    if plan.edited != () and not discard_edits:
+        raise EditsWouldBeLost(_lost_edits_message(plan.edited))
+
+    before, now = plan.before, _read_without_journal(conn)
+    total_cp, in_combat, ambience = (
+        getattr(before if part in plan.parts else now, part)
+        for part in ("total_cp", "in_combat", "ambience")
+    )
     try:
-        state = CampaignState.model_validate_json(latest["state_before"])
-        for table in ("inventory_items", "npcs", "journal_entries"):
-            conn.execute(f"DELETE FROM {table}")
-        _write_scalars(conn, state.total_cp, state.in_combat, state.ambience)
-        conn.executemany(
-            """
-            INSERT INTO inventory_items (id, name, name_key, quantity, note)
-            VALUES (:id, :name, :name_key, :quantity, :note)
-            """,
-            [item.model_dump() for item in state.items],
-        )
-        conn.executemany(
-            """
-            INSERT INTO npcs (id, name, name_key, disposition, note)
-            VALUES (:id, :name, :name_key, :disposition, :note)
-            """,
-            [npc.model_dump() for npc in state.npcs],
-        )
-        conn.executemany(
-            """
-            INSERT INTO journal_entries (id, turn_id, text, created_at)
-            VALUES (:id, :turn_id, :text, :created_at)
-            """,
-            [entry.model_dump() for entry in state.journal],
-        )
-        # A snapshot from before characters existed says nothing about them.
-        if state.characters is not None:
-            character_service.replace_all(conn, state.characters)
-    except (ValidationError, sqlite3.IntegrityError, OverflowError) as exc:
+        _write_scalars(conn, total_cp, in_combat, ambience)
+        if "items" in plan.parts:
+            conn.execute("DELETE FROM inventory_items")
+            conn.executemany(
+                """
+                INSERT INTO inventory_items (id, name, name_key, quantity, note)
+                VALUES (:id, :name, :name_key, :quantity, :note)
+                """,
+                [item.model_dump() for item in before.items],
+            )
+        if "npcs" in plan.parts:
+            conn.execute("DELETE FROM npcs")
+            conn.executemany(
+                """
+                INSERT INTO npcs (id, name, name_key, disposition, note)
+                VALUES (:id, :name, :name_key, :disposition, :note)
+                """,
+                [npc.model_dump() for npc in before.npcs],
+            )
+        if "characters" in plan.parts:
+            character_service.replace_all(conn, before.characters or [])
+    except (sqlite3.IntegrityError, OverflowError) as exc:
         raise Conflict("The saved state for this turn is damaged") from exc
+    conn.execute("DELETE FROM journal_entries WHERE turn_id = ?", (turn_id,))

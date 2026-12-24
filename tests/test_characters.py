@@ -124,7 +124,7 @@ def test_v2_campaign_is_upgraded_and_old_snapshots_keep_characters(tmp_path):
         assert (state.total_cp, state.characters) == (700, [])
         save(conn, sheet())
         with transaction(conn):
-            state_service.restore_snapshot(conn, turn_id)
+            state_service.roll_back(conn, turn_id, discard_edits=True)
         state = state_service.read_state(conn)
         assert (state.total_cp, state.characters) == (5, [sheet()])
 
@@ -137,7 +137,8 @@ def test_snapshots_restore_characters(conn, before):
         state_service.save_snapshot(conn, turn_id)
     save(conn, sheet(hp_current=1), sheet(id=9, name="Mira"))
     with transaction(conn):
-        state_service.restore_snapshot(conn, turn_id)
+        state_service.save_outcome(conn, turn_id)
+        state_service.roll_back(conn, turn_id)
     assert character_service.read_all(conn) == before
 
 
@@ -151,7 +152,7 @@ def test_damaged_characters_in_a_snapshot_change_nothing(conn, damage):
         state["characters"].append(state["characters"][0] | {"id": 4, "name": "ÖRJAN"})
     turn_id = insert_turn(conn, json.dumps(state))
     with pytest.raises(Conflict, match="damaged"), transaction(conn):
-        state_service.restore_snapshot(conn, turn_id)
+        state_service.roll_back(conn, turn_id, discard_edits=True)
     assert character_service.read_all(conn) == [sheet()]
 
 

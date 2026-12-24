@@ -37,6 +37,12 @@ class TurnInProgress(Conflict):
     code = "turn_in_progress"
 
 
+class EditsWouldBeLost(Conflict):
+    """Undoing a turn needs the player's consent to discard their own edits."""
+
+    code = "edits_would_be_lost"
+
+
 class PayloadTooLarge(AppError):
     status_code = 413
     code = "payload_too_large"

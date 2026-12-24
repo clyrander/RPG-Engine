@@ -36,6 +36,7 @@ def play(conn, **changes) -> int:
         ).lastrowid
         state_service.save_snapshot(conn, turn_id)
         state_service.apply_changes(conn, turn_id, StateChanges.model_validate(changes))
+        state_service.save_outcome(conn, turn_id)
     return turn_id
 
 
@@ -136,7 +137,7 @@ def test_invalid_changes_are_rejected(changes):
         StateChanges.model_validate(changes)
 
 
-def test_restore_returns_exactly_the_previous_state(conn):
+def test_rollback_returns_exactly_the_previous_state(conn):
     play(
         conn,
         currency_delta={"gp": 5},
@@ -158,14 +159,14 @@ def test_restore_returns_exactly_the_previous_state(conn):
     )
     assert state_service.read_state(conn) != before
     with transaction(conn):
-        state_service.restore_snapshot(conn, turn_id)
+        state_service.roll_back(conn, turn_id)
     assert state_service.read_state(conn) == before
 
 
-def test_only_the_latest_completed_turn_can_be_restored(conn):
+def test_only_the_latest_completed_turn_can_be_rolled_back(conn):
     first, second = play(conn), play(conn)
     with pytest.raises(Conflict, match="latest"), transaction(conn):
-        state_service.restore_snapshot(conn, first)
+        state_service.roll_back(conn, first)
     # A failed turn changed nothing, so it does not block the one before it.
     conn.execute(
         """
@@ -174,35 +175,41 @@ def test_only_the_latest_completed_turn_can_be_restored(conn):
         """
     )
     with transaction(conn):
-        state_service.restore_snapshot(conn, second)
+        state_service.roll_back(conn, second)
 
 
-@pytest.mark.parametrize("damage", ["duplicate", "foreign_key", "not_json"])
-def test_damaged_snapshot_changes_nothing(conn, damage):
+@pytest.mark.parametrize(
+    ("column", "damage"),
+    [
+        ("state_before", "duplicate"),
+        ("state_before", "too_large"),
+        ("state_before", "not_json"),
+        ("state_after", "not_json"),
+    ],
+)
+def test_damaged_snapshot_changes_nothing(conn, column, damage):
     play(conn, add_items=["Rope"], journal_entry="Arrived")
-    turn_id = play(conn, add_items=["Torch"])
-    raw = conn.execute("SELECT state_before FROM turns WHERE id = ?", (turn_id,)).fetchone()[0]
+    turn_id = play(conn, add_items=["Torch"], journal_entry="Found a torch")
+    raw = conn.execute(f"SELECT {column} FROM turns WHERE id = ?", (turn_id,)).fetchone()[0]
     state = json.loads(raw)
     if damage == "duplicate":
         state["items"] *= 2
-    elif damage == "foreign_key":
-        state["journal"][0]["turn_id"] = 999
+    elif damage == "too_large":
+        state["items"][0]["quantity"] = 10**30
     broken = "nonsense" if damage == "not_json" else json.dumps(state)
-    conn.execute("UPDATE turns SET state_before = ? WHERE id = ?", (broken, turn_id))
+    conn.execute(f"UPDATE turns SET {column} = ? WHERE id = ?", (broken, turn_id))
 
     before = state_service.read_state(conn)
     with pytest.raises(Conflict, match="damaged"), transaction(conn):
-        state_service.restore_snapshot(conn, turn_id)
+        state_service.roll_back(conn, turn_id)
     assert state_service.read_state(conn) == before
 
 
 def test_only_recent_snapshots_are_kept(conn):
     turns = [play(conn) for _ in range(state_service.SNAPSHOTS_KEPT + 3)]
-    kept = [
-        row["id"]
-        for row in conn.execute("SELECT id FROM turns WHERE state_before IS NOT NULL ORDER BY id")
-    ]
-    assert kept == turns[3:]
+    for column in ("state_before", "state_after"):
+        rows = conn.execute(f"SELECT id FROM turns WHERE {column} IS NOT NULL ORDER BY id")
+        assert [row["id"] for row in rows] == turns[3:]
 
 
 def test_missing_state_row_from_an_import_is_recreated(conn):

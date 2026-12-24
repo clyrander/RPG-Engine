@@ -159,6 +159,7 @@ CAMPAIGN_MIGRATIONS: tuple[Migration, ...] = (
         ) STRICT
         """,
     ),
+    ("ALTER TABLE turns ADD COLUMN state_after TEXT",),
 )
 
 

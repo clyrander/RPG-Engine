@@ -44,7 +44,7 @@ def test_turn_is_saved_with_messages_and_state(game, db):
     assert campaign["last_played_at"] is not None
 
     with transaction(db):
-        state_service.restore_snapshot(db, turn["id"])
+        state_service.roll_back(db, turn["id"])
     empty = CampaignState(items=[], npcs=[], journal=[], characters=[])
     assert state_service.read_state(db) == empty
 
