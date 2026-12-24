@@ -1,0 +1,18 @@
+from __future__ import annotations
+
+from typing import Annotated
+
+from pydantic import BaseModel, StringConstraints
+
+# Made by scene_image_service, and never a path. Imported databases are untrusted.
+SceneFilename = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}\.(png|jpg|webp)$")]
+
+
+class SceneImage(BaseModel):
+    """The picture of a turn, as stored. The file is in the campaign's assets folder."""
+
+    turn_id: int
+    filename: SceneFilename
+    prompt: Annotated[str, StringConstraints(max_length=10_000)]
+    model: Annotated[str, StringConstraints(max_length=200)] | None
+    created_at: Annotated[str, StringConstraints(max_length=40)]

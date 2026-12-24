@@ -20,7 +20,7 @@ from app.errors import AppError
 from app.middleware import SecurityMiddleware, error_response
 from app.routers import auth, campaigns, characters, game, pages, rules, transfer
 from app.routers import settings as settings_router
-from app.services import auth_service, campaign_service
+from app.services import auth_service, campaign_service, scene_image_service
 
 
 @asynccontextmanager
@@ -33,7 +33,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         slugs = [row["slug"] for row in global_db.list_campaigns(conn)]
         needs_setup = auth_service.get_admin(conn) is None
 
-    app.state.unavailable_campaigns = migrate_all(settings, slugs)
+    unavailable = migrate_all(settings, slugs)
+    app.state.unavailable_campaigns = unavailable
+    scene_image_service.clear_orphans(
+        settings, [slug for slug in slugs if slug not in unavailable]
+    )
     app.state.setup_token = secrets.token_urlsafe(24) if needs_setup else None
     if needs_setup:
         print(

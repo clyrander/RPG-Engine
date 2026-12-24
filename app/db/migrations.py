@@ -160,6 +160,17 @@ CAMPAIGN_MIGRATIONS: tuple[Migration, ...] = (
         """,
     ),
     ("ALTER TABLE turns ADD COLUMN state_after TEXT",),
+    (
+        """
+        CREATE TABLE scene_images (
+            turn_id    INTEGER PRIMARY KEY REFERENCES turns (id) ON DELETE CASCADE,
+            filename   TEXT NOT NULL UNIQUE,
+            prompt     TEXT NOT NULL,
+            model      TEXT,
+            created_at TEXT NOT NULL
+        ) STRICT
+        """,
+    ),
 )
 
 

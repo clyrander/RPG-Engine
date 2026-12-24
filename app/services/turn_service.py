@@ -25,6 +25,7 @@ from app.services import (
     llm_service,
     party_service,
     prompt_service,
+    scene_image_service,
     settings_service,
     state_service,
 )
@@ -122,15 +123,17 @@ def _begin(
     model: str,
     replaces: int | None,
     discard_edits: bool,
-) -> tuple[int, list[int]]:
-    """Save a pending turn and return its id and dice.
+) -> tuple[int, list[int], str | None]:
+    """Save a pending turn and return its id, its dice and any image file to remove.
 
     A retry replaces the failed turn, so it always becomes the latest one, which
     snapshots rely on. It keeps its dice, so failing is no way to reroll them.
     """
+    old_image = None
     with transaction(db):
         if replaces is not None:
             state_service.roll_back(db, replaces, discard_edits=discard_edits)
+            old_image = scene_image_service.find_filename(db, replaces)
             # Under the new name it is replaced below like a failed turn, dice and all.
             db.execute(
                 "UPDATE turns SET client_turn_id = ? WHERE id = ?", (client_turn_id, replaces)
@@ -156,7 +159,7 @@ def _begin(
             """,
             (client_turn_id, text, json.dumps(dice), model, utc_now()),
         )
-    return cursor.lastrowid, dice
+    return cursor.lastrowid, dice, old_image
 
 
 def _complete(db: sqlite3.Connection, turn_id: int, raw: str, reply: ParsedReply) -> None:
@@ -189,6 +192,7 @@ def _complete(db: sqlite3.Connection, turn_id: int, raw: str, reply: ParsedReply
 
 def _play(
     conn: sqlite3.Connection,
+    settings: Settings,
     db: sqlite3.Connection,
     campaign: dict[str, Any],
     *,
@@ -200,7 +204,7 @@ def _play(
     """Play a turn in a campaign reserved by the caller, replacing another if given."""
     # First, so missing settings change nothing.
     connection, model = settings_service.get_dungeon_master(conn)
-    turn_id, dice = _begin(
+    turn_id, dice, old_image = _begin(
         db,
         client_turn_id=client_turn_id,
         text=text,
@@ -209,6 +213,7 @@ def _play(
         discard_edits=discard_edits,
     )
     try:
+        scene_image_service.remove_file(settings, campaign["slug"], old_image)
         state = state_service.read_state(db)
         prompt = prompt_service.build_prompt(
             campaign,
@@ -246,7 +251,7 @@ def play_turn(
         # The same turn may have finished just before the campaign was reserved.
         if done := _completed_turn(db, client_turn_id):
             return done
-        return _play(conn, db, campaign, client_turn_id=client_turn_id, text=text)
+        return _play(conn, settings, db, campaign, client_turn_id=client_turn_id, text=text)
 
 
 # --- Undoing and regenerating ------------------------------------------------
@@ -273,7 +278,10 @@ def undo_turn(
             raise NotFound("Turn not found")
         # First, as it needs the snapshot and finds journal entries by their turn.
         state_service.roll_back(db, row["id"], discard_edits=discard_edits)
+        old_image = scene_image_service.find_filename(db, row["id"])
         db.execute("DELETE FROM turns WHERE id = ?", (row["id"],))
+    # Only once that is committed, so a failed undo never loses the image.
+    scene_image_service.remove_file(settings, slug, old_image)
 
 
 def regenerate_turn(
@@ -303,6 +311,7 @@ def regenerate_turn(
                 raise Conflict("The new turn needs an id that is not in use")
             return _play(
                 conn,
+                settings,
                 db,
                 campaign,
                 client_turn_id=new_client_turn_id,
@@ -317,5 +326,10 @@ def regenerate_turn(
         if done := _completed_turn(db, new_client_turn_id):
             return done
         return _play(
-            conn, db, campaign, client_turn_id=new_client_turn_id, text=new["player_text"]
+            conn,
+            settings,
+            db,
+            campaign,
+            client_turn_id=new_client_turn_id,
+            text=new["player_text"],
         )

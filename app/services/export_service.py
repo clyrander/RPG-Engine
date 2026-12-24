@@ -26,7 +26,8 @@ from app.db.connection import connect, open_db, snapshot, utc_now
 from app.db.migrations import CAMPAIGN_MIGRATIONS, schema_version
 from app.errors import InvalidArchive, MigrationError
 from app.schemas.campaigns import ExportManifest
-from app.services import campaign_service, character_service
+from app.services import campaign_service, character_service, scene_image_service
+from app.services.image_files import IMAGE_EXTENSIONS, SIGNATURE_BYTES, image_matches
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +39,6 @@ MAX_SEGMENT_BYTES = 200
 RATIO_CHECK_MIN_BYTES = 10 * MIB
 COPY_CHUNK = 1 * MIB
 ALLOWED_COMPRESSION = {zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED}
-IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
 
 
 # --- Export ------------------------------------------------------------------
@@ -171,14 +171,6 @@ def _checked_entries(
     return files
 
 
-def _image_matches(extension: str, header: bytes) -> bool:
-    if extension == ".png":
-        return header.startswith(b"\x89PNG\r\n\x1a\n")
-    if extension == ".webp":
-        return header[:4] == b"RIFF" and header[8:12] == b"WEBP"
-    return header.startswith(b"\xff\xd8\xff")
-
-
 def _extract(
     archive: zipfile.ZipFile,
     files: dict[str, zipfile.ZipInfo],
@@ -195,7 +187,8 @@ def _extract(
             first = True
             while chunk := source.read(COPY_CHUNK):
                 if first and name != DB_FILENAME:
-                    if not _image_matches(destination.suffix.lower(), chunk[:12]):
+                    header = chunk[:SIGNATURE_BYTES]
+                    if not image_matches(destination.suffix.lower(), header):
                         raise InvalidArchive(f"Not a valid image: {name}")
                 first = False
                 # Declared sizes can lie, so count the real bytes as well.
@@ -254,6 +247,14 @@ def _check_characters(path: Path) -> None:
         raise InvalidArchive("The campaign contains an invalid character") from exc
 
 
+def _check_scene_images(campaign: Path) -> None:
+    """The schema cannot check filenames, which must not point outside the folder."""
+    try:
+        scene_image_service.check_imported(campaign)
+    except (ValueError, sqlite3.Error) as exc:
+        raise InvalidArchive("The campaign contains an invalid scene image") from exc
+
+
 def import_campaign(
     conn: sqlite3.Connection, settings: Settings, upload: Path
 ) -> dict[str, Any]:
@@ -285,6 +286,7 @@ def import_campaign(
         except MigrationError as exc:
             raise InvalidArchive("The campaign database could not be upgraded") from exc
         _check_characters(staged / DB_FILENAME)
+        _check_scene_images(staged)
 
         return campaign_service.install(
             conn,
