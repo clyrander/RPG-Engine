@@ -1,13 +1,16 @@
 # RPG Engine v2
 
 A self-hosted, single-admin role-playing game with an LLM as the Dungeon Master. The
-LLM tells the story; the app rolls the d20s and keeps track of coins, items, characters
-and the journal.
+LLM tells the story; the app rolls the dice, does the D&D 5e math and keeps track of
+characters, coins, items and the journal.
 
 ## Features
 
 - Chat with separate bubbles for the Dungeon Master, each character and dice checks
-- Coins always in view, and a drawer with the inventory, the journal and the people met
+- D&D 5e character sheets for levels 1 to 20, with level-ups by XP or milestone
+- Checks, damage, healing, spell slots and XP calculated by the app, not the LLM
+- Coins always in view, and a drawer with the party, the inventory, the journal and the
+  people met
 - Edit coins and items yourself, and keep private notes the Dungeon Master never sees
 - A tavern look for phones and desktops, tinted by where the story takes place
 - OpenRouter, or any OpenAI-compatible server such as Ollama, LM Studio or llama.cpp
@@ -15,7 +18,7 @@ and the journal.
 - Multiple campaigns, with zip export/import and Markdown or JSON story logs
 - Sign-in with optional two-factor authentication
 
-Still to come: undo, the full D&D 5e rules, scene images and ambient sound.
+Still to come: undo, rests and a combat tracker, scene images and ambient sound.
 See the [roadmap](rpg_engine_v2_architecture_roadmap_for_cline.md) for the plan and
 [ARCHITECTURE.md](ARCHITECTURE.md) for how the app is built.
 
@@ -38,6 +41,8 @@ cp .env.example .env
    OpenRouter also needs an API key.
 3. Create a campaign and press **Play**. The description is the premise the Dungeon
    Master works from.
+4. Open **Party** and add your character. This is optional: without character sheets, the
+   Dungeon Master handles modifiers and damage itself.
 
 For a local LLM, choose the custom provider. The address must be reachable from the
 machine running the app; for Ollama on that machine it is `http://localhost:11434/v1`.

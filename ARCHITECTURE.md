@@ -1,13 +1,13 @@
 # Architecture
 
 The [roadmap](rpg_engine_v2_architecture_roadmap_for_cline.md) describes all phases.
-This file describes what is built: **Phases 0, 1 and 2**.
+This file describes what is built: **Phases 0 to 3**.
 
 ## Principle
 
 Python and SQLite own rules, state and math. The LLM only narrates and returns JSON that
-Python validates and applies. Until the Phase 3 rules engine, the LLM still chooses DCs,
-modifiers and damage; Python rolls the d20s.
+Python validates and applies. It still chooses DCs, which dice a wound or a cure takes,
+and everything about monsters, as they have no sheets.
 
 ## Layout
 
@@ -21,6 +21,7 @@ modifiers and damage; Python rolls the d20s.
 | `app/services/` | Application logic; no HTTP routing |
 | `app/schemas/` | Request, response, manifest, LLM reply and state models |
 | `app/db/` | Connections, migrations, campaign registry, settings and paths |
+| `app/data/srd_5e.json` | D&D 5e tables from the SRD 5.2.1 |
 | `templates/`, `static/` | Page shells and plain JavaScript using the API |
 
 Playing a turn uses these services:
@@ -32,8 +33,18 @@ Playing a turn uses these services:
 | `llm_service` | HTTP client for OpenAI-compatible APIs |
 | `llm_parser` | Turns the raw reply into messages and state changes |
 | `state_service` | Reads state, applies changes and player edits, takes and restores snapshots |
+| `party_service` | Calculates the party's checks; applies damage, spell slots and XP |
 | `settings_service` | Provider settings and API keys |
 | `log_service` | Markdown and JSON story logs |
+
+Characters use these:
+
+| Service | Responsibility |
+|---|---|
+| `rules_engine` | Pure calculations on the SRD tables, and dice |
+| `character_service` | Stores, checks and edits sheets, and adds the calculated values |
+| `level_service` | Shows and applies a level-up |
+| `names` | `name_key`, for matching names |
 
 ## Data
 
@@ -53,16 +64,18 @@ data/
 - Directories are `0700` and databases `0600`. API keys are stored unencrypted in
   `global.db`, protected by those permissions and masked by the API.
 - `campaign.db` holds `turns`, `messages`, `campaign_state` (coins, combat, ambience),
-  `inventory_items`, `npcs` and `journal_entries`. These tables are `STRICT`.
-- Items and NPCs are matched by `name_key`, folded in Python because SQLite's `NOCASE`
-  ignores letters such as å, ä and ö.
+  `inventory_items`, `npcs`, `journal_entries` and `characters`. These tables are
+  `STRICT`.
+- Items, NPCs and characters are matched by `name_key`, folded in Python because SQLite's
+  `NOCASE` ignores letters such as å, ä and ö.
 
 ## Turns
 
 1. Reserve the campaign in memory. Another turn or a delete now gets a 409.
 2. Save the turn as `pending` with ten d20 rolls.
 3. Call the LLM with no transaction open.
-4. Save messages, snapshot and state changes in one transaction, and mark the turn
+4. Calculate the party's dice checks from the sheets the LLM saw.
+5. Save messages, snapshot and state changes in one transaction, and mark the turn
    `complete`. On any error it becomes `failed` and the state is unchanged.
 
 - The browser chooses `client_turn_id`. Resending a completed one returns the stored
@@ -74,13 +87,17 @@ data/
 - `turns.state_before` is the full state before the turn, kept for the latest 20.
   `restore_snapshot()` accepts only the latest completed turn. Undo and Regenerate will
   use it; they have no API or buttons yet.
-- **Limitation:** restoring a snapshot also discards coins, items and notes the player
-  edited after that turn began saving. Undo must handle this or warn about it.
+- Snapshots from before migration v3 have no `characters`. Restoring one leaves the
+  sheets alone.
+- **Limitation:** restoring a snapshot also discards coins, items, notes and sheets the
+  player edited, and level-ups made, after that turn began saving. Undo must handle this
+  or warn about it.
 
 ## State and player edits
 
 - `GET /state` returns everything around the story except the journal, which can be long
-  and is paged. The page fetches it on load, after each turn and after coin or item edits.
+  and is paged. The page fetches it on load, after each turn and after edits to coins,
+  items or characters.
   It is not part of the turn response, so resending a turn still returns the same answer.
 - Coins are stored as one number, `total_cp`. Python splits it into pp, gp, sp and cp and
   builds the badge text.
@@ -91,7 +108,28 @@ data/
   kept out of the prompt; entries by the Dungeon Master are read-only.
   **Consequence:** deleting a turn sets `turn_id` to null, so code that deletes a
   completed turn must delete its journal entries first, or they become notes.
-- NPCs are read-only until Phase 5.
+- NPCs are read-only until Phase 5. `npcs` holds how people feel about the party, while
+  `characters` holds sheets, also for characters with the role `npc`.
+
+## Characters and rules
+
+- The rules are D&D 5e from the SRD 5.2.1 (2024). Its licence requires the attribution in
+  `README.md` and `srd_5e.json`. Two spells missing from the SRD's class lists were added
+  from the spells' own descriptions: Phantasmal Force and Mind Spike.
+- Only what cannot be calculated is stored. Modifiers, proficiency bonus, spell slots and
+  save DCs are added by `character_service.to_out()`, and slots are stored as used.
+- Every sheet read from a database is validated by `schemas/character.py`. **Consequence:**
+  making that model stricter can make existing campaigns unreadable.
+- Class and level cannot be edited, because the rest of the sheet follows from them. Hit
+  points and features change by the difference, so the player's own changes are kept.
+- An empty armor class on a new character becomes the unarmored value. After that it is
+  an ordinary number, as armor is not modelled.
+- Features and feats are names without automatic effects, apart from ability scores.
+  Subclasses, feats and spells outside the SRD are allowed.
+- A level-up names its target level, so sending it twice returns a 409. Without enough
+  XP it is a milestone, which raises XP to the new level's threshold.
+- Rests, initiative and the combat display are Phase 5. Until then the player restores
+  hit points and spell slots by editing the sheet. Multiclassing is not supported.
 
 ## Game page
 
@@ -102,6 +140,10 @@ data/
 | `coins.js` | Coin badge and dialog |
 | `drawers.js` | The drawer, the inventory and the people met |
 | `journal.js` | Journal entries, notes and the new-entry dot |
+| `characters.js` | The party, the sheets and the level-up dot |
+| `characterform.js` | Creating and editing a character |
+| `levelup.js` | The level-up dialog |
+| `rules.js` | Fetches the rules tables and reads spell lists |
 | `dom.js`, `api.js` | Shared helpers |
 
 - The drawer is one `<dialog>`: beside the story from 64rem, a modal sheet below that.
@@ -111,6 +153,8 @@ data/
   without changing `100dvh`.
 - `body[data-ambience]` tints the background. A new track in
   `state_service.AMBIENCE_TRACKS` also needs a colour in `tavern.css`.
+- `[data-class]` gives characters with a sheet the colour of their class. Others get a
+  colour from their name.
 - Fonts are in `static/fonts/` with their licences, as the content security policy blocks
   other hosts.
 - LLM replies and imported campaigns are untrusted, so text is set with `textContent`.
@@ -120,7 +164,8 @@ data/
 ## LLM replies
 
 The JSON format is defined by `app/schemas/llm.py` and `app/schemas/state.py`, and shown
-to the LLM in `prompt_service.RULES`. Change them together.
+to the LLM in `prompt_service.RULES`. Change them together. `PARTY_RULES` and the sheets
+are added only when the campaign has characters.
 
 `turns.parse_status` records how the reply was read, and `raw_reply` keeps the original:
 
@@ -132,7 +177,13 @@ to the LLM in `prompt_service.RULES`. Change them together.
 | `raw_text` | Not usable as JSON; shown as one DM message, with no changes |
 
 Values that are valid but impossible are limited: coins stop at 0, disposition at ±100,
-and unknown ambience or missing items are ignored.
+hit points between 0 and the maximum, and XP at half of what the level takes per turn.
+Unknown ambience, missing items and changes to characters without a sheet are ignored.
+
+For a check by the party, the LLM names the character, the kind of check and the DC, and
+Python writes the text. There is one LLM call per turn, so the story is written before
+the result is calculated. If they disagree, the text says how the story told it. A check
+that cannot be read shows its own text or a placeholder, and still uses up a roll.
 
 A request is retried once after a failed connection or a 429, 500, 502 or 503. Timeouts
 are not retried, because the answer may already have been billed.
@@ -150,7 +201,8 @@ are not retried, because the answer may already have been billed.
 
 `PRAGMA user_version` is the only version source. To change a schema, append a
 migration to the tuple in `app/db/migrations.py`; never edit one that has shipped.
-Each migration commits together with its version number.
+Each migration commits together with its version number. `tests/test_migrations.py` holds
+a checksum of each shipped migration, so a new one needs a line there too.
 
 All databases migrate at startup, and imported ones before they are installed. A
 campaign that fails is listed as unavailable while the others load. A database newer
@@ -165,6 +217,9 @@ extracting, and images must match their extension's signature.
 The database schema must equal the one our migrations produce for its version, which
 rules out triggers and views. **Consequence:** changing the text of a shipped
 migration, even its whitespace, makes older exports fail to import.
+
+After migrating, every character sheet is validated, as the schema cannot check its JSON.
+One invalid sheet rejects the archive.
 
 The upload is a raw request body rather than a form, so the session is checked before
 anything is written to disk.
@@ -195,12 +250,16 @@ Errors look like `{"error": {"code": "...", "message": "..."}}`. Everything unde
 | `POST /api/campaigns/import` | Upload zip as the request body |
 | `GET /api/campaigns/{slug}/turns` | Latest turns; page back with `before` and `limit` |
 | `POST /api/campaigns/{slug}/turns` | Play or retry a turn; waits for the answer |
-| `GET /api/campaigns/{slug}/state` | Coins, items, NPCs, ambience, newest DM journal id |
+| `GET /api/campaigns/{slug}/state` | Coins, items, NPCs, characters, ambience, newest DM journal id |
 | `POST /api/campaigns/{slug}/coins` | Add coins, or remove with negative amounts |
 | `POST /api/campaigns/{slug}/items` | Add an item |
 | `PATCH`, `DELETE /api/campaigns/{slug}/items/{id}` | Edit, remove an item |
 | `GET`, `POST /api/campaigns/{slug}/journal` | Entries, newest first and paged like turns; add a note |
 | `PATCH`, `DELETE /api/campaigns/{slug}/journal/{id}` | Edit, delete a player's note |
+| `POST /api/campaigns/{slug}/characters` | Create a character |
+| `PATCH`, `DELETE /api/campaigns/{slug}/characters/{id}` | Edit, delete a character |
+| `GET`, `POST /api/campaigns/{slug}/characters/{id}/level-up` | Choices for the next level; apply them |
+| `GET /api/rules/dnd5e` | Classes, skills, feats and spells from the SRD |
 | `GET /api/campaigns/{slug}/log` | Story log, `format=md` or `json` |
 | `GET`, `PATCH /api/settings` | LLM settings with masked keys |
 | `GET /api/settings/models` | Models offered by `provider` |

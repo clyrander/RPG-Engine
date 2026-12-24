@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from app.schemas.llm import LlmMessage
+from app.schemas.llm import UNREADABLE_CHECK, LlmMessage
 from app.services import party_service, turn_service
 from app.services import rules_engine as rules
 from app.services.llm_parser import parse_reply
@@ -87,6 +87,16 @@ def test_bad_checks_fall_back_to_the_text(changes):
     reply = parse_reply(json.dumps({"messages": [message]}))
     assert (reply.status, reply.messages[0].check) == ("ok", None)
     assert reply.messages[0].text == "Stealth, success"
+
+
+def test_unreadable_checks_still_use_their_roll(game, bard, monkeypatch):
+    monkeypatch.setattr(turn_service, "_roll_dice", lambda: [1, 12] + [2] * 8)
+    messages = [check(skill="Juggling"), check()]
+    game.provider.reply = game.completion(json.dumps({"messages": messages}))
+    assert texts(game.play().json()) == [
+        UNREADABLE_CHECK,
+        "Örjan, Stealth: 12 + 4 = 16 vs DC 15, success",
+    ]
 
 
 # --- State changes -----------------------------------------------------------

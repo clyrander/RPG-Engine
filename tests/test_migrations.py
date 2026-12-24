@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from hashlib import sha256
+
 import pytest
 
 from app.config import load_settings
@@ -22,6 +24,27 @@ from app.errors import MigrationError
 V1 = (("CREATE TABLE a (id INTEGER)",),)
 V2 = V1 + (("ALTER TABLE a ADD COLUMN name TEXT",),)
 BROKEN_V2 = V1 + (("CREATE TABLE b (id INTEGER)", "THIS IS NOT SQL"),)
+
+
+# SHA-256 of each shipped migration. Changing one breaks existing databases and exports,
+# so never edit a line here. A new migration adds its own line.
+SHIPPED = {
+    "global": [
+        "d64eb7b5f3b6b70f281721b59bc8b7178cc4238c77004e20c43edcbd6bf579d5",
+    ],
+    "campaign": [
+        "e2566d5e7a2062a2325b1bcf7b9972421c111dacad3ff77f897092b1532b20d8",
+        "c6970eada86b8a5157740e435628276c48ae02627b246c3736f29a6f6e88fdf8",
+        "ea250d879d779dd858c3e702952d2376ab034d60b907e2b2d162594b6e006405",
+    ],
+}
+
+
+@pytest.mark.parametrize(
+    ("name", "migrations"), [("global", GLOBAL_MIGRATIONS), ("campaign", CAMPAIGN_MIGRATIONS)]
+)
+def test_shipped_migrations_are_never_edited(name, migrations):
+    assert [sha256(repr(item).encode()).hexdigest() for item in migrations] == SHIPPED[name]
 
 
 def table_names(conn):

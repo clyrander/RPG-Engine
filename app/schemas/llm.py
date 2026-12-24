@@ -21,6 +21,7 @@ from app.services.rules_engine import SKILLS, RollMode
 
 DM_SPEAKER = "DM"
 MESSAGE_TYPES = ("narration", "character", "dice_check")
+UNREADABLE_CHECK = "A check that could not be calculated"
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True)]
 Speaker = Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)]
@@ -90,7 +91,11 @@ class LlmMessage(LlmModel):
         """The DM narrates and everyone else is a character."""
         if self.type is None and self.check:
             self.type = "dice_check"
-        if self.type != "dice_check":
+        if self.type == "dice_check":
+            # Without a text it would be left out, and later checks would get its roll.
+            if self.check is None and "check" in self.model_fields_set and not self.text:
+                self.text = UNREADABLE_CHECK
+        else:
             self.check = None
         is_dm = self.speaker.casefold() in {"", "dm", "dungeon master"}
         if self.type is None or (self.type == "character" and is_dm):
