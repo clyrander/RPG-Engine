@@ -11,7 +11,7 @@ from app.schemas.character import Character
 from app.schemas.game import MessageOut, TurnOut
 from app.schemas.relationship import RelationshipOut
 from app.schemas.state import CampaignState
-from app.services import character_service, relationship_service
+from app.services import character_service, relationship_service, world_brief
 from app.services.names import name_key
 from app.services.state_service import AMBIENCE_TRACKS
 
@@ -152,6 +152,25 @@ Characters at 0 hp:
   or Spare the Dying, add "stabilized": ["Name"] to state_changes.
 - Healing wakes the dying and the stable. The dead stay dead: only the player can bring
   them back, in the app."""
+
+
+# Added only when the world is on.
+WORLD_RULES = """
+World:
+- The app keeps the map and the clock. Stay true to the listed terrain, places, realms,
+  weather and time of day. A hex is 6 miles across, about 2 to 4 hours on foot.
+- state_changes can also hold these:
+  "travel": {"to": "Name of a listed place"},
+  "new_landmarks": [{"name": "Old Mill", "kind": "ruin", "direction": "NE", "distance": 2, "note": "Burned down"}],
+  "hours_passed": 1
+- Report travel only when the party really leaves its hex this turn. Instead of "to" it can
+  have a direction and a distance in hexes. Directions are N, NE, E, SE, S, SW, W and NW.
+  Add "boat": true if the party goes by water. The app works out the way and the time.
+- new_landmarks are places the story adds outside the listed ones, seen from the party.
+  Kinds are town, village, harbor, castle, tower, temple, ruin, cave, camp and other.
+- hours_passed is the time other things took, such as 8 for a night's rest. Leave it out
+  for short scenes.
+- Rumors are what people here may talk about. Bring one up when it fits, not every turn."""
 
 
 def _newest(entries: list[str], limit: int) -> list[str]:
@@ -298,10 +317,12 @@ def build_prompt(
     turns_played: int = 0,
 ) -> list[dict[str, str]]:
     present, met = _relationships(state, history, player_text, turns_played)
+    world = world_brief.describe(state)
     system = "\n".join(
         [
             RULES,
             *([PARTY_RULES] if state.characters else []),
+            *([WORLD_RULES] if world else []),
             "",
             f"Campaign: {campaign['display_name']}",
             f"Rules system: {campaign['system_tag']}",
@@ -320,6 +341,7 @@ def build_prompt(
             f"Coins: {_coins(state.total_cp)}\n"
             f"In combat: {'yes' if state.in_combat else 'no'}\n"
             f"Ambience: {state.ambience or 'none'}",
+            *([f"World:\n{world}"] if world else []),
             *([_party(state.characters)] if state.characters else []),
             _section(
                 "Inventory",

@@ -23,11 +23,13 @@ from app.schemas.game import (
     UndoOut,
 )
 from app.schemas.state import CampaignState, ItemChange, NpcUpdate, StateChanges
+from app.schemas.world import Position
 from app.services import (
     character_service,
     party_service,
     relationship_service,
     world_service,
+    world_travel,
 )
 from app.services.names import name_key
 
@@ -192,10 +194,16 @@ def _update_npc(conn: sqlite3.Connection, update: NpcUpdate) -> None:
     )
 
 
-def apply_changes(conn: sqlite3.Connection, turn_id: int, changes: StateChanges) -> list[str]:
+def apply_changes(
+    conn: sqlite3.Connection,
+    turn_id: int,
+    changes: StateChanges,
+    seen_position: Position | None = None,
+) -> list[str]:
     """Apply one turn's changes. The caller ensures this happens once per turn.
 
-    Returns lines about the party for the player, such as the damage rolled.
+    seen_position is where the party was when the Dungeon Master was asked. Returns
+    lines for the player, such as the damage rolled or the way travelled.
     """
     state = read_state(conn)
     _write_scalars(
@@ -217,7 +225,8 @@ def apply_changes(conn: sqlite3.Connection, turn_id: int, changes: StateChanges)
             "INSERT INTO journal_entries (turn_id, text, created_at) VALUES (?, ?, ?)",
             (turn_id, changes.journal_entry, utc_now()),
         )
-    return party_service.apply_changes(conn, changes)
+    notes = party_service.apply_changes(conn, changes)
+    return notes + world_travel.apply_changes(conn, turn_id, changes, seen_position)
 
 
 # --- Edits by the player -----------------------------------------------------

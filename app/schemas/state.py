@@ -10,6 +10,7 @@ from app.schemas.character import MAX_HP, Character
 from app.schemas.common import LlmModel, Name, Note
 from app.schemas.relationship import Relationship, RelationshipUpdates
 from app.schemas.world import Clock, Landmark, Position, Realms, Rumor
+from app.schemas.world_changes import HoursPassed, NewLandmarks, TravelChange
 from app.services.rules_engine import parse_dice
 
 MAX_AMOUNT = 1_000_000
@@ -96,6 +97,10 @@ class StateChanges(LlmModel):
     spell_slots_used: list[SlotUse] = Field(default_factory=list)
     # For each member of the party.
     xp_award: Annotated[int, Field(ge=0, le=MAX_AMOUNT)] = 0
+    # Ignored while the world is off.
+    travel: TravelChange = None
+    new_landmarks: NewLandmarks = Field(default_factory=list)
+    hours_passed: HoursPassed = None
 
 
 # --- Stored state ------------------------------------------------------------

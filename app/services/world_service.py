@@ -344,7 +344,7 @@ def _rumor_out(item: Rumor, here: Hex, minutes: int) -> RumorOut:
     )
 
 
-def _realms_out(stored: Realms) -> list[RealmOut]:
+def realms_out(stored: Realms) -> list[RealmOut]:
     names = {realm.id: realm.name for realm in stored.realms}
     relations: dict[int, list[RelationOut]] = {realm_id: [] for realm_id in names}
     for item in stored.relations:
@@ -404,7 +404,7 @@ def _map(conn: sqlite3.Connection, world: World, center: Hex | None, radius: int
         realm_id=realm_ids.get(generator.realm_at(world.seed, here)),
         hexes=_hexes_out(conn, world.seed, center, radius, realm_ids),
         landmarks=sorted(landmarks, key=lambda item: (item.distance, item.id)),
-        realms=_realms_out(stored),
+        realms=realms_out(stored),
         rumors=rumors[::-1],
     )
 
@@ -488,7 +488,7 @@ def delete_landmark(conn: sqlite3.Connection, landmark_id: int) -> None:
 
 def update_realm(conn: sqlite3.Connection, realm_id: int, changes: dict[str, Any]) -> RealmOut:
     _require_active(conn)
-    realm = next((item for item in _realms_out(read_realms(conn)) if item.id == realm_id), None)
+    realm = next((item for item in realms_out(read_realms(conn)) if item.id == realm_id), None)
     if realm is None:
         raise NotFound("Realm not found")
     realm = realm.model_copy(update=changes)

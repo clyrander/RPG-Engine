@@ -21,6 +21,7 @@ from app.db.connection import open_db, transaction, utc_now
 from app.errors import AppError, Conflict, NotFound
 from app.schemas.game import TurnOut, TurnPage
 from app.schemas.llm import LlmMessage, ParsedReply
+from app.schemas.world import Position
 from app.services import (
     campaign_service,
     llm_service,
@@ -203,12 +204,13 @@ def _complete(
     raw: str,
     reply: ParsedReply,
     death_rolls: Mapping[int, int],
+    position: Position | None,
 ) -> None:
     with transaction(db):
         state_service.save_snapshot(db, turn_id)
         # First, as the Dungeon Master was told the results before writing the answer.
         saves = party_service.apply_death_saves(db, death_rolls)
-        notes = state_service.apply_changes(db, turn_id, reply.changes)
+        notes = state_service.apply_changes(db, turn_id, reply.changes, position)
         state_service.save_outcome(db, turn_id)
         messages = [
             *(LlmMessage(type="dice_check", text=save) for save in saves),
@@ -278,7 +280,7 @@ def _play(
         reply = parse_reply(raw)
         # From the sheets the Dungeon Master saw, even if they were edited meanwhile.
         reply.messages = party_service.resolve_checks(reply.messages, state.characters, dice)
-        _complete(db, turn_id, raw, reply, death_rolls)
+        _complete(db, turn_id, raw, reply, death_rolls, state.position)
     except BaseException as exc:
         db.execute(
             "UPDATE turns SET status = 'failed', error = ? WHERE id = ?",
