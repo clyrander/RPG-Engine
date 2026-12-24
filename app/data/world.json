@@ -1,0 +1,44 @@
+{
+  "realm_starts": ["Vael", "Dorn", "Eld", "Kar", "Mor", "Syl", "Thal", "Bran", "Ost", "Hal", "Ister", "Cael", "Rav", "Nor", "Aur", "Quel", "Tor", "Fen", "Gal", "Ull", "Zar", "Lys", "Bel", "Ard"],
+  "realm_ends": ["oria", "mark", "heim", "wyn", "anor", "grad", "esse", "ovar", "land", "ith", "une", "moor", "avia", "gard", "enn", "arra"],
+  "realm_kinds": ["kingdom", "duchy", "league of free cities", "theocracy", "confederation of clans", "merchant republic", "march", "principality"],
+  "realm_goals": [
+    "wants to control the trade roads",
+    "is looking for an old relic in the borderlands",
+    "is torn by a quarrel over who shall rule",
+    "wants back land it lost a generation ago",
+    "is spreading its faith to its neighbours",
+    "is short of grain and needs new farmland",
+    "is hiring mercenaries and does not say why",
+    "wants peace while it repairs its walls",
+    "is hunting a banned order of mages",
+    "is building a road that others see as a threat"
+  ],
+  "town_starts": ["Ash", "Black", "Stone", "Raven", "Willow", "Frost", "Amber", "Oak", "Wolf", "Silver", "Thorn", "Mist", "Red", "Elder", "Crow", "Salt", "High", "Iron", "Fox", "Gold"],
+  "town_ends": ["ford", "wick", "ton", "bridge", "field", "haven", "stead", "brook", "hollow", "gate", "well", "mere", "cross", "watch"],
+  "adjectives": ["Broken", "Silent", "Sunken", "Forgotten", "Crooked", "Pale", "Weeping", "Burned", "Hidden", "Howling", "Old", "Shattered", "Nameless", "Whispering", "Hollow", "Drowned"],
+  "nouns": {
+    "castle": ["Keep", "Fortress", "Citadel"],
+    "tower": ["Tower", "Beacon", "Spire"],
+    "temple": ["Shrine", "Temple", "Abbey"],
+    "ruin": ["Ruins", "Halls", "Stones"],
+    "cave": ["Cave", "Grotto", "Mine"],
+    "camp": ["Camp", "Outpost", "Lodge"]
+  },
+  "places": {
+    "coast": ["harbor", "harbor", "village", "tower", "cave"],
+    "grassland": ["village", "village", "town", "castle", "temple"],
+    "forest": ["village", "camp", "ruin", "temple", "tower"],
+    "hills": ["village", "castle", "cave", "ruin", "tower"],
+    "mountains": ["cave", "temple", "ruin", "castle"],
+    "swamp": ["ruin", "camp", "tower"],
+    "desert": ["camp", "ruin", "temple", "village"],
+    "tundra": ["camp", "ruin", "cave", "village"]
+  },
+  "weather": {
+    "tundra": ["clear and freezing", "light snow", "heavy snow", "icy wind", "grey and cold"],
+    "desert": ["clear and hot", "clear and hot", "hot wind", "sandstorm", "hazy"],
+    "mountains": ["clear and cold", "strong wind", "low clouds", "sleet", "thunderstorm"],
+    "other": ["clear", "clear", "cloudy", "light rain", "heavy rain", "fog", "thunderstorm"]
+  }
+}
