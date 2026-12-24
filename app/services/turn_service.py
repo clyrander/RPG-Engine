@@ -17,7 +17,7 @@ from app.config import Settings
 from app.db import global_db
 from app.db.campaign_db import campaign_db_path
 from app.db.connection import open_db, transaction, utc_now
-from app.errors import AppError, NotFound
+from app.errors import AppError, Conflict, NotFound
 from app.schemas.game import TurnOut, TurnPage
 from app.schemas.llm import LlmMessage, ParsedReply
 from app.services import (
@@ -85,6 +85,12 @@ def list_turns(settings: Settings, slug: str, *, before: int | None, limit: int)
         return TurnPage(turns=_to_turns(db, page, working=working), has_more=len(rows) > limit)
 
 
+def _find_turn(db: sqlite3.Connection, client_turn_id: str) -> sqlite3.Row | None:
+    return db.execute(
+        "SELECT id, player_text FROM turns WHERE client_turn_id = ?", (client_turn_id,)
+    ).fetchone()
+
+
 def _completed_turn(db: sqlite3.Connection, client_turn_id: str) -> TurnOut | None:
     rows = db.execute(
         "SELECT * FROM turns WHERE client_turn_id = ? AND status = 'complete'",
@@ -109,7 +115,13 @@ def _roll_dice() -> list[int]:
 
 
 def _begin(
-    db: sqlite3.Connection, *, client_turn_id: str, text: str, model: str
+    db: sqlite3.Connection,
+    *,
+    client_turn_id: str,
+    text: str,
+    model: str,
+    replaces: int | None,
+    discard_edits: bool,
 ) -> tuple[int, list[int]]:
     """Save a pending turn and return its id and dice.
 
@@ -117,6 +129,12 @@ def _begin(
     snapshots rely on. It keeps its dice, so failing is no way to reroll them.
     """
     with transaction(db):
+        if replaces is not None:
+            state_service.roll_back(db, replaces, discard_edits=discard_edits)
+            # Under the new name it is replaced below like a failed turn, dice and all.
+            db.execute(
+                "UPDATE turns SET client_turn_id = ? WHERE id = ?", (client_turn_id, replaces)
+            )
         # This campaign is reserved for us, so any other pending turn is dead.
         db.execute(
             "UPDATE turns SET status = 'failed', error = ? WHERE status = 'pending'",
@@ -169,6 +187,53 @@ def _complete(db: sqlite3.Connection, turn_id: int, raw: str, reply: ParsedReply
         )
 
 
+def _play(
+    conn: sqlite3.Connection,
+    db: sqlite3.Connection,
+    campaign: dict[str, Any],
+    *,
+    client_turn_id: str,
+    text: str,
+    replaces: int | None = None,
+    discard_edits: bool = False,
+) -> TurnOut:
+    """Play a turn in a campaign reserved by the caller, replacing another if given."""
+    # First, so missing settings change nothing.
+    connection, model = settings_service.get_dungeon_master(conn)
+    turn_id, dice = _begin(
+        db,
+        client_turn_id=client_turn_id,
+        text=text,
+        model=model,
+        replaces=replaces,
+        discard_edits=discard_edits,
+    )
+    try:
+        state = state_service.read_state(db)
+        prompt = prompt_service.build_prompt(
+            campaign,
+            state,
+            completed_turns(db, limit=HISTORY_TURNS),
+            player_text=text,
+            dice_pool=dice,
+        )
+        raw = llm_service.chat(connection, model, prompt)
+        reply = parse_reply(raw)
+        # From the sheets the Dungeon Master saw, even if they were edited meanwhile.
+        reply.messages = party_service.resolve_checks(
+            reply.messages, state.characters or [], dice
+        )
+        _complete(db, turn_id, raw, reply)
+    except BaseException as exc:
+        db.execute(
+            "UPDATE turns SET status = 'failed', error = ? WHERE id = ?",
+            (exc.message if isinstance(exc, AppError) else UNEXPECTED, turn_id),
+        )
+        raise
+    global_db.mark_played(conn, campaign["slug"])
+    return _completed_turn(db, client_turn_id)
+
+
 def play_turn(
     conn: sqlite3.Connection, settings: Settings, slug: str, *, client_turn_id: str, text: str
 ) -> TurnOut:
@@ -181,35 +246,10 @@ def play_turn(
         # The same turn may have finished just before the campaign was reserved.
         if done := _completed_turn(db, client_turn_id):
             return done
-        connection, model = settings_service.get_dungeon_master(conn)
-        turn_id, dice = _begin(db, client_turn_id=client_turn_id, text=text, model=model)
-        try:
-            state = state_service.read_state(db)
-            prompt = prompt_service.build_prompt(
-                campaign,
-                state,
-                completed_turns(db, limit=HISTORY_TURNS),
-                player_text=text,
-                dice_pool=dice,
-            )
-            raw = llm_service.chat(connection, model, prompt)
-            reply = parse_reply(raw)
-            # From the sheets the Dungeon Master saw, even if they were edited meanwhile.
-            reply.messages = party_service.resolve_checks(
-                reply.messages, state.characters or [], dice
-            )
-            _complete(db, turn_id, raw, reply)
-        except BaseException as exc:
-            db.execute(
-                "UPDATE turns SET status = 'failed', error = ? WHERE id = ?",
-                (exc.message if isinstance(exc, AppError) else UNEXPECTED, turn_id),
-            )
-            raise
-        global_db.mark_played(conn, slug)
-        return _completed_turn(db, client_turn_id)
+        return _play(conn, db, campaign, client_turn_id=client_turn_id, text=text)
 
 
-# --- Undoing -----------------------------------------------------------------
+# --- Undoing and regenerating ------------------------------------------------
 
 
 def undo_turn(
@@ -228,11 +268,54 @@ def undo_turn(
     path = campaign_db_path(settings, slug)
     # Reserved, as a turn being played has the latest turn in its prompt.
     with campaign_service.generating(conn, slug), open_db(path) as db, transaction(db):
-        row = db.execute(
-            "SELECT id FROM turns WHERE client_turn_id = ?", (client_turn_id,)
-        ).fetchone()
+        row = _find_turn(db, client_turn_id)
         if row is None:
             raise NotFound("Turn not found")
         # First, as it needs the snapshot and finds journal entries by their turn.
         state_service.roll_back(db, row["id"], discard_edits=discard_edits)
         db.execute("DELETE FROM turns WHERE id = ?", (row["id"],))
+
+
+def regenerate_turn(
+    conn: sqlite3.Connection,
+    settings: Settings,
+    slug: str,
+    *,
+    client_turn_id: str,
+    new_client_turn_id: str,
+    discard_edits: bool,
+) -> TurnOut:
+    """Replace the latest completed turn with a new answer to the same text and dice.
+
+    The old turn is gone before the LLM is asked. If that fails, the new turn is an
+    ordinary failed one, which play_turn() or the same request again retries.
+    """
+    path = campaign_db_path(settings, slug)
+    with open_db(path) as db:
+        if _find_turn(db, client_turn_id) is None:
+            if done := _completed_turn(db, new_client_turn_id):
+                return done
+
+    with campaign_service.generating(conn, slug) as campaign, open_db(path) as db:
+        old, new = _find_turn(db, client_turn_id), _find_turn(db, new_client_turn_id)
+        if old is not None:
+            if new is not None:
+                raise Conflict("The new turn needs an id that is not in use")
+            return _play(
+                conn,
+                db,
+                campaign,
+                client_turn_id=new_client_turn_id,
+                text=old["player_text"],
+                replaces=old["id"],
+                discard_edits=discard_edits,
+            )
+        if new is None:
+            raise NotFound("Turn not found")
+        # An earlier request already replaced the old turn, and may have finished
+        # just before the campaign was reserved.
+        if done := _completed_turn(db, new_client_turn_id):
+            return done
+        return _play(
+            conn, db, campaign, client_turn_id=new_client_turn_id, text=new["player_text"]
+        )

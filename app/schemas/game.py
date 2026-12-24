@@ -17,10 +17,13 @@ NoteText = Annotated[
 # --- Turns -------------------------------------------------------------------
 
 
+ClientTurnId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9-]{8,64}$")]
+
+
 class TurnRequest(StrictModel):
     """One player turn. Resending the same client_turn_id never plays it twice."""
 
-    client_turn_id: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9-]{8,64}$")]
+    client_turn_id: ClientTurnId
     text: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)
     ]
@@ -54,6 +57,11 @@ class TurnPage(BaseModel):
 class UndoRequest(StrictModel):
     # Consent to losing the player's own edits, asked for with edits_would_be_lost.
     discard_edits: bool = False
+
+
+class RegenerateRequest(UndoRequest):
+    # Of the new turn; the one it replaces is named in the path.
+    client_turn_id: ClientTurnId
 
 
 class UndoOut(BaseModel):

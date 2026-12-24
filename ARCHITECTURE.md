@@ -104,6 +104,18 @@ data/
 - Turns are undone by `client_turn_id`, because SQLite reuses the `id` of a deleted last
   turn. A repeated request then gets a 404 instead of undoing a newer turn.
 
+### Regenerate
+
+- Regenerate undoes the latest completed turn by the rules above and plays its text again
+  with the same dice, so it is no way to reroll them. It has no button yet.
+- The path names the old turn and the body has the `client_turn_id` of the new one. The
+  old turn is replaced by a `pending` one in a single transaction, before the LLM is
+  called. Missing LLM settings are reported before that and leave the old turn alone.
+- **Consequence:** if the LLM fails, the old answer is already gone. The new turn is then
+  an ordinary failed one, retried with `POST /turns` or by resending the request.
+- Resending a finished request returns the new turn. While it is being played, it gets a
+  409.
+
 ## State and player edits
 
 - `GET /state` returns everything around the story except the journal, which can be long
@@ -262,6 +274,7 @@ Errors look like `{"error": {"code": "...", "message": "..."}}`. Everything unde
 | `GET /api/campaigns/{slug}/turns` | Latest turns; page back with `before` and `limit` |
 | `POST /api/campaigns/{slug}/turns` | Play or retry a turn; waits for the answer |
 | `POST /api/campaigns/{slug}/turns/{client_turn_id}/undo` | Undo the latest completed turn |
+| `POST /api/campaigns/{slug}/turns/{client_turn_id}/regenerate` | Replace the latest completed turn; waits for the answer |
 | `GET /api/campaigns/{slug}/state` | Coins, items, NPCs, characters, ambience, newest DM journal id, turn that can be undone |
 | `POST /api/campaigns/{slug}/coins` | Add coins, or remove with negative amounts |
 | `POST /api/campaigns/{slug}/items` | Add an item |

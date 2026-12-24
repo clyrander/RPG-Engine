@@ -17,6 +17,7 @@ from app.schemas.game import (
     JournalEntryOut,
     JournalPage,
     NoteRequest,
+    RegenerateRequest,
     StateOut,
     TurnOut,
     TurnPage,
@@ -60,6 +61,25 @@ def undo_turn(
 ) -> None:
     turn_service.undo_turn(
         conn, settings, slug, client_turn_id=client_turn_id, discard_edits=body.discard_edits
+    )
+
+
+@router.post("/turns/{client_turn_id}/regenerate")
+def regenerate_turn(
+    slug: AvailableSlug,
+    client_turn_id: str,
+    body: RegenerateRequest,
+    conn: GlobalConn,
+    settings: SettingsDep,
+) -> TurnOut:
+    """Replace the latest turn and wait for the new answer, which can take minutes."""
+    return turn_service.regenerate_turn(
+        conn,
+        settings,
+        slug,
+        client_turn_id=client_turn_id,
+        new_client_turn_id=body.client_turn_id,
+        discard_edits=body.discard_edits,
     )
 
 
