@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Sequence
 from typing import Any
 
 from app.schemas.character import Character
@@ -93,7 +94,19 @@ state_changes can also hold these, only for characters in the party list:
 - Report each spell slot used, with the level of the slot. Characters cannot cast with
   slots they do not have.
 - xp_award is the XP for each party member, only for overcoming a real challenge.
-- Never level a character up. The player does that in the app."""
+- Never level a character up. The player does that in the app.
+
+Characters at 0 hp:
+- Their condition is dying, stable, dead or down. All of them are unconscious or worse and
+  cannot act, whatever the player writes.
+- The app makes the death saves of the dying and lists the results. Narrate those results.
+  Never roll, repeat or decide a death save, and never decide that a character dies.
+- Damage to someone at 0 hp is an hp_change as usual. Add "critical": true to it if the hit
+  was critical, as any hit from within 5 feet is.
+- If someone stops a character from dying without healing, such as with a Medicine check
+  or Spare the Dying, add "stabilized": ["Name"] to state_changes.
+- Healing wakes the dying and the stable. The dead stay dead: only the player can bring
+  them back, in the app."""
 
 
 def _newest(entries: list[str], limit: int) -> list[str]:
@@ -134,6 +147,7 @@ def _sheet(character: Character) -> str:
         "subclass": sheet.subclass,
         "level": sheet.level,
         "hp": f"{sheet.hp_current}/{sheet.hp_max}",
+        "condition": None if sheet.condition == "up" else sheet.condition,
         "temp_hp": sheet.temp_hp,
         "ac": sheet.ac,
         "abilities": modifiers,
@@ -188,6 +202,7 @@ def build_prompt(
     *,
     player_text: str,
     dice_pool: list[int],
+    death_saves: Sequence[str] = (),
 ) -> list[dict[str, str]]:
     system = "\n".join(
         [
@@ -220,6 +235,11 @@ def build_prompt(
             # Entries without a turn are the player's private notes.
             _section(
                 "Journal", [entry.text for entry in state.journal if entry.turn_id is not None]
+            ),
+            *(
+                ["\n".join(["DEATH SAVES MADE THIS TURN, ALREADY IN THE SHEETS", *death_saves])]
+                if death_saves
+                else []
             ),
             f"D20 ROLLS FOR THIS TURN\n{', '.join(map(str, dice_pool))}",
             f"THE PLAYER'S TURN\n{player_text}",

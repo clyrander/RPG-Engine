@@ -2,6 +2,7 @@
 
 import { api, runAction } from "./api.js";
 import { closeCharacterForm, openCharacterForm, setUpCharacterForm } from "./characterform.js";
+import { renderCondition } from "./combat.js";
 import { actions, button, element, stats } from "./dom.js";
 import { openLevelUp, setUpLevelUp } from "./levelup.js";
 
@@ -123,6 +124,7 @@ function renderHitPoints(character) {
   bar.setAttribute("aria-hidden", "true"); // the text says the same
   const extra = temporary > 0 ? ` + ${temporary} temporary` : "";
   row.append(element("p", "small", `${current}/${max} HP${extra}`), bar);
+  if (character.condition !== "up") row.append(renderCondition(character));
   return row;
 }
 

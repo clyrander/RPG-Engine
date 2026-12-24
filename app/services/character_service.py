@@ -85,12 +85,21 @@ def check_all(conn: sqlite3.Connection) -> None:
 # --- Showing them to the player ----------------------------------------------
 
 
+def condition(character: Character) -> rules.Condition:
+    if character.role == "npc" and character.hp_current == 0:
+        return "down"
+    return rules.condition(
+        character.hp_current, character.death_save_successes, character.death_save_failures
+    )
+
+
 def to_out(character: Character) -> CharacterOut:
     """Add everything that follows from the sheet, so it is never stored twice."""
     abilities, level, class_name = character.abilities, character.level, character.class_name
     used = character.spell_slots_used
     return CharacterOut(
         **character.model_dump(),
+        condition=condition(character),
         proficiency_bonus=rules.proficiency_bonus(level),
         ability_modifiers={
             ability: rules.ability_modifier(abilities[ability]) for ability in rules.ABILITIES
@@ -212,6 +221,10 @@ def update(
     values |= changes
     if "hp_current" not in changes:
         values["hp_current"] = min(values["hp_current"], values["hp_max"])
+    if values["hp_current"] > 0 or values["role"] == "npc":
+        # Saves sent along are left in, so checked() can explain why they do not fit.
+        for field in ("death_save_successes", "death_save_failures"):
+            values[field] = changes.get(field, 0)
     if "spell_slots_used" in changes:
         slots = rules.spell_slots(old.class_name, old.level)
         if any(count > slots.get(slot, 0) for slot, count in changes["spell_slots_used"].items()):

@@ -55,6 +55,8 @@ class HpChange(LlmModel):
         Annotated[int, Field(ge=-MAX_HP, le=MAX_HP), AfterValidator(abs)]
         | Annotated[str, AfterValidator(_valid_dice)]
     )
+    # Damage from a critical hit, which counts double at 0 hit points.
+    critical: bool = False
 
 
 class SlotUse(LlmModel):
@@ -70,6 +72,14 @@ def _item_from_string(value: Any) -> Any:
 Items = list[Annotated[ItemChange, BeforeValidator(_item_from_string)]]
 
 
+def _name_from_object(value: Any) -> Any:
+    """Accept {"character": "Name"} too, as the other changes look like that."""
+    return value.get("character") if isinstance(value, dict) else value
+
+
+CharacterNames = list[Annotated[Name, BeforeValidator(_name_from_object)]]
+
+
 class StateChanges(LlmModel):
     currency_delta: CurrencyDelta = Field(default_factory=CurrencyDelta)
     add_items: Items = Field(default_factory=list)
@@ -79,6 +89,8 @@ class StateChanges(LlmModel):
     in_combat: bool | None = None
     ambience: str | None = None
     hp_changes: list[HpChange] = Field(default_factory=list)
+    # Dying characters who were helped without regaining hit points.
+    stabilized: CharacterNames = Field(default_factory=list)
     spell_slots_used: list[SlotUse] = Field(default_factory=list)
     # For each member of the party.
     xp_award: Annotated[int, Field(ge=0, le=MAX_AMOUNT)] = 0

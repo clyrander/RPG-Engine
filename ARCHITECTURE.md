@@ -1,7 +1,8 @@
 # Architecture
 
 The [roadmap](rpg_engine_v2_architecture_roadmap_for_cline.md) describes all phases.
-This file describes what is built: **Phases 0 to 4**, with Undo and Regenerate.
+This file describes what is built: **Phases 0 to 4**, with Undo and Regenerate, and the
+death saves and combat strip of Phase 5.
 
 ## Principle
 
@@ -34,7 +35,7 @@ Playing a turn uses these services:
 | `llm_service` | HTTP client for OpenAI-compatible APIs |
 | `llm_parser` | Turns the raw reply into messages and state changes |
 | `state_service` | Reads state, applies changes and player edits, takes and restores snapshots |
-| `party_service` | Calculates the party's checks; applies damage, spell slots and XP |
+| `party_service` | Calculates the party's checks; applies death saves, damage, spell slots and XP |
 | `settings_service` | Provider settings and API keys |
 | `log_service` | Markdown and JSON story logs |
 
@@ -84,10 +85,11 @@ data/
 
 1. Reserve the campaign in memory. Another turn or a delete now gets a 409.
 2. Save the turn as `pending` with ten d20 rolls.
-3. Call the LLM with no transaction open.
-4. Calculate the party's dice checks from the sheets the LLM saw.
-5. Save messages, snapshot and state changes in one transaction, and mark the turn
-   `complete`. On any error it becomes `failed` and the state is unchanged.
+3. Work out the death saves of the dying, so the LLM knows the results.
+4. Call the LLM with no transaction open.
+5. Calculate the party's dice checks from the sheets the LLM saw.
+6. Save messages, snapshot, death saves and state changes in one transaction, and mark the
+   turn `complete`. On any error it becomes `failed` and the state is unchanged.
 
 - The browser chooses `client_turn_id`. Resending a completed one returns the stored
   turn, so changes apply once.
@@ -177,7 +179,7 @@ data/
   kept out of the prompt; entries by the Dungeon Master are read-only.
   **Consequence:** deleting a turn sets `turn_id` to null, so code that deletes a
   completed turn must delete its journal entries first, or they become notes.
-- NPCs are read-only until Phase 5. `npcs` holds how people feel about the party, while
+- NPCs are read-only for now. `npcs` holds how people feel about the party, while
   `characters` holds sheets, also for characters with the role `npc`.
 
 ## Characters and rules
@@ -197,8 +199,24 @@ data/
   Subclasses, feats and spells outside the SRD are allowed.
 - A level-up names its target level, so sending it twice returns a 409. Without enough
   XP it is a milestone, which raises XP to the new level's threshold.
-- Rests, initiative and the combat display are Phase 5. Until then the player restores
-  hit points and spell slots by editing the sheet. Multiclassing is not supported.
+- Rests and initiative are not built yet. Until then the player restores hit points and
+  spell slots by editing the sheet. Multiclassing is not supported.
+
+### Death saves
+
+- Only the two counters are stored. The `condition` follows from them and the hit points:
+  `up`, `dying`, `stable` or `dead`, and `down` for the role `npc`, which makes no saves.
+- Everyone dying when a turn starts makes one save in it, also outside combat and whatever
+  the player writes. Someone who goes down during a turn makes the first one in the next.
+- The rolls are the last ones in the turn's dice and are left out of the prompt. Regenerate
+  and retries keep the dice, so a save cannot be rerolled.
+- The save is worked out before the LLM is called and applied when the answer is saved,
+  even if the answer is unreadable. If the player has edited the sheet meanwhile, the save
+  uses the new values, or is dropped if the character is no longer dying.
+- Damage at 0 hit points is a failure, or two if the LLM marks it `critical`. The dead
+  cannot be healed or stabilized by the LLM; the player brings them back on the sheet.
+- The counters are reset above 0 hit points. A `CHECK` in the database refuses anything
+  else, so code that changes `hp_current` must reset them.
 
 ## Game page
 
@@ -208,6 +226,7 @@ data/
 | `bubbles.js` | Renders a turn |
 | `images.js` | The picture below a turn: shows it, asks for it and waits for it |
 | `coins.js` | Coin badge and dialog |
+| `combat.js` | The strip below the header with hit points in combat and death saves |
 | `consent.js` | Asks before undoing discards the player's own edits |
 | `drawers.js` | The drawer, the inventory and the people met |
 | `journal.js` | Journal entries, notes and the new-entry dot |
@@ -218,6 +237,8 @@ data/
 | `dom.js`, `api.js` | Shared helpers |
 
 - The drawer is one `<dialog>`: beside the story from 64rem, a modal sheet below that.
+- The combat strip shows the party during a fight, and otherwise only those at 0 hit points.
+  It is hidden when there is nobody to show.
 - Forms are outside the lists they edit, so new state never clears what is being typed.
 - The newest journal entry seen is kept in `localStorage`, per browser and campaign.
   SQLite reuses the ids of deleted entries, so after Regenerate the page looks up the new
@@ -341,7 +362,7 @@ Errors look like `{"error": {"code": "...", "message": "..."}}`. Everything unde
 | `POST /api/campaigns/{slug}/turns/{client_turn_id}/regenerate` | Replace the latest completed turn; waits for the answer |
 | `POST /api/campaigns/{slug}/turns/{client_turn_id}/image` | Make or replace a turn's picture; waits for it |
 | `GET /api/campaigns/{slug}/scene-images/{filename}` | The picture itself |
-| `GET /api/campaigns/{slug}/state` | Coins, items, NPCs, characters, ambience, newest DM journal id, turn that can be undone |
+| `GET /api/campaigns/{slug}/state` | Coins, combat, items, NPCs, characters, ambience, newest DM journal id, turn that can be undone |
 | `POST /api/campaigns/{slug}/coins` | Add coins, or remove with negative amounts |
 | `POST /api/campaigns/{slug}/items` | Add an item |
 | `PATCH`, `DELETE /api/campaigns/{slug}/items/{id}` | Edit, remove an item |

@@ -24,11 +24,15 @@ CLASSES: dict[str, dict[str, Any]] = SRD["classes"]
 
 MAX_LEVEL = 20
 MAX_DICE = 100
+# Successes to become stable, and failures to die.
+DEATH_SAVES = 3
 # The ability that Unarmored Defense adds to Dexterity.
 UNARMORED_DEFENSE = {"Barbarian": "CON", "Monk": "WIS"}
 DIE_SIZES = frozenset({4, 6, 8, 10, 12, 20, 100})
 
 RollMode = Literal["normal", "advantage", "disadvantage"]
+# "down" is an npc at 0 hit points, as they make no death saves.
+Condition = Literal["up", "dying", "stable", "dead", "down"]
 
 _DICE = re.compile(r"([0-9]{0,3})d([0-9]{1,3})(?:([+-])([0-9]{1,4}))?", re.IGNORECASE)
 _USES = re.compile(r" \((?:one|two|three) uses?\)$")
@@ -210,6 +214,51 @@ def spell_attack_modifier(
 def spell_save_dc(class_name: str, abilities: Mapping[str, int], level: int) -> int | None:
     modifier = spell_attack_modifier(class_name, abilities, level)
     return None if modifier is None else 8 + modifier
+
+
+# --- Death saving throws -----------------------------------------------------
+
+
+def condition(hit_points: int, successes: int, failures: int) -> Condition:
+    if hit_points > 0:
+        return "up"
+    if failures >= DEATH_SAVES:
+        return "dead"
+    return "stable" if successes >= DEATH_SAVES else "dying"
+
+
+def death_save(natural: int, successes: int, failures: int) -> tuple[int, int, int]:
+    """Hit points, successes and failures after a dying character's d20 roll."""
+    if natural == 20:
+        return 1, 0, 0
+    if natural >= 10:
+        successes += 1
+        # Becoming stable clears the failures.
+        return 0, successes, 0 if successes >= DEATH_SAVES else failures
+    return 0, successes, min(DEATH_SAVES, failures + (2 if natural == 1 else 1))
+
+
+def death_saves_after_damage(
+    hit_points: int,
+    damage: int,
+    max_hit_points: int,
+    successes: int,
+    failures: int,
+    *,
+    critical: bool = False,
+) -> tuple[int, int]:
+    """Successes and failures after damage. hit_points is the number before it.
+
+    Damage left over at 0 hit points kills at once if it reaches the maximum.
+    """
+    if damage - hit_points >= max_hit_points:
+        return 0, DEATH_SAVES
+    if hit_points > 0 or damage <= 0:
+        return successes, failures
+    if successes >= DEATH_SAVES:
+        # No longer stable, so the saves start over.
+        successes, failures = 0, 0
+    return successes, min(DEATH_SAVES, failures + (2 if critical else 1))
 
 
 # --- Dice --------------------------------------------------------------------

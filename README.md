@@ -9,6 +9,8 @@ characters, coins, items and the journal.
 - Chat with separate bubbles for the Dungeon Master, each character and dice checks
 - D&D 5e character sheets for levels 1 to 20, with level-ups by XP or milestone
 - Checks, damage, healing, spell slots and XP calculated by the app, not the LLM
+- Death saving throws rolled by the app each turn, and a slim strip with the party's hit
+  points in combat
 - Coins always in view, and a drawer with the party, the inventory, the journal and the
   people met
 - Edit coins and items yourself, and keep private notes the Dungeon Master never sees
@@ -21,7 +23,7 @@ characters, coins, items and the journal.
 - Multiple campaigns, with zip export/import and Markdown or JSON story logs
 - Sign-in with optional two-factor authentication
 
-Still to come: rests and a combat tracker, and ambient sound.
+Still to come: rests, initiative order and ambient sound.
 See the [roadmap](rpg_engine_v2_architecture_roadmap_for_cline.md) for the plan and
 [ARCHITECTURE.md](ARCHITECTURE.md) for how the app is built.
 

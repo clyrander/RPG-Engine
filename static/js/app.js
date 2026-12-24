@@ -1,6 +1,7 @@
 import { api, isUnclear, runAction, showMessage } from "./api.js";
 import { renderTurn, showClasses } from "./bubbles.js";
 import { setUpCoins, showCoins } from "./coins.js";
+import { showCombat } from "./combat.js";
 import { sendWithConsent } from "./consent.js";
 import { actions, button } from "./dom.js";
 import { setUpDrawers, showDrawerState } from "./drawers.js";
@@ -144,6 +145,10 @@ async function refreshState() {
   const state = await api("GET", `${campaignUrl}/state`);
   if (request !== stateRequests) return;
   showCoins(state.coins);
+  // The strip takes its height from the story, which must not hide the last lines.
+  const atEnd = story.scrollHeight - story.scrollTop - story.clientHeight < 2;
+  showCombat(state);
+  if (atEnd) scrollToEnd();
   showDrawerState(state);
   showClasses(state.characters);
   showUndo(state.undo);

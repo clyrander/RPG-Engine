@@ -1,4 +1,4 @@
-"""What a turn does to the party: dice checks, hit points, spell slots and XP.
+"""What a turn does to the party: dice checks, death saves, hit points, spell slots and XP.
 
 The Dungeon Master names what happens and Python does the math. Names without a sheet,
 such as monsters, are left to the Dungeon Master.
@@ -7,7 +7,7 @@ such as monsters, are left to the Dungeon Master.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 
 from app.schemas.character import MAX_HP, MAX_XP, Character
 from app.schemas.llm import DiceCheck, LlmMessage
@@ -90,10 +90,79 @@ def resolve_checks(
     return resolved
 
 
+# --- Death saving throws -----------------------------------------------------
+
+
+def _describe_condition(character: Character) -> str:
+    condition = character_service.condition(character)
+    if condition != "dying":
+        return condition
+    return (
+        f"dying ({character.death_save_successes}/{rules.DEATH_SAVES} successes, "
+        f"{character.death_save_failures}/{rules.DEATH_SAVES} failures)"
+    )
+
+
+def assign_death_saves(
+    characters: Iterable[Character], dice: Sequence[int]
+) -> tuple[dict[int, int], list[int]]:
+    """Give each dying character a roll, by id, and return the dice that are left.
+
+    The rolls come from the end, so the Dungeon Master's dice keep their order. If the
+    dice ever run out, the rest of the dying wait until the next turn.
+    """
+    dying = [item for item in characters if character_service.condition(item) == "dying"]
+    rolls = {item.id: roll for item, roll in zip(dying, reversed(dice), strict=False)}
+    return rolls, list(dice[: len(dice) - len(rolls)])
+
+
+def make_death_saves(
+    characters: Iterable[Character], rolls: Mapping[int, int]
+) -> tuple[list[Character], list[str]]:
+    """The characters after their saves, and lines telling what happened.
+
+    Whoever is no longer dying makes no save, as the player may have edited the sheet
+    since the rolls were assigned.
+    """
+    after, notes = [], []
+    for character in characters:
+        roll = rolls.get(character.id)
+        if roll is not None and character_service.condition(character) == "dying":
+            hp, successes, failures = rules.death_save(
+                roll, character.death_save_successes, character.death_save_failures
+            )
+            character = character.model_copy(
+                update={
+                    "hp_current": hp,
+                    "death_save_successes": successes,
+                    "death_save_failures": failures,
+                }
+            )
+            outcome = "back up with 1 HP" if hp else _describe_condition(character)
+            result = "success" if roll >= 10 else "two failures" if roll == 1 else "failure"
+            notes.append(f"{character.name}, death save: {roll}, {result}, {outcome}")
+        after.append(character)
+    return after, notes
+
+
+def apply_death_saves(conn: sqlite3.Connection, rolls: Mapping[int, int]) -> list[str]:
+    """Update the sheets and return lines telling the player what happened."""
+    before = character_service.read_all(conn)
+    after, notes = make_death_saves(before, rolls)
+    for old, new in zip(before, after, strict=True):
+        if new != old:
+            character_service.save(conn, new)
+    return notes
+
+
 # --- State changes -----------------------------------------------------------
 
 
-def _change_hp(character: Character, change: HpChange) -> tuple[Character, str]:
+def _change_hp(character: Character, change: HpChange) -> tuple[Character, str | None]:
+    if character_service.condition(character) == "dead":
+        # Only the player can bring someone back, by editing the sheet.
+        healed = change.type == "healing"
+        return character, f"{character.name} is dead and cannot be healed" if healed else None
     amount, rolled = change.amount, ""
     if isinstance(amount, str):
         roll = rules.roll_dice(amount)
@@ -102,6 +171,7 @@ def _change_hp(character: Character, change: HpChange) -> tuple[Character, str]:
         amount = max(0, roll.total)
     name, hp_max = character.name, character.hp_max
     hp, temp_hp = character.hp_current, character.temp_hp
+    successes, failures = character.death_save_successes, character.death_save_failures
     if change.type == "temp_hp":
         # Temporary hit points do not add up; the higher number counts.
         temp_hp = min(max(temp_hp, amount), MAX_HP)
@@ -112,9 +182,33 @@ def _change_hp(character: Character, change: HpChange) -> tuple[Character, str]:
     else:
         absorbed = min(temp_hp, amount)
         temp_hp -= absorbed
-        hp = max(0, hp - (amount - absorbed))
+        wound = amount - absorbed
+        if character.role != "npc":
+            successes, failures = rules.death_saves_after_damage(
+                hp, wound, hp_max, successes, failures, critical=change.critical
+            )
+        hp = max(0, hp - wound)
         note = f"{name} takes {amount} damage{rolled}: {hp}/{hp_max} HP"
-    return character.model_copy(update={"hp_current": hp, "temp_hp": temp_hp}), note
+    if hp > 0:
+        successes = failures = 0
+    changed = character.model_copy(
+        update={
+            "hp_current": hp,
+            "temp_hp": temp_hp,
+            "death_save_successes": successes,
+            "death_save_failures": failures,
+        }
+    )
+    if change.type == "damage" and hp == 0:
+        note += f", {_describe_condition(changed)}"
+    return changed, note
+
+
+def _stabilize(character: Character) -> tuple[Character, str | None]:
+    if character_service.condition(character) != "dying":
+        return character, None
+    update = {"death_save_successes": rules.DEATH_SAVES, "death_save_failures": 0}
+    return character.model_copy(update=update), f"{character.name} is stable"
 
 
 def _use_slot(character: Character, use: SlotUse) -> tuple[Character, str | None]:
@@ -149,6 +243,13 @@ def apply_changes(conn: sqlite3.Connection, changes: StateChanges) -> list[str]:
         key = name_key(change.character)
         if key in party:
             party[key], note = step(party[key], change)
+            if note:
+                notes.append(note)
+    # After the damage, as help comes to someone who is already down.
+    for name in changes.stabilized:
+        key = name_key(name)
+        if key in party:
+            party[key], note = _stabilize(party[key])
             if note:
                 notes.append(note)
 

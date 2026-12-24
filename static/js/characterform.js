@@ -13,7 +13,17 @@ const editFields = $("#character-edit-fields");
 const ABILITIES = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
 const STANDARD_ARRAY = [15, 14, 13, 12, 10, 8];
 const TEXTS = ["name", "role", "class_name", "subclass", "visual_prompt", "trust_note"];
-const NUMBERS = ["level", "ac", "xp", "hp_current", "hp_max", "temp_hp", "hit_dice_remaining"];
+// The rules fill these in for a new character.
+const CURRENT = [
+  "xp",
+  "hp_current",
+  "hp_max",
+  "temp_hp",
+  "hit_dice_remaining",
+  "death_save_successes",
+  "death_save_failures",
+];
+const NUMBERS = ["level", "ac", ...CURRENT];
 
 let url = "";
 let onChange = () => {};
@@ -162,10 +172,7 @@ async function save() {
       await api("PATCH", `${url}/characters/${character.id}`, Object.fromEntries(changed));
     }
   } else {
-    // The rules fill these in for a new character.
-    for (const name of ["xp", "hp_current", "hp_max", "temp_hp", "hit_dice_remaining"]) {
-      delete values[name];
-    }
+    for (const name of CURRENT) delete values[name];
     if (!fields.ac.value) delete values.ac;
     delete values.save_proficiencies;
     delete values.unlocked_features;

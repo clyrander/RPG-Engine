@@ -92,6 +92,7 @@ def read_overview(conn: sqlite3.Connection) -> StateOut:
         conn.execute("ROLLBACK")
     return StateOut(
         coins=to_coins(state.total_cp),
+        in_combat=state.in_combat,
         ambience=state.ambience,
         items=[item.model_dump() for item in state.items],
         npcs=[npc.model_dump() for npc in state.npcs],

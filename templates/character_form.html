@@ -36,6 +36,11 @@
       <label>Hit dice <input name="hit_dice_remaining" type="number" min="0" required inputmode="numeric"></label>
       <label class="wide">XP <input name="xp" type="number" min="0" max="1000000000" required inputmode="numeric"></label>
     </div>
+    <p class="muted small">Death saves, only at 0 HP</p>
+    <div class="field-grid">
+      <label>Successes <input name="death_save_successes" type="number" min="0" max="3" required inputmode="numeric"></label>
+      <label>Failures <input name="death_save_failures" type="number" min="0" max="3" required inputmode="numeric"></label>
+    </div>
     <p id="slot-title" class="muted small">Spell slots left</p>
     <div id="slot-fields" class="field-grid"></div>
     <p class="muted small">Saving throw proficiencies</p>

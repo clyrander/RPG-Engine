@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import secrets
 import sqlite3
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from typing import Annotated, Any
 
 from pydantic import Field, TypeAdapter, ValidationError
@@ -196,13 +196,23 @@ def _begin(
     return cursor.lastrowid, dice, old_image
 
 
-def _complete(db: sqlite3.Connection, turn_id: int, raw: str, reply: ParsedReply) -> None:
+def _complete(
+    db: sqlite3.Connection,
+    turn_id: int,
+    raw: str,
+    reply: ParsedReply,
+    death_rolls: Mapping[int, int],
+) -> None:
     with transaction(db):
         state_service.save_snapshot(db, turn_id)
+        # First, as the Dungeon Master was told the results before writing the answer.
+        saves = party_service.apply_death_saves(db, death_rolls)
         notes = state_service.apply_changes(db, turn_id, reply.changes)
         state_service.save_outcome(db, turn_id)
         messages = [
-            *reply.messages, *(LlmMessage(type="dice_check", text=note) for note in notes)
+            *(LlmMessage(type="dice_check", text=save) for save in saves),
+            *reply.messages,
+            *(LlmMessage(type="dice_check", text=note) for note in notes),
         ]
         db.executemany(
             """
@@ -249,20 +259,24 @@ def _play(
     try:
         scene_image_service.remove_file(settings, campaign["slug"], old_image)
         state = state_service.read_state(db)
+        # Only worked out here for the prompt; _complete() stores the result.
+        death_rolls, dice = party_service.assign_death_saves(state.characters or [], dice)
+        state.characters, death_saves = party_service.make_death_saves(
+            state.characters or [], death_rolls
+        )
         prompt = prompt_service.build_prompt(
             campaign,
             state,
             completed_turns(db, limit=HISTORY_TURNS),
             player_text=text,
             dice_pool=dice,
+            death_saves=death_saves,
         )
         raw = llm_service.chat(connection, model, prompt)
         reply = parse_reply(raw)
         # From the sheets the Dungeon Master saw, even if they were edited meanwhile.
-        reply.messages = party_service.resolve_checks(
-            reply.messages, state.characters or [], dice
-        )
-        _complete(db, turn_id, raw, reply)
+        reply.messages = party_service.resolve_checks(reply.messages, state.characters, dice)
+        _complete(db, turn_id, raw, reply, death_rolls)
     except BaseException as exc:
         db.execute(
             "UPDATE turns SET status = 'failed', error = ? WHERE id = ?",

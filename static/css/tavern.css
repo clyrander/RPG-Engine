@@ -143,9 +143,14 @@ button:disabled { opacity: .55; cursor: wait; }
 /* Game page: only the story scrolls, so the input bar is always visible. */
 .game {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   height: var(--visible-height, 100dvh); /* set by app.js */
 }
+/* Fixed rows, so the story stays in place while the combat strip is hidden. */
+.game > .topbar { grid-row: 1; }
+.game > .combat { grid-row: 2; }
+.game > .story { grid-row: 3; }
+.game > .composer { grid-row: 4; }
 .game .topbar { flex-wrap: nowrap; }
 .game .topbar h1 {
   flex: 1;
@@ -168,6 +173,31 @@ button:disabled { opacity: .55; cursor: wait; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* The party's hit points and death saves; see combat.js. */
+.combat {
+  max-height: 25dvh;
+  padding: .4rem 1rem;
+  overflow-y: auto;
+  background: var(--bg-deep);
+  border-bottom: 1px solid var(--border);
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+}
+.combat > * { width: min(100%, 48rem); margin-inline: auto; }
+.combat-list { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
+.combatant { display: flex; flex-wrap: wrap; gap: 0 .5rem; min-width: 0; }
+.combatant-name { min-width: 0; color: var(--accent); font-weight: 600; overflow-wrap: anywhere; }
+.condition { display: inline-flex; flex-wrap: wrap; gap: 0 .5rem; }
+.condition-dying, .condition-dead { color: var(--danger); }
+.condition-stable { color: #a9c08a; }
+.condition-down { color: var(--muted); }
+.death-saves { display: inline-flex; gap: .5rem; }
+.save-marks { display: inline-flex; gap: .15rem; color: var(--muted); }
+.save-marks > span { width: 1em; text-align: center; }
+.save-marks .filled { font-weight: 600; }
+.successes .filled { color: #a9c08a; }
+.failures .filled { color: var(--danger); }
 
 /* display is set only while open, as it would override the hiding of a closed popover. */
 .menu {
@@ -353,8 +383,8 @@ button:disabled { opacity: .55; cursor: wait; }
   grid-template-columns: minmax(0, 1fr) minmax(0, 50rem) 24rem minmax(0, 1fr);
 }
 .game:has(> .drawer[open]:not(:modal)) > .topbar { grid-column: 1 / -1; }
-.game:has(> .drawer[open]:not(:modal)) > :is(.story, .composer) { grid-column: 1 / 3; }
-.game:has(> .drawer[open]:not(:modal)) > :is(.story, .composer) > * { margin-inline: auto 0; }
+.game:has(> .drawer[open]:not(:modal)) > :is(.combat, .story, .composer) { grid-column: 1 / 3; }
+.game:has(> .drawer[open]:not(:modal)) > :is(.combat, .story, .composer) > * { margin-inline: auto 0; }
 
 .drawer-header {
   display: flex;

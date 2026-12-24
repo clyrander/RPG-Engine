@@ -11,7 +11,15 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints, model_validator
 
 from app.schemas.common import Name, Note, StrictModel
-from app.services.rules_engine import ABILITIES, CLASSES, MAX_LEVEL, SKILLS, FeatOption
+from app.services.rules_engine import (
+    ABILITIES,
+    CLASSES,
+    DEATH_SAVES,
+    MAX_LEVEL,
+    SKILLS,
+    Condition,
+    FeatOption,
+)
 
 MAX_XP = 10**9
 MAX_HP = 9999
@@ -68,6 +76,7 @@ ArmorClass = Annotated[int, Field(ge=0, le=99)]
 MaxHitPoints = Annotated[int, Field(ge=1, le=MAX_HP)]
 Experience = Annotated[int, Field(ge=0, le=MAX_XP)]
 HitDice = Annotated[int, Field(ge=0, le=MAX_LEVEL)]
+DeathSaves = Annotated[int, Field(ge=0, le=DEATH_SAVES)]
 Features = Annotated[list[Name], Field(max_length=MAX_ENTRIES)]
 # Used slots per spell level. How many there are follows from class and level.
 UsedSlots = dict[Annotated[int, Field(ge=1, le=9)], Annotated[int, Field(ge=0, le=9)]]
@@ -118,11 +127,21 @@ class Character(BaseModel):
     visual_prompt: Note = ""
     avatar_path: AvatarPath | None = None
     trust_note: Note = ""
+    # Missing in snapshots made before migration v6.
+    death_save_successes: DeathSaves = 0
+    death_save_failures: DeathSaves = 0
 
     @model_validator(mode="after")
     def _check_together(self) -> Character:
         if self.hp_current > self.hp_max:
             raise ValueError("Current hit points are above the maximum")
+        if self.death_save_successes or self.death_save_failures:
+            if self.hp_current > 0:
+                raise ValueError("Death saves are only made at 0 hit points")
+            if self.role == "npc":
+                raise ValueError("NPCs do not make death saves")
+        if self.death_save_successes == self.death_save_failures == DEATH_SAVES:
+            raise ValueError("A character cannot be both stable and dead")
         if self.hit_dice_remaining > self.level:
             raise ValueError("There is only one hit die per level")
         if not set(self.expertise) <= set(self.skill_proficiencies):
@@ -175,6 +194,8 @@ class CharacterUpdate(StrictModel):
     spell_slots_used: UsedSlots = Field(default_factory=dict)
     visual_prompt: Note = ""
     trust_note: Note = ""
+    death_save_successes: DeathSaves = 0
+    death_save_failures: DeathSaves = 0
 
 
 class LevelUpRequest(StrictModel):
@@ -213,6 +234,7 @@ class SlotsOut(BaseModel):
 class CharacterOut(Character):
     """A sheet together with the values the rules engine calculates from it."""
 
+    condition: Condition
     proficiency_bonus: int
     ability_modifiers: dict[str, int]
     skills: dict[str, int]

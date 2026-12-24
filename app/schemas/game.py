@@ -125,6 +125,7 @@ class StateOut(BaseModel):
     """What the game page shows around the story. The journal is fetched separately."""
 
     coins: CoinsOut
+    in_combat: bool
     ambience: str | None
     items: list[ItemOut]
     npcs: list[NpcOut]

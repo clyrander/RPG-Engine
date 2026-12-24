@@ -171,6 +171,19 @@ CAMPAIGN_MIGRATIONS: tuple[Migration, ...] = (
         ) STRICT
         """,
     ),
+    # Death saves only exist at 0 hit points, so forgetting to reset them is an error.
+    (
+        """
+        ALTER TABLE characters ADD COLUMN death_save_successes INTEGER NOT NULL DEFAULT 0
+        CHECK (death_save_successes BETWEEN 0 AND 3
+               AND (hp_current = 0 OR death_save_successes = 0))
+        """,
+        """
+        ALTER TABLE characters ADD COLUMN death_save_failures INTEGER NOT NULL DEFAULT 0
+        CHECK (death_save_failures BETWEEN 0 AND 3
+               AND (hp_current = 0 OR death_save_failures = 0))
+        """,
+    ),
 )
 
 

@@ -73,6 +73,56 @@ def test_max_hit_points(class_name, level, constitution, expected):
     assert rules.max_hit_points(class_name, level, constitution) == expected
 
 
+# --- Death saving throws -----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("natural", "saves", "expected"),
+    [
+        (10, (0, 0), (0, 1, 0)),
+        (9, (0, 0), (0, 0, 1)),
+        (19, (1, 2), (0, 2, 2)),
+        (10, (2, 2), (0, 3, 0)),
+        (2, (2, 2), (0, 2, 3)),
+        (1, (0, 0), (0, 0, 2)),
+        (1, (1, 2), (0, 1, 3)),
+        (20, (2, 2), (1, 0, 0)),
+    ],
+)
+def test_death_saves(natural, saves, expected):
+    assert rules.death_save(natural, *saves) == expected
+
+
+@pytest.mark.parametrize(
+    ("hit_points", "damage", "saves", "critical", "expected"),
+    [
+        (5, 5, (0, 0), False, (0, 0)),
+        (5, 5, (0, 0), True, (0, 0)),
+        (5, 14, (0, 0), False, (0, 0)),
+        # What is left over reaches the maximum of 10.
+        (5, 15, (0, 0), False, (0, 3)),
+        (0, 10, (2, 0), False, (0, 3)),
+        (0, 0, (1, 1), False, (1, 1)),
+        (0, 1, (1, 1), False, (1, 2)),
+        (0, 1, (1, 0), True, (1, 2)),
+        (0, 1, (1, 2), True, (1, 3)),
+        # Someone stable starts over.
+        (0, 1, (3, 0), False, (0, 1)),
+        (0, 1, (3, 0), True, (0, 2)),
+    ],
+)
+def test_damage_and_death_saves(hit_points, damage, saves, critical, expected):
+    after = rules.death_saves_after_damage(hit_points, damage, 10, *saves, critical=critical)
+    assert after == expected
+
+
+def test_condition_follows_from_the_saves():
+    cases = ((1, 0, 0), (0, 0, 0), (0, 2, 2), (0, 3, 0), (0, 2, 3))
+    assert [rules.condition(*case) for case in cases] == [
+        "up", "dying", "dying", "stable", "dead"
+    ]
+
+
 # --- Dice --------------------------------------------------------------------
 
 
