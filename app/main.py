@@ -18,7 +18,7 @@ from app.db.campaign_db import migrate_all
 from app.db.connection import open_db
 from app.errors import AppError
 from app.middleware import SecurityMiddleware, error_response
-from app.routers import auth, campaigns, game, pages, transfer
+from app.routers import auth, campaigns, characters, game, pages, rules, transfer
 from app.routers import settings as settings_router
 from app.services import auth_service, campaign_service
 
@@ -89,6 +89,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(campaigns.router)
     app.include_router(transfer.router)
     app.include_router(game.router)
+    app.include_router(characters.router)
+    app.include_router(rules.router)
     app.include_router(settings_router.router)
     app.include_router(pages.router)
     app.mount("/static", StaticFiles(directory=PROJECT_ROOT / "static"), name="static")

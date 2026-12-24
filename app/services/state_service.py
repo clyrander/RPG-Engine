@@ -77,6 +77,7 @@ def read_overview(conn: sqlite3.Connection) -> StateOut:
         ambience=state.ambience,
         items=[item.model_dump() for item in state.items],
         npcs=[npc.model_dump() for npc in state.npcs],
+        characters=[character_service.to_out(item) for item in state.characters or []],
         latest_journal_id=latest,
     )
 

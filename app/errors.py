@@ -47,6 +47,11 @@ class InvalidArchive(AppError):
     code = "invalid_archive"
 
 
+class InvalidCharacter(AppError):
+    status_code = 422
+    code = "invalid_character"
+
+
 class TooManyAttempts(AppError):
     status_code = 429
     code = "too_many_attempts"

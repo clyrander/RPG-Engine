@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from app.schemas.character import CharacterOut
 from app.schemas.common import Name, Note, StrictModel
 from app.schemas.state import MAX_AMOUNT, CurrencyDelta
 
@@ -103,6 +104,7 @@ class StateOut(BaseModel):
     ambience: str | None
     items: list[ItemOut]
     npcs: list[NpcOut]
+    characters: list[CharacterOut]
     # The newest entry by the Dungeon Master, so the page can tell when one is added.
     latest_journal_id: int | None
 

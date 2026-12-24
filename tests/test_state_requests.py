@@ -63,6 +63,17 @@ def test_invalid_requests_are_rejected(call, method, path, body):
         ("POST", "/journal", {"text": "Hi"}),
         ("PATCH", "/journal/99", {"text": "Hi"}),
         ("DELETE", "/journal/99", None),
+        (
+            "POST",
+            "/characters",
+            {
+                "name": "Mira",
+                "class_name": "Rogue",
+                "abilities": dict.fromkeys(("STR", "DEX", "CON", "INT", "WIS", "CHA"), 10),
+            },
+        ),
+        ("PATCH", "/characters/99", {"xp": 1}),
+        ("DELETE", "/characters/99", None),
     ],
 )
 def test_requests_need_a_session_and_an_available_campaign(game, call, method, path, body):

@@ -7,7 +7,7 @@ import sqlite3
 from collections.abc import Iterator
 from typing import Annotated
 
-from fastapi import Depends, Request
+from fastapi import Depends, Path, Request
 
 from app.config import Settings
 from app.db.connection import open_db
@@ -15,6 +15,8 @@ from app.errors import CampaignUnavailable, NotAuthenticated
 from app.services import auth_service, campaign_service
 
 SESSION_COOKIE = "rpg_session"
+
+RowId = Annotated[int, Path(ge=1, le=2**63 - 1)]
 
 
 def get_settings(request: Request) -> Settings:

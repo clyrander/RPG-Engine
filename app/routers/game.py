@@ -3,11 +3,11 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Path, Query, Response
+from fastapi import APIRouter, Depends, Query, Response
 
 from app.db.campaign_db import campaign_db_path
 from app.db.connection import open_db
-from app.dependencies import AvailableSlug, GlobalConn, SettingsDep, require_session
+from app.dependencies import AvailableSlug, GlobalConn, RowId, SettingsDep, require_session
 from app.schemas.game import (
     CoinChange,
     CoinsOut,
@@ -27,8 +27,6 @@ from app.services import campaign_service, log_service, state_service, turn_serv
 router = APIRouter(
     prefix="/api/campaigns/{slug}", tags=["game"], dependencies=[Depends(require_session)]
 )
-
-RowId = Annotated[int, Path(ge=1, le=2**63 - 1)]
 
 
 @router.get("/turns")

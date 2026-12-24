@@ -1,5 +1,8 @@
-"""A character sheet as it is stored. Imported campaigns and snapshots are untrusted, so
-everything read from a database goes through this model."""
+"""Character sheets: as stored, as edited by the player and as shown.
+
+Imported campaigns and snapshots are untrusted, so everything read from a database goes
+through Character.
+"""
 
 from __future__ import annotations
 
@@ -7,7 +10,7 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints, model_validator
 
-from app.schemas.common import Name, Note
+from app.schemas.common import Name, Note, StrictModel
 from app.services.rules_engine import ABILITIES, CLASSES, MAX_LEVEL, SKILLS
 
 MAX_XP = 10**9
@@ -60,11 +63,24 @@ AvatarPath = Annotated[
 ]
 
 
+Saves = Annotated[list[Ability], AfterValidator(_no_duplicates)]
+ArmorClass = Annotated[int, Field(ge=0, le=99)]
+MaxHitPoints = Annotated[int, Field(ge=1, le=MAX_HP)]
+Experience = Annotated[int, Field(ge=0, le=MAX_XP)]
+HitDice = Annotated[int, Field(ge=0, le=MAX_LEVEL)]
+Features = Annotated[list[Name], Field(max_length=MAX_ENTRIES)]
+# Used slots per spell level. How many there are follows from class and level.
+UsedSlots = dict[Annotated[int, Field(ge=1, le=9)], Annotated[int, Field(ge=0, le=9)]]
+
+
 class Spell(BaseModel):
     """The level is stored because spells outside the SRD are allowed. 0 is a cantrip."""
 
     name: Name
     level: Annotated[int, Field(ge=0, le=9)]
+
+
+Spells = Annotated[list[Spell], Field(max_length=MAX_ENTRIES)]
 
 
 class LevelChoice(BaseModel):
@@ -82,24 +98,19 @@ class Character(BaseModel):
     class_name: ClassName
     subclass: Name | None = None
     level: Level = 1
-    xp: Annotated[int, Field(ge=0, le=MAX_XP)] = 0
+    xp: Experience = 0
     hp_current: HitPoints
-    hp_max: Annotated[int, Field(ge=1, le=MAX_HP)]
+    hp_max: MaxHitPoints
     temp_hp: HitPoints = 0
-    ac: Annotated[int, Field(ge=0, le=99)] = 10
-    hit_dice_remaining: Annotated[int, Field(ge=0, le=MAX_LEVEL)]
+    ac: ArmorClass = 10
+    hit_dice_remaining: HitDice
     abilities: Abilities
     skill_proficiencies: Skills = Field(default_factory=list)
     expertise: Skills = Field(default_factory=list)
-    save_proficiencies: Annotated[list[Ability], AfterValidator(_no_duplicates)] = Field(
-        default_factory=list
-    )
-    unlocked_features: list[Name] = Field(default_factory=list, max_length=MAX_ENTRIES)
-    spells: list[Spell] = Field(default_factory=list, max_length=MAX_ENTRIES)
-    # Used slots per spell level. How many there are follows from class and level.
-    spell_slots_used: dict[
-        Annotated[int, Field(ge=1, le=9)], Annotated[int, Field(ge=0, le=9)]
-    ] = Field(default_factory=dict)
+    save_proficiencies: Saves = Field(default_factory=list)
+    unlocked_features: Features = Field(default_factory=list)
+    spells: Spells = Field(default_factory=list)
+    spell_slots_used: UsedSlots = Field(default_factory=dict)
     level_choices: list[LevelChoice] = Field(default_factory=list, max_length=MAX_ENTRIES)
     visual_prompt: Note = ""
     avatar_path: AvatarPath | None = None
@@ -114,3 +125,70 @@ class Character(BaseModel):
         if not set(self.expertise) <= set(self.skill_proficiencies):
             raise ValueError("Expertise needs proficiency in the same skill")
         return self
+
+
+# --- Requests and responses --------------------------------------------------
+
+
+class CharacterCreate(StrictModel):
+    """What the player chooses. The rules engine fills in the rest of the sheet."""
+
+    name: Name
+    role: Role = "pc"
+    class_name: ClassName
+    subclass: Name | None = None
+    level: Level = 1
+    abilities: Abilities
+    ac: ArmorClass = 10
+    skill_proficiencies: Skills = Field(default_factory=list)
+    expertise: Skills = Field(default_factory=list)
+    spells: Spells = Field(default_factory=list)
+    visual_prompt: Note = ""
+    trust_note: Note = ""
+
+
+class CharacterUpdate(StrictModel):
+    """Partial update; read with exclude_unset, so the defaults are never stored.
+
+    Class and level are left out: the rest of the sheet follows from them.
+    """
+
+    name: Name = ""
+    role: Role = "pc"
+    subclass: Name | None = None
+    xp: Experience = 0
+    hp_current: HitPoints = 0
+    hp_max: MaxHitPoints = 1
+    temp_hp: HitPoints = 0
+    ac: ArmorClass = 10
+    hit_dice_remaining: HitDice = 0
+    abilities: Abilities = Field(default_factory=dict)
+    skill_proficiencies: Skills = Field(default_factory=list)
+    expertise: Skills = Field(default_factory=list)
+    save_proficiencies: Saves = Field(default_factory=list)
+    unlocked_features: Features = Field(default_factory=list)
+    spells: Spells = Field(default_factory=list)
+    spell_slots_used: UsedSlots = Field(default_factory=dict)
+    visual_prompt: Note = ""
+    trust_note: Note = ""
+
+
+class SlotsOut(BaseModel):
+    current: int
+    max: int
+
+
+class CharacterOut(Character):
+    """A sheet together with the values the rules engine calculates from it."""
+
+    proficiency_bonus: int
+    ability_modifiers: dict[str, int]
+    skills: dict[str, int]
+    saves: dict[str, int]
+    spell_slots: dict[int, SlotsOut]
+    # None for classes that do not cast spells.
+    spell_attack: int | None
+    spell_save_dc: int | None
+    # None at the highest level.
+    next_level_xp: int | None
+    can_level_up: bool
