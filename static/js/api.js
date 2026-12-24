@@ -6,6 +6,9 @@ export class ApiError extends Error {
   }
 }
 
+/** Whether an error leaves open what the server did, unlike an answer from the app. */
+export const isUnclear = (error) => error.code === "network" || error.code === "unknown";
+
 /** Call the JSON API. A File or Blob body is sent as is; anything else as JSON. */
 export async function api(method, path, body) {
   const options = { method, headers: {} };

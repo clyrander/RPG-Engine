@@ -17,10 +17,11 @@ characters, coins, items and the journal.
 - Failed turns keep your text and can be retried, and a turn's changes apply only once
 - Undo the latest turn, or regenerate its answer with the same dice. The app asks first if
   that would also discard your own edits
+- Optional pictures of the story from ComfyUI, OpenRouter or an OpenAI-compatible server
 - Multiple campaigns, with zip export/import and Markdown or JSON story logs
 - Sign-in with optional two-factor authentication
 
-Still to come: rests and a combat tracker, scene images and ambient sound.
+Still to come: rests and a combat tracker, and ambient sound.
 See the [roadmap](rpg_engine_v2_architecture_roadmap_for_cline.md) for the plan and
 [ARCHITECTURE.md](ARCHITECTURE.md) for how the app is built.
 
@@ -51,6 +52,32 @@ machine running the app; for Ollama on that machine it is `http://localhost:1143
 
 Each turn sends the recent story and campaign state to your provider, which may charge
 for it.
+
+## Scene images
+
+Pictures are off until you choose a provider under **Settings → Scene images**. Then press
+**Illustrate** below a turn, or have one made after every turn. You can keep playing while
+a picture is made, and undoing or regenerating a turn removes its picture.
+
+A picture takes two steps. The prompt translator, a text model, describes the scene, and
+the image server draws it. Without a translator model of its own, the Dungeon Master's
+model is used. Write what characters look like under **Appearance** on their sheets, in
+English, so that they look the same in every picture.
+
+**ComfyUI:**
+
+1. Set the address, normally `http://localhost:8188`, and save. If ComfyUI runs on another
+   computer, start it with `--listen`, and only on a network you trust.
+2. Press **Load model list** and choose a checkpoint. The default workflow is for SDXL
+   models. For Pony models, start every prompt with `score_9, score_8_up, score_7_up`.
+3. To use your own workflow, export it with **Export (API)** and paste it under
+   **Workflow**. Replace the prompt text with `%prompt%`. You can also use
+   `%negative_prompt%`, `%seed%`, `%width%`, `%height%` and `%model%`, always in quotes.
+   It needs a Save Image or Preview Image node.
+
+**OpenRouter** uses the same API key as the text models, and pictures may cost money. The
+**custom** provider needs a server with `/images/generations`. Neither uses the negative
+prompt. Leave the size empty unless the model accepts one in pixels.
 
 ## Network setups
 
@@ -134,8 +161,8 @@ Firewall the app's port so that only the proxy can reach it.
 
 ## Environment variables
 
-Set these in the environment or in `.env`; the environment wins. The LLM provider, API
-keys and models are set on the Settings page instead.
+Set these in the environment or in `.env`; the environment wins. The LLM and image
+providers, API keys and models are set on the Settings page instead.
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -155,8 +182,9 @@ Run one process only. Locks and startup state are held in memory.
 - **Full backup:** stop the app and copy the whole data directory. Keep the copy private:
   `global.db` contains your **unencrypted API keys**, the password hash and the 2FA
   secret. So do the copies of it in `data/backups/`.
-- **One campaign:** use Export. It contains the story and your private notes, but no API
-  keys. Imports always create a new campaign.
+- **One campaign:** use Export. It contains the story, its pictures and your private notes,
+  but no API keys. Imports always create a new campaign. Many pictures can make the file
+  larger than `RPG_MAX_UPLOAD_MB`, which then has to be raised before importing it.
 - **Before migrations:** the old database is copied to `data/backups/`. These copies
   are never deleted automatically.
 - **Deleted campaigns:** they stay in `data/trash/` until you remove them.
@@ -188,7 +216,7 @@ EOF
 .venv/bin/python -m pytest
 ```
 
-The tests use a fake LLM provider, so they need no API key and cost nothing.
+The tests use fake LLM and image servers, so they need no API key and cost nothing.
 
 ## License
 

@@ -1,9 +1,10 @@
-import { api, runAction, showMessage } from "./api.js";
+import { api, isUnclear, runAction, showMessage } from "./api.js";
 import { renderTurn, showClasses } from "./bubbles.js";
 import { setUpCoins, showCoins } from "./coins.js";
 import { sendWithConsent } from "./consent.js";
 import { actions, button } from "./dom.js";
 import { setUpDrawers, showDrawerState } from "./drawers.js";
+import { illustrateNew, removeScene, sceneFor, setUpImages } from "./images.js";
 import { showReplacedEntry } from "./journal.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -54,6 +55,7 @@ function showTurns(turns, { atStart = false, onRetry = retry } = {}) {
     elements.get(turn.client_turn_id)?.remove();
     const node = renderTurn(turn, onRetry);
     if (turn.id) node.dataset.turnId = turn.id;
+    if (turn.status === "complete") node.append(sceneFor(turn));
     elements.set(turn.client_turn_id, node);
     playerTexts.set(turn.client_turn_id, turn.player_text);
     return node;
@@ -68,6 +70,7 @@ function removeTurn(id) {
   elements.get(id)?.remove();
   elements.delete(id);
   playerTexts.delete(id);
+  removeScene(id);
   $("#empty").hidden = elements.size > 0;
 }
 
@@ -111,8 +114,6 @@ function showTurn(turnId) {
 
 const fetchLatest = () => api("GET", `${turnsUrl}?limit=50`);
 const isPending = (page) => page.turns.at(-1)?.status === "pending";
-/** Whether an error leaves open what the server did, unlike an answer from the app. */
-const isUnclear = (error) => error.code === "network" || error.code === "unknown";
 
 /** Wait for a turn this page is not itself waiting for, for example after a reload. */
 async function waitForAnswer() {
@@ -129,6 +130,7 @@ async function waitForAnswer() {
     if (isPending(page)) continue;
     syncTurns(page);
     reveal(page.turns.at(-1)?.client_turn_id);
+    illustrateNew(page.turns.at(-1)?.client_turn_id);
     return;
   }
 }
@@ -203,6 +205,7 @@ function play(id, text) {
       setBusy(false);
     }
     reveal(id);
+    illustrateNew(id);
     await refreshState();
   });
 }
@@ -289,7 +292,10 @@ function regenerate(id, turn, warning) {
     } finally {
       setBusy(false);
     }
-    if (sent) reveal(newId);
+    if (sent) {
+      reveal(newId);
+      illustrateNew(newId);
+    }
     await refreshState();
     if (sent) await showReplacedEntry(Number(elements.get(newId)?.dataset.turnId));
   });
@@ -365,7 +371,12 @@ $("#log-json").href = `${campaignUrl}/log?format=json`;
 run(async () => {
   // Send stays locked if loading fails.
   setBusy(true);
-  const [campaign, page] = await Promise.all([api("GET", campaignUrl), fetchLatest()]);
+  const [campaign, settings, page] = await Promise.all([
+    api("GET", campaignUrl),
+    api("GET", "/api/settings"),
+    fetchLatest(),
+  ]);
+  setUpImages(campaignUrl, settings);
   $("#campaign-name").textContent = campaign.display_name;
   $("#campaign-name").title = campaign.display_name; // the header may cut it short
   document.title = `${campaign.display_name} · RPG Engine`;

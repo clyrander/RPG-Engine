@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import re
+from typing import get_args
 
 import pytest
 
 from app.schemas.character import CharacterCreate, CharacterUpdate
+from app.schemas.settings import ImageProvider, SettingsUpdate
 from app.services.rules_engine import ABILITIES, CLASSES
 from app.services.state_service import AMBIENCE_TRACKS
 
@@ -39,7 +41,7 @@ def test_game_page_needs_a_session_and_a_campaign(client):
     assert not re.search(r"<style|\sstyle=|\son\w+=|<script(?![^>]*\ssrc=)", html)
     # These must include every module that app.js loads.
     scripts = ("app", "api", "bubbles", "characterform", "characters", "coins", "dom")
-    scripts += ("consent", "drawers", "journal", "levelup", "rules")
+    scripts += ("consent", "drawers", "images", "journal", "levelup", "rules")
     for script in (f"{name}.js" for name in scripts):
         response = client.get(f"/static/js/{script}")
         assert response.status_code == 200
@@ -62,6 +64,16 @@ def test_character_form_has_every_field(client):
     for ability in ABILITIES:
         assert {f"ability-{ability}", f"save-{ability}", f"increase-{ability}"} <= names
     assert {"feat", "own_feat"} <= names
+
+
+def test_settings_form_has_every_setting(client):
+    html = client.get("/settings").text
+    script = client.get("/static/js/settings.js").text
+    for name in SettingsUpdate.model_fields:
+        assert f'name="{name}"' in html, name
+        assert f'"{name}"' in script, name
+    for provider in get_args(ImageProvider):
+        assert f'<option value="{provider}">' in html
 
 
 def test_fonts_are_self_hosted_with_their_licences(anon):

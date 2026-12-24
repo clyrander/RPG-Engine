@@ -24,8 +24,46 @@
     </section>
 
     <section class="card stack">
+      <h2>Scene images</h2>
+      <p class="muted small">Pictures of the story, shown below each turn.</p>
+      <label>Provider
+        <select name="image_provider">
+          <option value="disabled">Off</option>
+          <option value="comfyui">ComfyUI</option>
+          <option value="openrouter">OpenRouter</option>
+          <option value="custom">Custom (OpenAI-compatible)</option>
+        </select>
+      </label>
+      <label data-providers="comfyui">ComfyUI address <input name="comfyui_base_url" type="url" maxlength="500" placeholder="http://localhost:8188"></label>
+      <label data-providers="custom">Base URL <input name="image_base_url" type="url" maxlength="500" placeholder="http://localhost:8080/v1"></label>
+      <label data-providers="custom">API key (optional) <input name="image_api_key" type="password" maxlength="512" autocomplete="new-password"></label>
+      <div class="actions" data-providers="custom"><button type="button" class="danger" data-remove-key="image_api_key" hidden>Remove saved key</button></div>
+      <p class="muted small" data-providers="openrouter">Uses the OpenRouter API key below. Each picture may cost money.</p>
+      <label data-providers="comfyui openrouter custom">Model <input name="image_model" maxlength="200" list="image-models" autocapitalize="none" spellcheck="false"></label>
+      <datalist id="image-models"></datalist>
+      <div class="actions" data-providers="comfyui openrouter custom"><button type="button" data-models="image">Load model list</button></div>
+      <p class="muted small" data-providers="comfyui custom">Save the address before loading the list.</p>
+      <label data-providers="comfyui openrouter custom">When to make them
+        <select name="image_mode">
+          <option value="manual">When I press Illustrate</option>
+          <option value="automatic">After every turn</option>
+        </select>
+      </label>
+      <label data-providers="comfyui openrouter custom">Size <input name="image_size" maxlength="9" pattern="[1-9][0-9]{2,3}[xX][1-9][0-9]{2,3}" title="Width and height in pixels, such as 1216x832" placeholder="Default" autocapitalize="none"></label>
+      <label data-providers="comfyui openrouter custom">Start every prompt with <textarea name="image_prompt_prefix" rows="2" maxlength="4000" placeholder="For Pony models: score_9, score_8_up, score_7_up" autocapitalize="none" spellcheck="false"></textarea></label>
+      <label data-providers="comfyui">Negative prompt <textarea name="image_negative_prompt" rows="2" maxlength="4000" autocapitalize="none" spellcheck="false"></textarea></label>
+      <details data-providers="comfyui">
+        <summary>Workflow</summary>
+        <div class="stack">
+          <p class="muted small">To use your own, export it from ComfyUI with Export (API) and paste it here. Put %prompt% where the prompt goes. You can also use %negative_prompt%, %seed%, %width%, %height% and %model%, in quotes. Empty it and save to get the default back.</p>
+          <textarea name="comfyui_workflow" class="code" rows="16" maxlength="200000" aria-label="Workflow" autocapitalize="none" spellcheck="false"></textarea>
+        </div>
+      </details>
+    </section>
+
+    <section class="card stack">
       <h2>Image prompt translator</h2>
-      <p class="muted small">Used for scene images in a later version. It can run on a different provider than the Dungeon Master.</p>
+      <p class="muted small">Turns the scene into a prompt for the picture. Without a model here, the Dungeon Master's provider and model are used.</p>
       <label>Provider
         <select name="prompt_translator_provider">
           <option value="openrouter">OpenRouter</option>
@@ -35,6 +73,13 @@
       <label>Model <input name="prompt_translator_model" maxlength="200" list="prompt-translator-models" autocapitalize="none" spellcheck="false"></label>
       <datalist id="prompt-translator-models"></datalist>
       <div class="actions"><button type="button" data-models="prompt_translator">Load model list</button></div>
+      <details>
+        <summary>Instructions</summary>
+        <div class="stack">
+          <p class="muted small">What the translator is told to do. Empty it and save to get the default back.</p>
+          <textarea name="prompt_translator_instructions" rows="12" maxlength="4000" aria-label="Instructions"></textarea>
+        </div>
+      </details>
     </section>
 
     <section class="card stack">

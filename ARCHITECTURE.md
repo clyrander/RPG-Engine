@@ -1,7 +1,7 @@
 # Architecture
 
 The [roadmap](rpg_engine_v2_architecture_roadmap_for_cline.md) describes all phases.
-This file describes what is built: **Phases 0 to 3**, with Undo and Regenerate.
+This file describes what is built: **Phases 0 to 4**, with Undo and Regenerate.
 
 ## Principle
 
@@ -22,6 +22,7 @@ and everything about monsters, as they have no sheets.
 | `app/schemas/` | Request, response, manifest, LLM reply and state models |
 | `app/db/` | Connections, migrations, campaign registry, settings and paths |
 | `app/data/srd_5e.json` | D&D 5e tables from the SRD 5.2.1 |
+| `app/data/comfyui_sdxl.json` | The default ComfyUI workflow |
 | `templates/`, `static/` | Page shells and plain JavaScript using the API |
 
 Playing a turn uses these services:
@@ -29,13 +30,23 @@ Playing a turn uses these services:
 | Service | Responsibility |
 |---|---|
 | `turn_service` | Runs the turn and stores the result |
-| `prompt_service` | Builds the prompt; no database or network access |
+| `prompt_service` | Builds the prompts; no database or network access |
 | `llm_service` | HTTP client for OpenAI-compatible APIs |
 | `llm_parser` | Turns the raw reply into messages and state changes |
 | `state_service` | Reads state, applies changes and player edits, takes and restores snapshots |
 | `party_service` | Calculates the party's checks; applies damage, spell slots and XP |
 | `settings_service` | Provider settings and API keys |
 | `log_service` | Markdown and JSON story logs |
+
+Scene images use these:
+
+| Service | Responsibility |
+|---|---|
+| `illustration_service` | Makes the picture of a turn, from its text to the stored file |
+| `image_service` | HTTP clients for OpenAI-compatible image APIs and ComfyUI |
+| `comfyui_workflow` | Checks workflows and fills in their placeholders |
+| `scene_image_service` | Stores, finds and removes the files and their rows |
+| `image_files` | Recognises PNG, JPEG and WebP by content |
 
 Characters use these:
 
@@ -51,7 +62,7 @@ Characters use these:
 ```text
 data/
 ├── global.db              registry, admin, sessions, settings
-├── campaigns/<slug>/      campaign.db and assets/
+├── campaigns/<slug>/      campaign.db and assets/, with pictures in assets/scenes/
 ├── backups/               copies made before migrations
 ├── trash/                 deleted campaigns with registry.json
 └── tmp/                   staging; emptied at startup
@@ -64,8 +75,8 @@ data/
 - Directories are `0700` and databases `0600`. API keys are stored unencrypted in
   `global.db`, protected by those permissions and masked by the API.
 - `campaign.db` holds `turns`, `messages`, `campaign_state` (coins, combat, ambience),
-  `inventory_items`, `npcs`, `journal_entries` and `characters`. These tables are
-  `STRICT`.
+  `inventory_items`, `npcs`, `journal_entries`, `characters` and `scene_images`. These
+  tables are `STRICT`.
 - Items, NPCs and characters are matched by `name_key`, folded in Python because SQLite's
   `NOCASE` ignores letters such as å, ä and ö.
 
@@ -115,6 +126,42 @@ data/
 - Resending a finished request returns the new turn. While it is being played, it gets a
   409.
 
+## Scene images
+
+1. Check the settings and reserve the turn's picture in memory. A second request gets a
+   409 with the code `image_in_progress`.
+2. The prompt translator turns the scene into an English prompt. It gets the turn, some of
+   the one before it, and the `visual_prompt` of the characters present.
+3. `image_service` makes the picture, with the player's prefix before the prompt.
+4. Write the file, then save its row in a transaction that checks the turn still exists.
+
+- A picture is always a request of its own, after the turn is saved, so it can never fail
+  or delay a turn. In automatic mode the page sends that request.
+- The campaign is not reserved, so the player can go on playing, undo the turn or delete
+  the campaign. The picture is then dropped, though it may have been billed.
+- A turn has at most one picture. The old one is kept until its replacement is saved.
+- Undo and Regenerate remove the row in their transaction and the file after the commit.
+  **Consequence:** a crash can leave a file without a row, never the reverse. Startup
+  removes such files, but only those with a name the app made.
+- Files are named at random, because SQLite reuses turn ids. A new picture has a new
+  address, so browsers may cache them forever.
+- The player's own character always counts as present. Others do if the turn has their name
+  or a part of it with at least four letters.
+- `clean_prompt()` removes what small models add, such as `<think>` blocks. That names are
+  left out of the prompt is only an instruction to the translator.
+
+### Image servers
+
+- `openrouter` and `custom` use `POST /images/generations`. A link in the reply is only
+  followed to the configured server, or a reply could make the app request any address.
+- `comfyui` posts the workflow to `/prompt`, polls `/history/{prompt_id}` and fetches the
+  file from `/view`. A saved image is preferred to a preview. After five minutes it gives
+  up and removes the workflow from the queue, but never stops one that is running.
+- Placeholders are filled in after the workflow is parsed, so a prompt cannot change its
+  structure. One that is a whole value keeps its type, as the seed must be a number.
+- Nothing is retried, as a picture may have been billed already. Replies are limited in
+  size, and only PNG, JPEG and WebP are accepted, recognised by content.
+
 ## State and player edits
 
 - `GET /state` returns everything around the story except the journal, which can be long
@@ -159,6 +206,7 @@ data/
 |---|---|
 | `app.js` | Plays turns, fetches the state and connects the parts |
 | `bubbles.js` | Renders a turn |
+| `images.js` | The picture below a turn: shows it, asks for it and waits for it |
 | `coins.js` | Coin badge and dialog |
 | `consent.js` | Asks before undoing discards the player's own edits |
 | `drawers.js` | The drawer, the inventory and the people met |
@@ -178,6 +226,10 @@ data/
   back in the text field.
 - If the connection is lost during Regenerate, Retry repeats that request with the same
   new id. `POST /turns` could add a turn without replacing the old one.
+- A picture's area is kept when its turn is rendered again, so one being made is not
+  forgotten. After a reload or a lost connection, `image_pending` says whether to wait.
+- Pictures change the height of turns, so `keepPlace()` in `images.js` keeps the text being
+  read in place when one above it changes.
 - `--visible-height` follows `visualViewport`, because iOS lays the keyboard over the page
   without changing `100dvh`.
 - `body[data-ambience]` tints the background. A new track in
@@ -217,14 +269,19 @@ that cannot be read shows its own text or a placeholder, and still uses up a rol
 A request is retried once after a failed connection or a 429, 500, 502 or 503. Timeouts
 are not retried, because the answer may already have been billed.
 
-## LLM settings
+## Provider settings
 
 - API keys are write-only: responses say whether one is saved and show at most its last
   four characters.
-- Changing the custom provider's scheme, host or port removes its key unless a new one is
-  sent with it, so a key never reaches another server. Redirects are not followed.
+- Changing the scheme, host or port of the custom provider or the custom image server
+  removes its key unless a new one is sent with it, so a key never reaches another server.
+  Redirects are not followed.
 - Provider error text is never passed on, as it may repeat the request.
-- The prompt translator has its own provider and model, unused until Phase 4.
+- The prompt translator has its own provider and model. Without a model, the Dungeon
+  Master's provider and model are used.
+- The translator's instructions and the ComfyUI workflow have built-in texts. They are not
+  stored while unchanged, so a better default reaches everyone, and saving an empty text
+  restores them.
 
 ## Migrations
 
@@ -248,7 +305,8 @@ rules out triggers and views. **Consequence:** changing the text of a shipped
 migration, even its whitespace, makes older exports fail to import.
 
 After migrating, every character sheet is validated, as the schema cannot check its JSON.
-One invalid sheet rejects the archive.
+One invalid sheet rejects the archive. So does an invalid row in `scene_images`, but a row
+whose file is missing is only dropped, as a lost picture should not cost the whole story.
 
 The upload is a raw request body rather than a form, so the session is checked before
 anything is written to disk.
@@ -281,6 +339,8 @@ Errors look like `{"error": {"code": "...", "message": "..."}}`. Everything unde
 | `POST /api/campaigns/{slug}/turns` | Play or retry a turn; waits for the answer |
 | `POST /api/campaigns/{slug}/turns/{client_turn_id}/undo` | Undo the latest completed turn |
 | `POST /api/campaigns/{slug}/turns/{client_turn_id}/regenerate` | Replace the latest completed turn; waits for the answer |
+| `POST /api/campaigns/{slug}/turns/{client_turn_id}/image` | Make or replace a turn's picture; waits for it |
+| `GET /api/campaigns/{slug}/scene-images/{filename}` | The picture itself |
 | `GET /api/campaigns/{slug}/state` | Coins, items, NPCs, characters, ambience, newest DM journal id, turn that can be undone |
 | `POST /api/campaigns/{slug}/coins` | Add coins, or remove with negative amounts |
 | `POST /api/campaigns/{slug}/items` | Add an item |
@@ -292,5 +352,6 @@ Errors look like `{"error": {"code": "...", "message": "..."}}`. Everything unde
 | `GET`, `POST /api/campaigns/{slug}/characters/{id}/level-up` | Choices for the next level; apply them |
 | `GET /api/rules/dnd5e` | Classes, skills, feats and spells from the SRD |
 | `GET /api/campaigns/{slug}/log` | Story log, `format=md` or `json` |
-| `GET`, `PATCH /api/settings` | LLM settings with masked keys |
-| `GET /api/settings/models` | Models offered by `provider` |
+| `GET`, `PATCH /api/settings` | LLM and image settings with masked keys |
+| `GET /api/settings/models` | Text models offered by `provider` |
+| `GET /api/settings/image-models` | Image models offered by `provider` |

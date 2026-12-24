@@ -118,6 +118,9 @@ input, select, textarea {
   font: inherit;
 }
 
+textarea { resize: vertical; }
+.code { font: .8rem/1.4 ui-monospace, monospace; }
+
 button, .button {
   min-height: 2.75rem;
   padding: .5rem 1rem;
@@ -267,6 +270,32 @@ button:disabled { opacity: .55; cursor: wait; }
 .turn > .actions { justify-content: end; }
 .turn > .actions button { min-height: 2.25rem; padding: .25rem .75rem; color: var(--muted); font-size: .875rem; }
 
+/* The picture of a turn. The frame holds its place until it is there; see images.js. */
+.scene { --scene-height: min(36rem, 65dvh); display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: .5rem; }
+.scene-link { display: block; border-radius: .75rem; }
+.scene-link img {
+  display: block;
+  max-width: 100%;
+  max-height: var(--scene-height);
+  border: 1px solid var(--brass-soft);
+  border-radius: .75rem;
+  box-shadow: var(--shadow);
+}
+.scene-frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: var(--scene-height);
+  max-height: 66vw;
+  overflow: hidden;
+  border: 1px dashed var(--border);
+  border-radius: .75rem;
+}
+.scene-frame > img { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: contain; }
+.scene > button { justify-self: end; min-height: 2.25rem; padding: .25rem .75rem; color: var(--muted); font-size: .875rem; }
+.scene > .error { overflow-wrap: anywhere; text-align: center; }
+
 .loading { color: var(--brass); font-style: italic; text-align: center; animation: glow 2s ease-in-out infinite; }
 @keyframes glow { 50% { opacity: .4; } }
 @media (prefers-reduced-motion: reduce) {
@@ -407,5 +436,5 @@ progress::-moz-progress-bar { background: #a8503c; }
 /* Fingers need larger targets than a mouse. */
 @media (pointer: coarse) {
   .game .topbar button { min-height: 2.75rem; min-width: 2.75rem; }
-  .entry .actions button, .turn > .actions button { min-height: 2.75rem; }
+  .entry .actions button, .turn > .actions button, .scene > button { min-height: 2.75rem; }
 }
