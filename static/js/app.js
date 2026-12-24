@@ -213,16 +213,18 @@ function retry(turn) {
 
 // --- Undoing and regenerating -----------------------------------------------
 
-/** After a failed undo, show what the server has. Returns whether the turn is gone, as an
- *  earlier request can have worked although its answer was lost. */
+/** After a failed undo, show what the server has. Returns whether the turn was undone, as
+ *  an earlier request can have worked although its answer was lost. */
 async function recoverUndo(id, error) {
   if (error.status === 401) throw error;
   const page = await fetchLatest();
   syncTurns(page);
   const gone = !page.turns.some((turn) => turn.client_turn_id === id);
-  if (!gone) showMessage(status, error.message);
+  // During a turn, it is gone because another tab is regenerating it.
+  const undone = gone && error.code !== "turn_in_progress";
+  if (!undone) showMessage(status, error.message);
   if (isPending(page)) await waitForAnswer();
-  return gone;
+  return undone;
 }
 
 function undo({ client_turn_id: id, warning }) {

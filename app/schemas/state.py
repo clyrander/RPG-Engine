@@ -111,7 +111,8 @@ class JournalEntry(BaseModel):
 
 
 class CampaignState(BaseModel):
-    """The complete mutable state, also stored as JSON in turns.state_before."""
+    """The complete mutable state. Turns store it as JSON in state_before and state_after,
+    with an empty journal."""
 
     total_cp: int = 0
     in_combat: bool = False

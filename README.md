@@ -15,10 +15,12 @@ characters, coins, items and the journal.
 - A tavern look for phones and desktops, tinted by where the story takes place
 - OpenRouter, or any OpenAI-compatible server such as Ollama, LM Studio or llama.cpp
 - Failed turns keep your text and can be retried, and a turn's changes apply only once
+- Undo the latest turn, or regenerate its answer with the same dice. The app asks first if
+  that would also discard your own edits
 - Multiple campaigns, with zip export/import and Markdown or JSON story logs
 - Sign-in with optional two-factor authentication
 
-Still to come: undo, rests and a combat tracker, scene images and ambient sound.
+Still to come: rests and a combat tracker, scene images and ambient sound.
 See the [roadmap](rpg_engine_v2_architecture_roadmap_for_cline.md) for the plan and
 [ARCHITECTURE.md](ARCHITECTURE.md) for how the app is built.
 

@@ -1,7 +1,7 @@
 # Architecture
 
 The [roadmap](rpg_engine_v2_architecture_roadmap_for_cline.md) describes all phases.
-This file describes what is built: **Phases 0 to 3**.
+This file describes what is built: **Phases 0 to 3**, with Undo and Regenerate.
 
 ## Principle
 
@@ -118,9 +118,9 @@ data/
 ## State and player edits
 
 - `GET /state` returns everything around the story except the journal, which can be long
-  and is paged. The page fetches it on load, after each turn and after edits to coins,
-  items or characters.
-  It is not part of the turn response, so resending a turn still returns the same answer.
+  and is paged. The page fetches it on load, after each turn or undo and after edits to
+  coins, items or characters. It is not part of the turn response, so resending a turn
+  still returns the same answer.
 - Coins are stored as one number, `total_cp`. Python splits it into pp, gp, sp and cp and
   builds the badge text.
 - Edits go through `campaign_service.editing()`, which holds the lock that deleting a

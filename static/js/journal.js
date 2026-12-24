@@ -42,7 +42,7 @@ function markSeen(id) {
 export function showLatestEntry(id) {
   const changed = (id ?? 0) !== latestId;
   latestId = id ?? 0;
-  // Ids start over if a deleted campaign's address is used again.
+  // Ids are reused after an undo, or if a deleted campaign's address is used again.
   if (latestId < seenId()) markSeen(latestId);
   updateNews();
   if (changed && isShowing()) openJournal();
