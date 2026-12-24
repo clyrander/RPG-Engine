@@ -12,7 +12,7 @@ from starlette.background import BackgroundTask
 
 from app.dependencies import AvailableSlug, GlobalConn, SettingsDep, require_session
 from app.routers.campaigns import to_response
-from app.schemas.campaigns import CampaignOut
+from app.schemas.campaigns import ImportOut
 from app.services import export_service
 
 router = APIRouter(
@@ -36,7 +36,7 @@ def export_campaign(
 @router.post("/import", status_code=201)
 async def import_campaign(
     request: Request, conn: GlobalConn, settings: SettingsDep
-) -> CampaignOut:
+) -> ImportOut:
     """Import a zip sent as the raw request body.
 
     A multipart form would be parsed before the session check, letting anonymous
@@ -48,9 +48,10 @@ async def import_campaign(
         with os.fdopen(handle, "wb") as output:
             async for chunk in request.stream():
                 output.write(chunk)
-        campaign = await run_in_threadpool(
+        campaign, was_mature = await run_in_threadpool(
             export_service.import_campaign, conn, settings, upload
         )
     finally:
         upload.unlink(missing_ok=True)
-    return to_response(request, campaign)
+    imported = to_response(request, campaign)
+    return ImportOut(**imported.model_dump(), mature_turned_off=was_mature)

@@ -8,6 +8,7 @@ from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringCo
 
 from app.schemas.character import MAX_HP, Character
 from app.schemas.common import LlmModel, Name, Note
+from app.schemas.relationship import Relationship, RelationshipUpdates
 from app.services.rules_engine import parse_dice
 
 MAX_AMOUNT = 1_000_000
@@ -38,7 +39,6 @@ class ItemChange(LlmModel):
 
 class NpcUpdate(LlmModel):
     name: Name
-    disposition_delta: Annotated[int, Field(ge=-200, le=200)] = 0
     note: Note | None = None
 
 
@@ -86,6 +86,7 @@ class StateChanges(LlmModel):
     remove_items: Items = Field(default_factory=list)
     journal_entry: JournalText | None = None
     npc_updates: list[NpcUpdate] = Field(default_factory=list)
+    relationship_updates: RelationshipUpdates = Field(default_factory=list)
     in_combat: bool | None = None
     ambience: str | None = None
     hp_changes: list[HpChange] = Field(default_factory=list)
@@ -111,7 +112,8 @@ class Npc(BaseModel):
     id: int
     name: str
     name_key: str
-    disposition: int
+    # Only used by snapshots from before relationships existed.
+    disposition: int = 0
     note: str
 
 
@@ -134,3 +136,5 @@ class CampaignState(BaseModel):
     journal: list[JournalEntry]
     # None only in snapshots made before characters existed.
     characters: list[Character] | None = None
+    # None only in snapshots made before migration v7, until they are loaded.
+    relationships: list[Relationship] | None = None

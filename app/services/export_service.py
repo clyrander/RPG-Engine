@@ -26,7 +26,12 @@ from app.db.connection import connect, open_db, snapshot, utc_now
 from app.db.migrations import CAMPAIGN_MIGRATIONS, schema_version
 from app.errors import InvalidArchive, MigrationError
 from app.schemas.campaigns import ExportManifest
-from app.services import campaign_service, character_service, scene_image_service
+from app.services import (
+    campaign_service,
+    character_service,
+    relationship_service,
+    scene_image_service,
+)
 from app.services.image_files import IMAGE_EXTENSIONS, SIGNATURE_BYTES, image_matches
 
 logger = logging.getLogger(__name__)
@@ -65,6 +70,7 @@ def export_campaign(conn: sqlite3.Connection, settings: Settings, slug: str) -> 
                 display_name=campaign["display_name"],
                 description=campaign["description"],
                 system_tag=campaign["system_tag"],
+                mature=campaign["mature"],
                 exported_at=utc_now(),
                 schema_version=version,
             )
@@ -247,6 +253,15 @@ def _check_characters(path: Path) -> None:
         raise InvalidArchive("The campaign contains an invalid character") from exc
 
 
+def _check_relationships(path: Path) -> None:
+    """The schema cannot check names and texts, and a bad one would break every turn."""
+    try:
+        with open_db(path) as conn:
+            relationship_service.check_all(conn)
+    except (ValueError, sqlite3.Error) as exc:
+        raise InvalidArchive("The campaign contains an invalid relationship") from exc
+
+
 def _check_scene_images(campaign: Path) -> None:
     """The schema cannot check filenames, which must not point outside the folder."""
     try:
@@ -257,8 +272,12 @@ def _check_scene_images(campaign: Path) -> None:
 
 def import_campaign(
     conn: sqlite3.Connection, settings: Settings, upload: Path
-) -> dict[str, Any]:
-    """Validate, migrate and install an uploaded zip as a new campaign."""
+) -> tuple[dict[str, Any], bool]:
+    """Validate, migrate and install an uploaded zip as a new campaign.
+
+    Mature content is a choice for the player to make, so it is always off in the new
+    campaign. Also returns whether it was on in the old one.
+    """
     with campaign_service.staging_dir(settings) as staging:
         staged = staging / "campaign"
         (staged / ASSETS_DIRNAME).mkdir(mode=0o700, parents=True)
@@ -286,9 +305,10 @@ def import_campaign(
         except MigrationError as exc:
             raise InvalidArchive("The campaign database could not be upgraded") from exc
         _check_characters(staged / DB_FILENAME)
+        _check_relationships(staged / DB_FILENAME)
         _check_scene_images(staged)
 
-        return campaign_service.install(
+        campaign = campaign_service.install(
             conn,
             settings,
             staged,
@@ -296,4 +316,6 @@ def import_campaign(
             display_name=manifest.display_name,
             description=manifest.description,
             system_tag=manifest.system_tag,
+            mature=False,
         )
+        return campaign, manifest.mature

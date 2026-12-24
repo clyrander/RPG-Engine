@@ -24,7 +24,7 @@ def test_coins_are_split_and_labelled(total_cp, coins, label):
 def test_state_of_a_new_campaign(call):
     state = call("GET", "/state")
     assert state["coins"]["label"] == "0s"
-    assert (state["items"], state["npcs"]) == ([], [])
+    assert (state["items"], state["npcs"], state["relationships"]) == ([], [], [])
     assert (state["ambience"], state["latest_journal_id"], state["undo"]) == (None, None, None)
 
 
@@ -33,7 +33,7 @@ def test_state_follows_the_turns(game, call):
         "A purse!",
         currency_delta={"gp": 5},
         add_items=[{"name": "Rope", "quantity": 2, "note": "Hemp"}],
-        npc_updates=[{"name": "Mira", "disposition_delta": 10, "note": "Smith"}],
+        npc_updates=[{"name": "Mira", "note": "Smith"}],
         journal_entry="Found a purse",
         ambience="tavern",
     )
@@ -42,7 +42,7 @@ def test_state_follows_the_turns(game, call):
     (item,), (npc,) = state["items"], state["npcs"]
     assert state["coins"]["label"] == "5g"
     assert item == {"id": item["id"], "name": "Rope", "quantity": 2, "note": "Hemp"}
-    assert npc == {"id": npc["id"], "name": "Mira", "disposition": 10, "note": "Smith"}
+    assert npc == {"id": npc["id"], "name": "Mira", "name_key": "mira", "note": "Smith"}
     assert state["ambience"] == "tavern"
 
     (entry,) = call("GET", "/journal")["entries"]

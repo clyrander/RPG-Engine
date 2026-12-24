@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.schemas.character import CharacterOut
 from app.schemas.common import Name, Note, StrictModel
+from app.schemas.relationship import RelationshipOut
 from app.schemas.scene_image import TurnImageOut
 from app.schemas.state import MAX_AMOUNT, CurrencyDelta
 
@@ -117,7 +118,7 @@ class ItemOut(BaseModel):
 class NpcOut(BaseModel):
     id: int
     name: str
-    disposition: int
+    name_key: str
     note: str
 
 
@@ -129,6 +130,7 @@ class StateOut(BaseModel):
     ambience: str | None
     items: list[ItemOut]
     npcs: list[NpcOut]
+    relationships: list[RelationshipOut]
     characters: list[CharacterOut]
     # The newest entry by the Dungeon Master, so the page can tell when one is added.
     latest_journal_id: int | None

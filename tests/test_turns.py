@@ -45,7 +45,7 @@ def test_turn_is_saved_with_messages_and_state(game, db):
 
     with transaction(db):
         state_service.roll_back(db, turn["id"])
-    empty = CampaignState(items=[], npcs=[], journal=[], characters=[])
+    empty = CampaignState(items=[], npcs=[], journal=[], characters=[], relationships=[])
     assert state_service.read_state(db) == empty
 
 

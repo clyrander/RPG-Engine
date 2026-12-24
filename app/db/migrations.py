@@ -59,6 +59,12 @@ GLOBAL_MIGRATIONS: tuple[Migration, ...] = (
         "CREATE INDEX idx_login_attempts ON login_attempts (client_ip, attempted_at)",
         "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
     ),
+    (
+        """
+        ALTER TABLE campaigns ADD COLUMN mature INTEGER NOT NULL DEFAULT 0
+        CHECK (mature IN (0, 1))
+        """,
+    ),
 )
 
 CAMPAIGN_MIGRATIONS: tuple[Migration, ...] = (
@@ -182,6 +188,42 @@ CAMPAIGN_MIGRATIONS: tuple[Migration, ...] = (
         ALTER TABLE characters ADD COLUMN death_save_failures INTEGER NOT NULL DEFAULT 0
         CHECK (death_save_failures BETWEEN 0 AND 3
                AND (hp_current = 0 OR death_save_failures = 0))
+        """,
+    ),
+    # Relationships replace npcs.disposition, which is kept but no longer used. An empty
+    # target is the party. The ids and rounding match relationship_service.from_disposition.
+    (
+        """
+        CREATE TABLE relationships (
+            id         INTEGER PRIMARY KEY,
+            name       TEXT NOT NULL,
+            name_key   TEXT NOT NULL,
+            target     TEXT NOT NULL,
+            target_key TEXT NOT NULL,
+            bond       INTEGER NOT NULL CHECK (bond BETWEEN -10 AND 10),
+            mood       INTEGER NOT NULL CHECK (mood BETWEEN -4 AND 4),
+            mood_turn  INTEGER NOT NULL CHECK (mood_turn >= 0),
+            UNIQUE (name_key, target_key),
+            CHECK (name_key <> target_key),
+            CHECK (bond + mood BETWEEN -10 AND 10)
+        ) STRICT
+        """,
+        """
+        CREATE TABLE relationship_events (
+            id              INTEGER PRIMARY KEY,
+            relationship_id INTEGER NOT NULL REFERENCES relationships (id) ON DELETE CASCADE,
+            kind            TEXT NOT NULL CHECK (kind IN ('minor', 'major')),
+            text            TEXT NOT NULL,
+            turn_number     INTEGER NOT NULL CHECK (turn_number >= 0)
+        ) STRICT
+        """,
+        "CREATE INDEX idx_relationship_events ON relationship_events (relationship_id)",
+        """
+        INSERT INTO relationships
+            (id, name, name_key, target, target_key, bond, mood, mood_turn)
+        SELECT id, name, name_key, '', '',
+               (ABS(disposition) + 5) / 10 * SIGN(disposition), 0, 0
+        FROM npcs WHERE ABS(disposition) >= 5 AND name_key <> ''
         """,
     ),
 )

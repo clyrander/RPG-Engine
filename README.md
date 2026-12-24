@@ -13,6 +13,10 @@ characters, coins, items and the journal.
   points in combat
 - Coins always in view, and a drawer with the party, the inventory, the journal and the
   people met
+- Characters who remember: feelings toward the party and each other change with the story.
+  Passing moods fade, while betrayals and rescues last. See and change them under
+  **Journal → People**
+- An optional mature content setting per campaign, off by default
 - Edit coins and items yourself, and keep private notes the Dungeon Master never sees
 - A tavern look for phones and desktops, tinted by where the story takes place
 - OpenRouter, or any OpenAI-compatible server such as Ollama, LM Studio or llama.cpp
@@ -46,6 +50,8 @@ cp .env.example .env
    OpenRouter also needs an API key.
 3. Create a campaign and press **Play**. The description is the premise the Dungeon
    Master works from.
+   **Mature content** is off unless you turn it on here or later under **Edit**. Your
+   provider and model may still refuse such scenes.
 4. Open **Party** and add your character. This is optional: without character sheets, the
    Dungeon Master handles modifiers and damage itself.
 
@@ -185,7 +191,8 @@ Run one process only. Locks and startup state are held in memory.
   `global.db` contains your **unencrypted API keys**, the password hash and the 2FA
   secret. So do the copies of it in `data/backups/`.
 - **One campaign:** use Export. It contains the story, its pictures and your private notes,
-  but no API keys. Imports always create a new campaign. Many pictures can make the file
+  but no API keys. Imports always create a new campaign,
+  with mature content off. Many pictures can make the file
   larger than `RPG_MAX_UPLOAD_MB`, which then has to be raised before importing it.
 - **Before migrations:** the old database is copied to `data/backups/`. These copies
   are never deleted automatically.

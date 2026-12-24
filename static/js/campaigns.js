@@ -23,6 +23,7 @@ function renderCampaign(campaign) {
   field("slug").textContent = campaign.slug;
   field("system").textContent = campaign.system_tag;
   showMessage(field("description"), campaign.description);
+  field("mature").hidden = !campaign.mature;
   field("unavailable").hidden = campaign.available;
 
   action("play").href = `/play/${campaign.slug}`;
@@ -57,11 +58,14 @@ function openCampaignDialog(campaign = null) {
     for (const name of ["display_name", "description", "system_tag"]) {
       campaignForm.elements[name].value = campaign[name];
     }
+    campaignForm.elements.mature.checked = campaign.mature;
   }
   campaignDialog.showModal();
 }
 
 handleSubmit(campaignForm, $(".error", campaignForm), async (values) => {
+  // A form leaves out a checkbox that is not checked.
+  values.mature = campaignForm.elements.mature.checked;
   if (editingSlug) await api("PATCH", `/api/campaigns/${editingSlug}`, values);
   else await api("POST", "/api/campaigns", values);
   campaignDialog.close();
@@ -84,7 +88,10 @@ $("#import-file").addEventListener("change", (event) => {
     try {
       const campaign = await api("POST", "/api/campaigns/import", file);
       await refresh();
-      showMessage(status, `Imported "${campaign.display_name}" as ${campaign.slug}.`);
+      const notice = campaign.mature_turned_off
+        ? " It had mature content on, which is now off. Turn it on again under Edit."
+        : "";
+      showMessage(status, `Imported "${campaign.display_name}" as ${campaign.slug}.${notice}`);
     } finally {
       button.disabled = false;
     }

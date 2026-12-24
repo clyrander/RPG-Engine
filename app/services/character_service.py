@@ -14,6 +14,7 @@ from pydantic import ValidationError
 
 from app.errors import Conflict, InvalidCharacter, NotFound
 from app.schemas.character import MAX_HP, Character, CharacterOut, SlotsOut
+from app.services import relationship_service
 from app.services import rules_engine as rules
 from app.services.names import name_key
 
@@ -230,7 +231,10 @@ def update(
         if any(count > slots.get(slot, 0) for slot, count in changes["spell_slots_used"].items()):
             raise InvalidCharacter("The character does not have that many spell slots")
 
-    return save(conn, checked(values))
+    changed = save(conn, checked(values))
+    if changed.name != old.name:
+        relationship_service.rename(conn, old.name, changed.name)
+    return changed
 
 
 def delete(conn: sqlite3.Connection, character_id: int) -> None:

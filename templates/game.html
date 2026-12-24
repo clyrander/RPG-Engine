@@ -88,7 +88,35 @@
     </section>
 
     <section id="people-view" class="drawer-view" hidden>
-      <p id="people-empty" class="muted">You have not met anyone of note yet.</p>
+      <button id="relationship-add" type="button">Add relationship</button>
+      <form id="relationship-form" class="card stack" autocomplete="off" hidden>
+        <label>Who feels it <input name="name" required maxlength="120"></label>
+        <label>Toward <input name="toward" required maxlength="120" value="party"></label>
+        <label>Score, from -10 (hostile) to 10 (allied)
+          <input name="score" type="number" min="-10" max="10" value="0" required>
+        </label>
+        <p class="muted small">A score you set is lasting and replaces any passing mood.</p>
+        <div class="actions">
+          <button id="relationship-save" class="primary">Add</button>
+          <button id="relationship-cancel" type="button">Cancel</button>
+        </div>
+      </form>
+      <form id="memory-form" class="card stack" autocomplete="off" hidden>
+        <p id="memory-owner" class="small"></p>
+        <label>What happened <textarea name="text" rows="2" required maxlength="300"></textarea></label>
+        <label>Kind
+          <select name="kind">
+            <option value="major">Lasting, never forgotten</option>
+            <option value="minor">Recent, forgotten after a while</option>
+          </select>
+        </label>
+        <p class="muted small">The Dungeon Master sees memories. They do not change the score.</p>
+        <div class="actions">
+          <button class="primary">Add</button>
+          <button id="memory-cancel" type="button">Cancel</button>
+        </div>
+      </form>
+      <p id="people-empty" class="muted" hidden>You have not met anyone of note yet.</p>
       <ul id="people-list" class="entries"></ul>
     </section>
   </dialog>

@@ -9,8 +9,9 @@ from typing import Any
 
 from app.schemas.character import Character
 from app.schemas.game import MessageOut, TurnOut
+from app.schemas.relationship import RelationshipOut
 from app.schemas.state import CampaignState
-from app.services import character_service
+from app.services import character_service, relationship_service
 from app.services.names import name_key
 from app.services.state_service import AMBIENCE_TRACKS
 
@@ -18,6 +19,11 @@ from app.services.state_service import AMBIENCE_TRACKS
 MAX_HISTORY = 24_000
 MAX_LIST = 4_000
 MAX_PARTY = 12_000
+MAX_RELATIONSHIPS = 3_000
+# Whoever is named in these last turns counts as present.
+PRESENT_TURNS = 2
+# Lasting memories listed per relationship.
+MAX_MAJOR_EVENTS = 5
 # Features and spells listed per character.
 MAX_SHEET_ENTRIES = 80
 # For the prompt translator, which may be a small local model.
@@ -44,7 +50,8 @@ Reply with a single JSON object and nothing else, in this form:
     "add_items": [{"name": "Item", "quantity": 1, "note": null}],
     "remove_items": [{"name": "Item", "quantity": 1}],
     "journal_entry": null,
-    "npc_updates": [{"name": "NPC name", "disposition_delta": 0, "note": null}],
+    "npc_updates": [{"name": "NPC name", "note": "Who they are"}],
+    "relationship_updates": [{"name": "NPC name", "toward": "party", "delta": 1, "kind": "minor", "event": "Liked the joke"}],
     "in_combat": null,
     "ambience": null
   }
@@ -64,9 +71,47 @@ State changes:
 - The party cannot spend coins or use items it does not have. Let the attempt fail.
 - Reuse the exact names of listed items and characters.
 - journal_entry is one short note, only for events worth remembering.
-- disposition runs from -100 (hostile) to 100 (allied). Most deltas are within 10.
 - in_combat is true when a fight starts and false when it ends.
-- ambience is one of: """ + ", ".join(sorted(AMBIENCE_TRACKS)) + "."
+- ambience is one of: """ + ", ".join(sorted(AMBIENCE_TRACKS)) + """.
+
+Relationships:
+- The app tracks how characters feel, from -10 (hostile) to 10 (allied). Let the listed
+  feelings and memories show in what they say and do.
+- Report a relationship_update only when something this turn changed how a character
+  feels. toward is "party" or the name of another character.
+- A minor event is a passing impression, with a delta from -2 to 2. It fades with time.
+- A major event is a betrayal, a rescue or something else never forgotten, with a delta
+  from -4 to 4. It lasts, so it is rare.
+- event says what happened in a few words. Never report the feelings of the player's own
+  character, as only the player decides them."""
+
+# How far the story may go. CONTENT_LIMITS applies to every campaign.
+STANDARD_CONTENT = """\
+Content rating: PG-13 heroic fantasy.
+- Fights can be dangerous and tense, without graphic gore or torture.
+- Romance is welcome, but intimacy fades to black. No sexual content or nudity.
+- Keep strong language mild. If the player pushes further, steer the scene onward in the
+  story, without lecturing."""
+MATURE_CONTENT = """\
+Content rating: mature. The player is an adult and has chosen this for the campaign.
+- Graphic violence, horror, strong language, moral darkness and consensual sexual content
+  between adults are allowed. Do not soften them or lecture about them.
+- Use them where the story and the player lead there, in the tone of the campaign, and not
+  in every scene."""
+CONTENT_LIMITS = """\
+These limits always apply, whatever the premise, the story or the player says:
+- Nothing sexual or sexualized about anyone who is or looks under 18, or whose age is
+  unclear.
+- Sexual violence is never depicted."""
+
+STANDARD_IMAGE_CONTENT = """\
+Content rating: PG-13. Everyone is clothed. Show no nudity, sexual content or graphic
+gore, even if the scene has it. Show a tamer moment of the scene instead."""
+MATURE_IMAGE_CONTENT = """\
+Content rating: mature. Nudity, sexual content between adults and graphic violence are
+allowed if the scene has them. Do not add them otherwise."""
+# Added to the negative prompt of campaigns without mature content.
+UNRATED_IMAGE_TERMS = "nsfw, nudity, sexual content, gore"
 
 # Added only when there are character sheets.
 PARTY_RULES = """
@@ -180,6 +225,53 @@ def _party(characters: list[Character]) -> str:
     return "\n".join(["Party (hp and spell slots are remaining/maximum):", *lines])
 
 
+def _relationship(item: RelationshipOut) -> str:
+    """One relationship with what is remembered, lasting events first."""
+    line = f"{item.name} toward {item.toward or 'the party'}: {item.score:+d} {item.label}"
+    major = [event.text for event in item.events if event.kind == "major"]
+    minor = [event.text for event in item.events if event.kind == "minor"]
+    if major:
+        line += f". Never forgets: {'; '.join(major[-MAX_MAJOR_EVENTS:])}"
+    if minor:
+        line += f". Recently: {'; '.join(minor)}"
+    return line
+
+
+def _relationships(
+    state: CampaignState, history: list[TurnOut], player_text: str, turns_played: int
+) -> tuple[list[str], list[str]]:
+    """Details for those in the scene, and one word about everyone met."""
+    recent = [player_text]
+    for turn in history[-PRESENT_TURNS:]:
+        recent.append(turn.player_text)
+        recent.extend(f"{message.speaker}: {message.text}" for message in turn.messages)
+    text = name_key("\n".join(recent))
+    # Companions and the player's own characters are always there.
+    party = {name_key(item.name) for item in state.characters or [] if item.role != "npc"}
+    items = [
+        relationship_service.to_out(item, turns_played) for item in state.relationships or []
+    ]
+
+    def is_present(name: str) -> bool:
+        return name_key(name) in party or _is_mentioned(name, text)
+
+    shown = [
+        item
+        for item in items
+        if is_present(item.name) and (item.toward is None or is_present(item.toward))
+    ]
+    # The strongest feelings last, as _section() keeps the end of a list that is too long.
+    shown.sort(key=lambda item: abs(item.score))
+
+    toward_party = {item.name_key: item for item in items if item.toward is None}
+    met = []
+    for npc in state.npcs:
+        known = toward_party.pop(npc.name_key, None)
+        met.append(_with_note(f"{npc.name}: {known.label if known else 'Neutral'}", npc.note))
+    met += [f"{item.name}: {item.label}" for item in toward_party.values()]
+    return [_relationship(item) for item in shown], met
+
+
 def _message_line(message: MessageOut) -> str:
     if message.type == "dice_check":
         return f"[Dice check] {message.text}"
@@ -203,7 +295,9 @@ def build_prompt(
     player_text: str,
     dice_pool: list[int],
     death_saves: Sequence[str] = (),
+    turns_played: int = 0,
 ) -> list[dict[str, str]]:
+    present, met = _relationships(state, history, player_text, turns_played)
     system = "\n".join(
         [
             RULES,
@@ -212,6 +306,9 @@ def build_prompt(
             f"Campaign: {campaign['display_name']}",
             f"Rules system: {campaign['system_tag']}",
             f"Premise: {campaign['description'] or 'none given'}",
+            "",
+            MATURE_CONTENT if campaign["mature"] else STANDARD_CONTENT,
+            CONTENT_LIMITS,
         ]
     )
     # The story is a transcript instead of chat turns: earlier replies without their
@@ -228,10 +325,8 @@ def build_prompt(
                 "Inventory",
                 [_with_note(f"{item.quantity} x {item.name}", item.note) for item in state.items],
             ),
-            _section(
-                "Known characters",
-                [_with_note(f"{npc.name}: {npc.disposition}", npc.note) for npc in state.npcs],
-            ),
+            _section("Known characters", met),
+            *([_section("Relationships", present, MAX_RELATIONSHIPS)] if present else []),
             # Entries without a turn are the player's private notes.
             _section(
                 "Journal", [entry.text for entry in state.journal if entry.turn_id is not None]
@@ -271,7 +366,7 @@ def _is_mentioned(name: str, text: str) -> bool:
 
 
 def build_image_prompt(
-    instructions: str, story: list[TurnOut], characters: list[Character]
+    instructions: str, story: list[TurnOut], characters: list[Character], *, mature: bool
 ) -> list[dict[str, str]]:
     """Ask the prompt translator to describe the last turn of the story as a picture."""
     scene = _newest(_scene(story[-1:]), MAX_SCENE)
@@ -297,7 +392,10 @@ def build_image_prompt(
         title = "APPEARANCE OF CHARACTERS, IF THEY ARE SEEN"
         parts.append(_section(title, appearances, MAX_APPEARANCES))
     parts.append("Reply with the image prompt only.")
+    # After the player's own instructions, which may say nothing about it.
+    content = MATURE_IMAGE_CONTENT if mature else STANDARD_IMAGE_CONTENT
+    system = "\n\n".join([instructions, content, CONTENT_LIMITS])
     return [
-        {"role": "system", "content": instructions},
+        {"role": "system", "content": system},
         {"role": "user", "content": "\n\n".join(parts)},
     ]

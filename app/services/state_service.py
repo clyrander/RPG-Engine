@@ -23,13 +23,12 @@ from app.schemas.game import (
     UndoOut,
 )
 from app.schemas.state import CampaignState, ItemChange, NpcUpdate, StateChanges
-from app.services import character_service, party_service
+from app.services import character_service, party_service, relationship_service
 from app.services.names import name_key
 
 AMBIENCE_TRACKS = frozenset({"tavern", "harbor_night", "dungeon", "combat"})
 MAX_TOTAL_CP = 10**12
 MAX_QUANTITY = 10**9
-MAX_DISPOSITION = 100
 # Each snapshot holds every item, person and sheet, so old ones are dropped.
 SNAPSHOTS_KEPT = 20
 # The parts of the state that are rolled back separately, as the player knows them.
@@ -40,6 +39,7 @@ PART_NAMES = {
     "items": "items",
     "npcs": "people",
     "characters": "characters",
+    "relationships": "relationships",
 }
 
 
@@ -58,6 +58,7 @@ def _read_without_journal(conn: sqlite3.Connection) -> CampaignState:
         npcs=[dict(r) for r in conn.execute("SELECT * FROM npcs ORDER BY id")],
         journal=[],
         characters=character_service.read_all(conn),
+        relationships=relationship_service.read_all(conn),
     )
 
 
@@ -88,6 +89,7 @@ def read_overview(conn: sqlite3.Connection) -> StateOut:
             "SELECT MAX(id) FROM journal_entries WHERE turn_id IS NOT NULL"
         ).fetchone()[0]
         undo = _read_undo(conn)
+        turns_played = relationship_service.turns_played(conn)
     finally:
         conn.execute("ROLLBACK")
     return StateOut(
@@ -96,6 +98,10 @@ def read_overview(conn: sqlite3.Connection) -> StateOut:
         ambience=state.ambience,
         items=[item.model_dump() for item in state.items],
         npcs=[npc.model_dump() for npc in state.npcs],
+        relationships=[
+            relationship_service.to_out(item, turns_played)
+            for item in state.relationships or []
+        ],
         characters=[character_service.to_out(item) for item in state.characters or []],
         latest_journal_id=latest,
         undo=undo,
@@ -165,24 +171,12 @@ def _remove_item(conn: sqlite3.Connection, item: ItemChange) -> None:
 
 
 def _update_npc(conn: sqlite3.Connection, update: NpcUpdate) -> None:
-    key = name_key(update.name)
-    row = conn.execute(
-        "SELECT disposition FROM npcs WHERE name_key = ?", (key,)
-    ).fetchone()
-    disposition = _clamp(
-        (row["disposition"] if row else 0) + update.disposition_delta,
-        -MAX_DISPOSITION,
-        MAX_DISPOSITION,
-    )
     conn.execute(
         """
-        INSERT INTO npcs (name, name_key, disposition, note)
-        VALUES (:name, :key, :disposition, COALESCE(:note, ''))
-        ON CONFLICT (name_key) DO UPDATE SET
-            disposition = excluded.disposition,
-            note = COALESCE(:note, note)
+        INSERT INTO npcs (name, name_key, note) VALUES (:name, :key, COALESCE(:note, ''))
+        ON CONFLICT (name_key) DO UPDATE SET note = COALESCE(:note, note)
         """,
-        {"name": update.name, "key": key, "disposition": disposition, "note": update.note},
+        {"name": update.name, "key": name_key(update.name), "note": update.note},
     )
 
 
@@ -205,6 +199,7 @@ def apply_changes(conn: sqlite3.Connection, turn_id: int, changes: StateChanges)
         _remove_item(conn, item)
     for update in changes.npc_updates:
         _update_npc(conn, update)
+    relationship_service.apply_updates(conn, turn_id, changes.relationship_updates)
     if changes.journal_entry:
         conn.execute(
             "INSERT INTO journal_entries (turn_id, text, created_at) VALUES (?, ?, ?)",
@@ -341,7 +336,17 @@ class Rollback:
 def _load_snapshot(raw: str) -> CampaignState:
     """Snapshots can come from an imported campaign, so they are not trusted."""
     try:
-        return CampaignState.model_validate_json(raw)
+        state = CampaignState.model_validate_json(raw)
+        if state.relationships is None:
+            # From before migration v7, which made the same of the stored people.
+            found = (
+                relationship_service.from_disposition(
+                    npc.id, npc.name, npc.name_key, npc.disposition
+                )
+                for npc in state.npcs
+            )
+            state.relationships = [item for item in found if item is not None]
+        return state
     except ValidationError as exc:
         raise Conflict("The saved state for this turn is damaged") from exc
 
@@ -402,6 +407,21 @@ def _read_undo(conn: sqlite3.Connection) -> UndoOut | None:
     )
 
 
+def _follow_renames(conn: sqlite3.Connection, plan: Rollback, now: CampaignState) -> None:
+    """Keep names matching when only characters or only relationships are rolled back."""
+    if ("characters" in plan.parts) == ("relationships" in plan.parts):
+        return
+    # A class cannot be edited, so another one means that SQLite reused the id.
+    earlier = {(item.id, item.class_name): item.name for item in plan.before.characters or []}
+    for character in now.characters or []:
+        old = earlier.get((character.id, character.class_name), character.name)
+        if old != character.name:
+            names = (old, character.name)
+            if "characters" in plan.parts:
+                names = names[::-1]
+            relationship_service.rename(conn, *names)
+
+
 def roll_back(conn: sqlite3.Connection, turn_id: int, *, discard_edits: bool = False) -> None:
     """Undo what the latest completed turn changed, leaving the rest of the state alone.
 
@@ -439,6 +459,9 @@ def roll_back(conn: sqlite3.Connection, turn_id: int, *, discard_edits: bool = F
             )
         if "characters" in plan.parts:
             character_service.replace_all(conn, before.characters or [])
+        if "relationships" in plan.parts:
+            relationship_service.replace_all(conn, before.relationships or [])
+        _follow_renames(conn, plan, now)
     except (sqlite3.IntegrityError, OverflowError) as exc:
         raise Conflict("The saved state for this turn is damaged") from exc
     conn.execute("DELETE FROM journal_entries WHERE turn_id = ?", (turn_id,))

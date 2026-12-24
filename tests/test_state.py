@@ -104,13 +104,13 @@ def test_names_match_across_unicode_forms():
     assert state_service.name_key("A\u030angbåt") == state_service.name_key("ångbåt")
 
 
-def test_npc_disposition_is_clamped_and_notes_are_kept(conn):
-    play(conn, npc_updates=[{"name": "Örjan", "disposition_delta": 90, "note": "Smith"}])
+def test_npc_notes_are_kept_and_the_old_disposition_is_ignored(conn):
+    play(conn, npc_updates=[{"name": "Örjan", "note": "Smith"}])
     play(conn, npc_updates=[{"name": "örjan", "disposition_delta": 90}])
-    (npc,) = state_service.read_state(conn).npcs
-    assert (npc.name, npc.disposition, npc.note) == ("Örjan", 100, "Smith")
-    play(conn, npc_updates=[{"name": "Örjan", "disposition_delta": -200}] * 2)
-    assert state_service.read_state(conn).npcs[0].disposition == -100
+    state = state_service.read_state(conn)
+    (npc,) = state.npcs
+    assert (npc.name, npc.disposition, npc.note) == ("Örjan", 0, "Smith")
+    assert state.relationships == []
 
 
 def test_null_means_no_change_and_unknown_ambience_is_ignored(conn):
@@ -129,7 +129,7 @@ def test_null_means_no_change_and_unknown_ambience_is_ignored(conn):
         {"currency_delta": {"gp": 10**30}},
         {"add_items": [{"name": "Rope", "quantity": -1}]},
         {"add_items": [" "]},
-        {"npc_updates": [{"disposition_delta": 1}]},
+        {"npc_updates": [{"note": "Smith"}]},
     ],
 )
 def test_invalid_changes_are_rejected(changes):
@@ -143,7 +143,8 @@ def test_rollback_returns_exactly_the_previous_state(conn):
         currency_delta={"gp": 5},
         add_items=["Rope", "Torch"],
         journal_entry="Arrived",
-        npc_updates=[{"name": "Mira", "disposition_delta": 10}],
+        npc_updates=[{"name": "Mira"}],
+        relationship_updates=[{"name": "Mira", "delta": 1, "event": "Laughed"}],
         ambience="tavern",
     )
     before = state_service.read_state(conn)
@@ -153,7 +154,8 @@ def test_rollback_returns_exactly_the_previous_state(conn):
         add_items=["Sword"],
         remove_items=["Rope"],
         journal_entry="Fought",
-        npc_updates=[{"name": "Mira", "disposition_delta": -50, "note": "Angry"}, {"name": "Bo"}],
+        npc_updates=[{"name": "Mira", "note": "Angry"}, {"name": "Bo"}],
+        relationship_updates=[{"name": "Mira", "delta": -4, "kind": "major", "event": "Lied"}],
         in_combat=True,
         ambience="combat",
     )

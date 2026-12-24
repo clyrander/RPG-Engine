@@ -45,6 +45,11 @@ def test_edits_during_a_turn_are_kept(game, call):
         ("POST", "/journal", {"text": "  "}),
         ("POST", "/journal", {"text": "x", "turn_id": 1}),
         ("GET", "/journal?limit=101", None),
+        ("POST", "/relationships", {"name": "Mira", "score": 11}),
+        ("PATCH", "/relationships/1", {"score": -11}),
+        ("PATCH", "/relationships/1", {"mood": 1}),
+        ("POST", "/relationships/1/events", {"text": " "}),
+        ("POST", "/relationships/1/events", {"text": "x", "kind": "huge"}),
     ],
 )
 def test_invalid_requests_are_rejected(call, method, path, body):
@@ -78,6 +83,11 @@ def test_invalid_requests_are_rejected(call, method, path, body):
         ("DELETE", "/characters/99", None),
         ("GET", "/characters/99/level-up", None),
         ("POST", "/characters/99/level-up", {"to_level": 2}),
+        ("POST", "/relationships", {"name": "Mira"}),
+        ("PATCH", "/relationships/99", {"score": 1}),
+        ("DELETE", "/relationships/99", None),
+        ("POST", "/relationships/99/events", {"text": "Lied"}),
+        ("DELETE", "/relationships/1/events/99", None),
     ],
 )
 def test_requests_need_a_session_and_an_available_campaign(game, call, method, path, body):

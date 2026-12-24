@@ -18,6 +18,7 @@ class CampaignCreate(StrictModel):
     display_name: DisplayName
     description: Description = ""
     system_tag: SystemTag = "dnd5e"
+    mature: bool = False
 
 
 class CampaignUpdate(StrictModel):
@@ -29,6 +30,7 @@ class CampaignUpdate(StrictModel):
     display_name: DisplayName = ""
     description: Description = ""
     system_tag: SystemTag = ""
+    mature: bool = False
 
 
 class CampaignOut(BaseModel):
@@ -36,9 +38,15 @@ class CampaignOut(BaseModel):
     display_name: str
     description: str
     system_tag: str
+    mature: bool
     created_at: str
     last_played_at: str | None
     available: bool
+
+
+class ImportOut(CampaignOut):
+    # The archive had mature content on, which an import never turns on by itself.
+    mature_turned_off: bool
 
 
 class ExportManifest(BaseModel):
@@ -49,5 +57,6 @@ class ExportManifest(BaseModel):
     display_name: DisplayName
     description: Description = ""
     system_tag: SystemTag = "dnd5e"
+    mature: bool = False
     exported_at: str
     schema_version: int

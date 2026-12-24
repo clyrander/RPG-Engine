@@ -31,6 +31,7 @@ BROKEN_V2 = V1 + (("CREATE TABLE b (id INTEGER)", "THIS IS NOT SQL"),)
 SHIPPED = {
     "global": [
         "d64eb7b5f3b6b70f281721b59bc8b7178cc4238c77004e20c43edcbd6bf579d5",
+        "ad1eaaabdff9fb6b2dc316e95166b5a253090f0b56f2f34d71fc0a11ac8a0514",
     ],
     "campaign": [
         "e2566d5e7a2062a2325b1bcf7b9972421c111dacad3ff77f897092b1532b20d8",
@@ -39,6 +40,7 @@ SHIPPED = {
         "14cfe538735dba16137ed84767f0eb81556f67016d8b12e6644d0b6ee2ce279e",
         "454730855c4e9d5bf43e1879af1435fdc51ea393c39b78328b0d02181905cdaa",
         "80e338d5d251b3f37bc216f132f8a678bf9774b81791671f97854e1d0238a8d8",
+        "26001881604f01aa7b51e0d8a1b98b0480f696dff9fa4d7cf54f4b813491aa56",
     ],
 }
 

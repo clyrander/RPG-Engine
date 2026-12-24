@@ -26,6 +26,7 @@ from app.services import (
     llm_service,
     party_service,
     prompt_service,
+    relationship_service,
     scene_image_service,
     settings_service,
     state_service,
@@ -271,6 +272,7 @@ def _play(
             player_text=text,
             dice_pool=dice,
             death_saves=death_saves,
+            turns_played=relationship_service.turns_played(db),
         )
         raw = llm_service.chat(connection, model, prompt)
         reply = parse_reply(raw)

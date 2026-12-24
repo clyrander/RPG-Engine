@@ -2,7 +2,7 @@
 
 The [roadmap](rpg_engine_v2_architecture_roadmap_for_cline.md) describes all phases.
 This file describes what is built: **Phases 0 to 4**, with Undo and Regenerate, and the
-death saves and combat strip of Phase 5.
+death saves and combat strip of Phase 5, and Phase 6: relationships and content rating.
 
 ## Principle
 
@@ -35,6 +35,7 @@ Playing a turn uses these services:
 | `llm_service` | HTTP client for OpenAI-compatible APIs |
 | `llm_parser` | Turns the raw reply into messages and state changes |
 | `state_service` | Reads state, applies changes and player edits, takes and restores snapshots |
+| `relationship_service` | Limits, stores and fades what characters feel |
 | `party_service` | Calculates the party's checks; applies death saves, damage, spell slots and XP |
 | `settings_service` | Provider settings and API keys |
 | `log_service` | Markdown and JSON story logs |
@@ -76,8 +77,8 @@ data/
 - Directories are `0700` and databases `0600`. API keys are stored unencrypted in
   `global.db`, protected by those permissions and masked by the API.
 - `campaign.db` holds `turns`, `messages`, `campaign_state` (coins, combat, ambience),
-  `inventory_items`, `npcs`, `journal_entries`, `characters` and `scene_images`. These
-  tables are `STRICT`.
+  `inventory_items`, `npcs`, `journal_entries`, `characters`, `scene_images`,
+  `relationships` and `relationship_events`. These tables are `STRICT`.
 - Items, NPCs and characters are matched by `name_key`, folded in Python because SQLite's
   `NOCASE` ignores letters such as å, ä and ö.
 
@@ -104,15 +105,16 @@ data/
 
 - Undo deletes the latest completed turn, its messages and its journal entries, and rolls
   back the state in the same transaction. During a turn it gets a 409.
-- Only the parts the turn changed are rolled back: coins, combat, ambience, items, people
-  and characters. Notes are always kept.
+- Only the parts the turn changed are rolled back: coins, combat, ambience, items, people,
+  characters and relationships. Notes are always kept.
 - If the player has since edited one of those parts, that whole part goes back too. This
   needs `discard_edits`; without it the answer is a 409 with the code
   `edits_would_be_lost`. `undo.warning` in `GET /state` has the same text in advance.
 - Turns from before migration v4 have no `state_after`, so edits cannot be told apart.
   Undoing one rolls back every part and always needs `discard_edits`.
 - Snapshots from before migration v3 have no `characters`. Rolling back to one leaves the
-  sheets alone.
+  sheets alone. Those from before v7 have no `relationships`, which are then made from
+  the dispositions in the snapshot, exactly as the migration made them.
 - Turns are undone by `client_turn_id`, because SQLite reuses the `id` of a deleted last
   turn. A repeated request then gets a 404 instead of undoing a newer turn.
 
@@ -179,8 +181,41 @@ data/
   kept out of the prompt; entries by the Dungeon Master are read-only.
   **Consequence:** deleting a turn sets `turn_id` to null, so code that deletes a
   completed turn must delete its journal entries first, or they become notes.
-- NPCs are read-only for now. `npcs` holds how people feel about the party, while
-  `characters` holds sheets, also for characters with the role `npc`.
+- `npcs` holds the names and notes of people met and is read-only. `characters` holds
+  sheets, also for characters with the role `npc`, and `relationships` holds feelings.
+
+## Relationships
+
+- A relationship is what one character feels about another, or about the party if
+  `target_key` is empty. With one player character, their name and the party are the same.
+- The score is `bond + mood`, from -10 to 10. The bond lasts and is changed by major events
+  and by the player. The mood, at most 4 either way, is changed by minor events and moves
+  one point toward 0 every ten completed turns.
+- Fading is calculated when a relationship is read, from the number of completed turns.
+  Undo therefore reverses it, and turns without events write nothing.
+- One turn changes a relationship by at most 2 for minor events and 4 for major ones, and
+  by at most 4 in all. The limits are on the sum, so repeating an update adds nothing.
+- Major memories stay until the player deletes them or the turn is undone. The latest three
+  minor ones are kept, and shown for 20 turns.
+- The Dungeon Master cannot change what a player character feels, but the player can.
+- Names are matched by `name_key` instead of foreign keys, as people without a sheet have
+  feelings too and a rollback replaces whole tables. **Consequence:** code that renames a
+  character must call `relationship_service.rename()`.
+- The prompt has details only for party members and people named in the player's text or
+  the last two turns. Everyone else met is listed with one word, so nobody who returns is
+  treated as a stranger.
+- `npcs.disposition` is no longer used. Migration v7 copied it, divided by ten.
+
+## Content rating
+
+- `campaigns.mature` in `global.db` is off unless the player turns it on. It selects the
+  rules in `prompt_service` for the Dungeon Master and the prompt translator.
+- `CONTENT_LIMITS` is sent with both ratings: nothing sexual about anyone under 18 or of
+  unclear age, and no depicted sexual violence.
+- With it off, terms such as nudity are added to the negative prompt, which only ComfyUI
+  uses. The rules are instructions, so how well they are followed depends on the model.
+- An import always has it off, as an archive must not decide this. The response says in
+  `mature_turned_off` if it was on.
 
 ## Characters and rules
 
@@ -228,7 +263,8 @@ data/
 | `coins.js` | Coin badge and dialog |
 | `combat.js` | The strip below the header with hit points in combat and death saves |
 | `consent.js` | Asks before undoing discards the player's own edits |
-| `drawers.js` | The drawer, the inventory and the people met |
+| `drawers.js` | The drawer and the inventory |
+| `relationships.js` | The people met, what they feel and what they remember |
 | `journal.js` | Journal entries, notes and the new-entry dot |
 | `characters.js` | The party, the sheets and the level-up dot |
 | `characterform.js` | Creating and editing a character |
@@ -278,7 +314,10 @@ are added only when the campaign has characters.
 | `state_rejected` | Messages shown, but invalid `state_changes`, so none were applied |
 | `raw_text` | Not usable as JSON; shown as one DM message, with no changes |
 
-Values that are valid but impossible are limited: coins stop at 0, disposition at ±100,
+Relationship updates are the exception: one that cannot be read is left out by itself, as
+it must not cost the turn its other changes.
+
+Values that are valid but impossible are limited: coins stop at 0, relationships at ±10,
 hit points between 0 and the maximum, and XP at half of what the level takes per turn.
 Unknown ambience, missing items and changes to characters without a sheet are ignored.
 
@@ -326,8 +365,9 @@ rules out triggers and views. **Consequence:** changing the text of a shipped
 migration, even its whitespace, makes older exports fail to import.
 
 After migrating, every character sheet is validated, as the schema cannot check its JSON.
-One invalid sheet rejects the archive. So does an invalid row in `scene_images`, but a row
-whose file is missing is only dropped, as a lost picture should not cost the whole story.
+One invalid sheet rejects the archive. So does an invalid relationship or an invalid row
+in `scene_images`, but a row whose file is missing is only dropped, as a lost picture
+should not cost the whole story.
 
 The upload is a raw request body rather than a form, so the session is checked before
 anything is written to disk.
@@ -362,7 +402,7 @@ Errors look like `{"error": {"code": "...", "message": "..."}}`. Everything unde
 | `POST /api/campaigns/{slug}/turns/{client_turn_id}/regenerate` | Replace the latest completed turn; waits for the answer |
 | `POST /api/campaigns/{slug}/turns/{client_turn_id}/image` | Make or replace a turn's picture; waits for it |
 | `GET /api/campaigns/{slug}/scene-images/{filename}` | The picture itself |
-| `GET /api/campaigns/{slug}/state` | Coins, combat, items, NPCs, characters, ambience, newest DM journal id, turn that can be undone |
+| `GET /api/campaigns/{slug}/state` | Coins, combat, items, NPCs, relationships, characters, ambience, newest DM journal id, turn that can be undone |
 | `POST /api/campaigns/{slug}/coins` | Add coins, or remove with negative amounts |
 | `POST /api/campaigns/{slug}/items` | Add an item |
 | `PATCH`, `DELETE /api/campaigns/{slug}/items/{id}` | Edit, remove an item |
@@ -371,6 +411,10 @@ Errors look like `{"error": {"code": "...", "message": "..."}}`. Everything unde
 | `POST /api/campaigns/{slug}/characters` | Create a character |
 | `PATCH`, `DELETE /api/campaigns/{slug}/characters/{id}` | Edit, delete a character |
 | `GET`, `POST /api/campaigns/{slug}/characters/{id}/level-up` | Choices for the next level; apply them |
+| `POST /api/campaigns/{slug}/relationships` | Add a relationship |
+| `PATCH`, `DELETE /api/campaigns/{slug}/relationships/{id}` | Set the score, delete |
+| `POST /api/campaigns/{slug}/relationships/{id}/events` | Add a memory |
+| `DELETE /api/campaigns/{slug}/relationships/{id}/events/{event_id}` | Delete a memory |
 | `GET /api/rules/dnd5e` | Classes, skills, feats and spells from the SRD |
 | `GET /api/campaigns/{slug}/log` | Story log, `format=md` or `json` |
 | `GET`, `PATCH /api/settings` | LLM and image settings with masked keys |

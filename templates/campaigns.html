@@ -26,7 +26,7 @@
   <li class="card stack">
     <div>
       <h2 data-field="name"></h2>
-      <p class="muted small"><span data-field="slug"></span> · <span data-field="system"></span></p>
+      <p class="muted small"><span data-field="slug"></span> · <span data-field="system"></span><span data-field="mature" class="badge" hidden>Mature</span></p>
     </div>
     <p data-field="description"></p>
     <p class="error" data-field="unavailable" hidden>This campaign could not be loaded. See the server log.</p>
@@ -47,6 +47,8 @@
     <label>System tag
       <input name="system_tag" required maxlength="32" pattern="[a-z0-9][a-z0-9_\-]*" value="dnd5e" autocapitalize="none">
     </label>
+    <label class="check"><input name="mature" type="checkbox"> Mature content (18+)</label>
+    <p class="muted small">Allows graphic violence, dark themes and sexual content between adults, in the story and its pictures. Off, the story stays PG-13. Your provider's own rules still apply.</p>
     <p class="error" role="alert" hidden></p>
     <div class="actions">
       <button class="primary">Save</button>

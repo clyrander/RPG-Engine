@@ -5,6 +5,7 @@ import { api, handleSubmit, runAction, showMessage } from "./api.js";
 import { setUpCharacters, showCharacters } from "./characters.js";
 import { actions, button, element } from "./dom.js";
 import { openJournal, setUpJournal, showLatestEntry } from "./journal.js";
+import { setUpPeople, showPeople } from "./relationships.js";
 
 const $ = (selector) => document.querySelector(selector);
 const drawer = $("#drawer");
@@ -150,22 +151,6 @@ function renderItem(item) {
   return row;
 }
 
-// --- People -----------------------------------------------------------------
-
-function renderPerson(npc) {
-  const row = element("li", "entry");
-  const title = element("p", "entry-title", npc.name);
-  const sign = npc.disposition > 0 ? "+" : "";
-  const count = element("span", "entry-count", `${sign}${npc.disposition}`);
-  count.classList.toggle("liked", npc.disposition > 0);
-  count.classList.toggle("disliked", npc.disposition < 0);
-  count.title = "Disposition, from -100 (hostile) to +100 (allied)";
-  title.append(count);
-  row.append(title);
-  if (npc.note) row.append(element("p", "entry-text", npc.note));
-  return row;
-}
-
 // --- Page -------------------------------------------------------------------
 
 /** Show new state from the server. Open forms are left alone. */
@@ -173,14 +158,13 @@ export function showDrawerState(state) {
   showCharacters(state.characters);
   $("#item-list").replaceChildren(...state.items.map(renderItem));
   $("#inventory-empty").hidden = state.items.length > 0;
-  $("#people-list").replaceChildren(...state.npcs.map(renderPerson));
-  $("#people-empty").hidden = state.npcs.length > 0;
+  showPeople(state);
   showLatestEntry(state.latest_journal_id);
   for (const [opener] of BUTTONS) opener.disabled = false;
 }
 
-/** Connect the drawer. onChange runs after an edit to the party or the inventory, and
- *  showTurn scrolls to a turn, returning false if it is not on the page. */
+/** Connect the drawer. onChange runs after an edit to the party, the inventory or
+ *  the people, and showTurn scrolls to a turn, returning false if it is not on the page. */
 export function setUpDrawers(campaignUrl, options) {
   url = campaignUrl;
   onChange = options.onChange;
@@ -189,6 +173,7 @@ export function setUpDrawers(campaignUrl, options) {
   $("#item-cancel").addEventListener("click", closeItemForm);
   handleSubmit(itemForm, error, saveItem);
   setUpCharacters(campaignUrl, onChange);
+  setUpPeople(campaignUrl, onChange);
 
   setUpJournal(campaignUrl, {
     isShowing: () => isShowing("journal"),

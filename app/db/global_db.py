@@ -9,7 +9,9 @@ from app.config import Settings
 from app.db.connection import open_db, utc_now
 from app.db.migrations import GLOBAL_MIGRATIONS, migrate
 
-EDITABLE_CAMPAIGN_FIELDS = frozenset({"display_name", "description", "system_tag"})
+EDITABLE_CAMPAIGN_FIELDS = frozenset(
+    {"display_name", "description", "system_tag", "mature"}
+)
 
 
 def init_global_db(settings: Settings) -> None:
@@ -40,15 +42,18 @@ def insert_campaign(conn: sqlite3.Connection, campaign: dict[str, Any]) -> None:
     conn.execute(
         """
         INSERT INTO campaigns
-            (slug, display_name, description, system_tag, created_at, last_played_at)
+            (slug, display_name, description, system_tag, mature, created_at,
+             last_played_at)
         VALUES
-            (:slug, :display_name, :description, :system_tag, :created_at, :last_played_at)
+            (:slug, :display_name, :description, :system_tag, :mature, :created_at,
+             :last_played_at)
         """,
-        campaign,
+        # Missing in the registry.json of campaigns deleted before it existed.
+        {"mature": False, **campaign},
     )
 
 
-def update_campaign(conn: sqlite3.Connection, slug: str, changes: dict[str, str]) -> None:
+def update_campaign(conn: sqlite3.Connection, slug: str, changes: dict[str, Any]) -> None:
     unknown = changes.keys() - EDITABLE_CAMPAIGN_FIELDS
     if unknown:
         raise ValueError(f"Fields cannot be edited: {sorted(unknown)}")

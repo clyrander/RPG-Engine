@@ -118,6 +118,7 @@ def install(
     display_name: str,
     description: str,
     system_tag: str,
+    mature: bool,
 ) -> dict[str, Any]:
     """Move a finished campaign folder into place and register it, or do neither."""
     with files_lock:
@@ -128,6 +129,7 @@ def install(
             "display_name": display_name,
             "description": description,
             "system_tag": system_tag,
+            "mature": mature,
             "created_at": utc_now(),
             "last_played_at": None,
         }
@@ -151,6 +153,7 @@ def create(
     display_name: str,
     description: str,
     system_tag: str,
+    mature: bool,
 ) -> dict[str, Any]:
     with staging_dir(settings) as staging:
         staged = staging / "campaign"
@@ -163,10 +166,11 @@ def create(
             display_name=display_name,
             description=description,
             system_tag=system_tag,
+            mature=mature,
         )
 
 
-def update(conn: sqlite3.Connection, slug: str, changes: dict[str, str]) -> dict[str, Any]:
+def update(conn: sqlite3.Connection, slug: str, changes: dict[str, Any]) -> dict[str, Any]:
     require_campaign(conn, slug)
     global_db.update_campaign(conn, slug, changes)
     return require_campaign(conn, slug)

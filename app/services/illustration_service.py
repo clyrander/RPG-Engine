@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+from dataclasses import replace
 
 from app.config import Settings
 from app.db.campaign_db import campaign_db_path
@@ -15,6 +16,7 @@ from app.db.connection import open_db
 from app.errors import LlmError, NotFound
 from app.schemas.scene_image import TurnImageOut
 from app.services import (
+    campaign_service,
     character_service,
     image_service,
     llm_service,
@@ -53,6 +55,10 @@ def illustrate(
     # First, so missing settings are reported before anything is sent or billed.
     server, options = settings_service.get_image_generator(conn)
     translator, model, instructions = settings_service.get_prompt_translator(conn)
+    mature = bool(campaign_service.require_campaign(conn, slug)["mature"])
+    if not mature:
+        terms = [options.negative_prompt, prompt_service.UNRATED_IMAGE_TERMS]
+        options = replace(options, negative_prompt=", ".join(filter(None, terms)))
 
     with scene_image_service.drawing(slug, client_turn_id):
         with open_db(campaign_db_path(settings, slug)) as db:
@@ -61,7 +67,9 @@ def illustrate(
         if not story:
             raise NotFound("Turn not found")
 
-        request = prompt_service.build_image_prompt(instructions, story, characters)
+        request = prompt_service.build_image_prompt(
+            instructions, story, characters, mature=mature
+        )
         try:
             prompt = clean_prompt(
                 llm_service.chat(translator, model, request, json_mode=False)
