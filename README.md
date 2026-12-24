@@ -7,12 +7,15 @@ and the journal.
 ## Features
 
 - Chat with separate bubbles for the Dungeon Master, each character and dice checks
+- Coins always in view, and a drawer with the inventory, the journal and the people met
+- Edit coins and items yourself, and keep private notes the Dungeon Master never sees
+- A tavern look for phones and desktops, tinted by where the story takes place
 - OpenRouter, or any OpenAI-compatible server such as Ollama, LM Studio or llama.cpp
 - Failed turns keep your text and can be retried, and a turn's changes apply only once
 - Multiple campaigns, with zip export/import and Markdown or JSON story logs
 - Sign-in with optional two-factor authentication
 
-Still to come: inventory and journal views, undo, the full D&D 5e rules and scene images.
+Still to come: undo, the full D&D 5e rules, scene images and ambient sound.
 See the [roadmap](rpg_engine_v2_architecture_roadmap_for_cline.md) for the plan and
 [ARCHITECTURE.md](ARCHITECTURE.md) for how the app is built.
 
@@ -145,8 +148,8 @@ Run one process only. Locks and startup state are held in memory.
 - **Full backup:** stop the app and copy the whole data directory. Keep the copy private:
   `global.db` contains your **unencrypted API keys**, the password hash and the 2FA
   secret. So do the copies of it in `data/backups/`.
-- **One campaign:** use Export. It contains the story but no API keys. Imports always
-  create a new campaign.
+- **One campaign:** use Export. It contains the story and your private notes, but no API
+  keys. Imports always create a new campaign.
 - **Before migrations:** the old database is copied to `data/backups/`. These copies
   are never deleted automatically.
 - **Deleted campaigns:** they stay in `data/trash/` until you remove them.
@@ -182,4 +185,5 @@ The tests use a fake LLM provider, so they need no API key and cost nothing.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The fonts in `static/fonts/` are under the SIL Open Font License; their
+licences are in the same folder.

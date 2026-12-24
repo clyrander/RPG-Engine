@@ -1,4 +1,4 @@
-"""Campaign state: read it, apply validated changes, snapshot and restore it.
+"""Campaign state: read it, apply validated changes, edit, snapshot and restore it.
 
 Functions that write must run inside the caller's transaction(), so a turn's
 messages, snapshot and state changes are saved together or not at all.
@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import sqlite3
 import unicodedata
+from typing import Any
 
 from pydantic import ValidationError
 
 from app.db.connection import utc_now
-from app.errors import Conflict
+from app.errors import Conflict, Forbidden, NotFound
+from app.schemas.game import CoinsOut, ItemOut, JournalEntryOut, JournalPage, StateOut
 from app.schemas.state import CampaignState, ItemChange, NpcUpdate, StateChanges
 
 AMBIENCE_TRACKS = frozenset({"tavern", "harbor_night", "dungeon", "combat"})
@@ -33,7 +35,7 @@ def _clamp(value: int, low: int, high: int) -> int:
     return max(low, min(value, high))
 
 
-def read_state(conn: sqlite3.Connection) -> CampaignState:
+def _read_without_journal(conn: sqlite3.Connection) -> CampaignState:
     # The row can be missing in an imported database; the defaults then apply.
     row = conn.execute(
         "SELECT total_cp, in_combat, ambience FROM campaign_state WHERE id = 1"
@@ -42,7 +44,62 @@ def read_state(conn: sqlite3.Connection) -> CampaignState:
         **(dict(row) if row else {}),
         items=[dict(r) for r in conn.execute("SELECT * FROM inventory_items ORDER BY id")],
         npcs=[dict(r) for r in conn.execute("SELECT * FROM npcs ORDER BY id")],
-        journal=[dict(r) for r in conn.execute("SELECT * FROM journal_entries ORDER BY id")],
+        journal=[],
+    )
+
+
+def read_state(conn: sqlite3.Connection) -> CampaignState:
+    journal = [dict(r) for r in conn.execute("SELECT * FROM journal_entries ORDER BY id")]
+    return CampaignState(**{**_read_without_journal(conn).model_dump(), "journal": journal})
+
+
+# --- Showing it to the player ------------------------------------------------
+
+
+def to_coins(total_cp: int) -> CoinsOut:
+    pp, rest = divmod(total_cp, 1000)
+    gp, rest = divmod(rest, 100)
+    sp, cp = divmod(rest, 10)
+    amounts = ((pp, "p"), (gp, "g"), (sp, "s"), (cp, "c"))
+    label = " ".join(f"{count}{unit}" for count, unit in amounts if count) or "0s"
+    return CoinsOut(total_cp=total_cp, pp=pp, gp=gp, sp=sp, cp=cp, label=label)
+
+
+def read_overview(conn: sqlite3.Connection) -> StateOut:
+    """Everything except the journal, which can be long."""
+    # One read transaction, so a turn saved meanwhile is seen fully or not at all.
+    conn.execute("BEGIN")
+    try:
+        state = _read_without_journal(conn)
+        latest = conn.execute(
+            "SELECT MAX(id) FROM journal_entries WHERE turn_id IS NOT NULL"
+        ).fetchone()[0]
+    finally:
+        conn.execute("ROLLBACK")
+    return StateOut(
+        coins=to_coins(state.total_cp),
+        ambience=state.ambience,
+        items=[item.model_dump() for item in state.items],
+        npcs=[npc.model_dump() for npc in state.npcs],
+        latest_journal_id=latest,
+    )
+
+
+def _to_entry(row: sqlite3.Row) -> JournalEntryOut:
+    return JournalEntryOut(**dict(row), is_player_note=row["turn_id"] is None)
+
+
+def list_journal(conn: sqlite3.Connection, *, before: int | None, limit: int) -> JournalPage:
+    """The latest entries, or the ones just before a given entry id."""
+    rows = conn.execute(
+        """
+        SELECT * FROM journal_entries WHERE :before IS NULL OR id < :before
+        ORDER BY id DESC LIMIT :limit
+        """,
+        {"before": before, "limit": limit + 1},
+    ).fetchall()
+    return JournalPage(
+        entries=[_to_entry(row) for row in rows[:limit]], has_more=len(rows) > limit
     )
 
 
@@ -133,6 +190,87 @@ def apply_changes(conn: sqlite3.Connection, turn_id: int, changes: StateChanges)
             "INSERT INTO journal_entries (turn_id, text, created_at) VALUES (?, ?, ?)",
             (turn_id, changes.journal_entry, utc_now()),
         )
+
+
+# --- Edits by the player -----------------------------------------------------
+
+
+def add_coins(conn: sqlite3.Connection, delta_cp: int) -> CoinsOut:
+    """Add coins, or remove them with a negative amount. The total stops at zero."""
+    state = _read_without_journal(conn)
+    total_cp = _clamp(state.total_cp + delta_cp, 0, MAX_TOTAL_CP)
+    _write_scalars(conn, total_cp, state.in_combat, state.ambience)
+    return to_coins(total_cp)
+
+
+def _get_item(conn: sqlite3.Connection, item_id: int) -> ItemOut:
+    row = conn.execute("SELECT * FROM inventory_items WHERE id = ?", (item_id,)).fetchone()
+    if row is None:
+        raise NotFound("Item not found")
+    return ItemOut(**dict(row))
+
+
+def create_item(conn: sqlite3.Connection, *, name: str, quantity: int, note: str) -> ItemOut:
+    try:
+        cursor = conn.execute(
+            "INSERT INTO inventory_items (name, name_key, quantity, note) VALUES (?, ?, ?, ?)",
+            (name, name_key(name), quantity, note),
+        )
+    except sqlite3.IntegrityError as exc:
+        raise Conflict("There is already an item with this name") from exc
+    return _get_item(conn, cursor.lastrowid)
+
+
+def update_item(conn: sqlite3.Connection, item_id: int, changes: dict[str, Any]) -> ItemOut:
+    item = _get_item(conn, item_id).model_copy(update=changes)
+    try:
+        conn.execute(
+            """
+            UPDATE inventory_items SET name = ?, name_key = ?, quantity = ?, note = ?
+            WHERE id = ?
+            """,
+            (item.name, name_key(item.name), item.quantity, item.note, item_id),
+        )
+    except sqlite3.IntegrityError as exc:
+        raise Conflict("There is already an item with this name") from exc
+    return item
+
+
+def delete_item(conn: sqlite3.Connection, item_id: int) -> None:
+    _get_item(conn, item_id)
+    conn.execute("DELETE FROM inventory_items WHERE id = ?", (item_id,))
+
+
+def _get_entry(conn: sqlite3.Connection, entry_id: int) -> JournalEntryOut:
+    row = conn.execute("SELECT * FROM journal_entries WHERE id = ?", (entry_id,)).fetchone()
+    if row is None:
+        raise NotFound("Journal entry not found")
+    return _to_entry(row)
+
+
+def _require_note(conn: sqlite3.Connection, entry_id: int) -> None:
+    if not _get_entry(conn, entry_id).is_player_note:
+        raise Forbidden("Entries by the Dungeon Master cannot be changed")
+
+
+def create_note(conn: sqlite3.Connection, text: str) -> JournalEntryOut:
+    """Save a player's note. Having no turn is what marks it as one."""
+    cursor = conn.execute(
+        "INSERT INTO journal_entries (turn_id, text, created_at) VALUES (NULL, ?, ?)",
+        (text, utc_now()),
+    )
+    return _get_entry(conn, cursor.lastrowid)
+
+
+def update_note(conn: sqlite3.Connection, entry_id: int, text: str) -> JournalEntryOut:
+    _require_note(conn, entry_id)
+    conn.execute("UPDATE journal_entries SET text = ? WHERE id = ?", (text, entry_id))
+    return _get_entry(conn, entry_id)
+
+
+def delete_note(conn: sqlite3.Connection, entry_id: int) -> None:
+    _require_note(conn, entry_id)
+    conn.execute("DELETE FROM journal_entries WHERE id = ?", (entry_id,))
 
 
 # --- Snapshots ---------------------------------------------------------------

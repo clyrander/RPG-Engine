@@ -1,5 +1,7 @@
 import { api, runAction, showMessage } from "./api.js";
 import { renderTurn } from "./bubbles.js";
+import { setUpCoins, showCoins } from "./coins.js";
+import { setUpDrawers, showDrawerState } from "./drawers.js";
 
 const $ = (selector) => document.querySelector(selector);
 const story = $("#story");
@@ -16,6 +18,7 @@ const POLL_MS = 3000;
 const elements = new Map(); // client_turn_id -> rendered turn
 let oldestId = null;
 let busy = false;
+let stateRequests = 0;
 
 /** Lock everything that would start a turn. The text field stays usable for drafts. */
 function setBusy(value) {
@@ -37,6 +40,7 @@ function showTurns(turns, { atStart = false } = {}) {
   const nodes = turns.map((turn) => {
     elements.get(turn.client_turn_id)?.remove();
     const node = renderTurn(turn, retry);
+    if (turn.id) node.dataset.turnId = turn.id;
     elements.set(turn.client_turn_id, node);
     return node;
   });
@@ -60,6 +64,13 @@ function reveal(id) {
   elements.get(id)?.scrollIntoView({ block: "start" });
 }
 
+/** Scroll to a turn from the journal. Returns false if it is not on the page. */
+function showTurn(turnId) {
+  const node = log.querySelector(`[data-turn-id="${turnId}"]`);
+  node?.scrollIntoView({ block: "start" });
+  return Boolean(node);
+}
+
 const fetchLatest = () => api("GET", `${turnsUrl}?limit=50`);
 const isPending = (page) => page.turns.at(-1)?.status === "pending";
 
@@ -80,6 +91,19 @@ async function waitForAnswer() {
     reveal(page.turns.at(-1)?.client_turn_id);
     return;
   }
+}
+
+// --- State around the story -------------------------------------------------
+
+/** Fetch and show everything around the story. Only the newest request counts, so a
+ *  slow answer cannot bring back old values. */
+async function refreshState() {
+  const request = ++stateRequests;
+  const state = await api("GET", `${campaignUrl}/state`);
+  if (request !== stateRequests) return;
+  showCoins(state.coins);
+  showDrawerState(state);
+  document.body.dataset.ambience = state.ambience ?? "";
 }
 
 // --- Playing ----------------------------------------------------------------
@@ -122,6 +146,7 @@ function play(id, text) {
       setBusy(false);
     }
     reveal(id);
+    await refreshState();
   });
 }
 
@@ -168,6 +193,24 @@ earlier.addEventListener("click", () =>
   }),
 );
 
+/** Safari on iOS lays the keyboard over the page without changing 100dvh, so follow the
+ *  visible height instead. Pinch zoom also changes it and must not resize the page. */
+function fitVisibleHeight() {
+  const { height, scale } = window.visualViewport;
+  if (Math.abs(scale - 1) > 0.01) return;
+  document.documentElement.style.setProperty("--visible-height", `${height}px`);
+  // Safari may have scrolled the page to reach the text field.
+  window.scrollTo(0, 0);
+}
+
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize", fitVisibleHeight);
+  fitVisibleHeight();
+}
+
+setUpCoins(`${campaignUrl}/coins`, () => run(refreshState));
+setUpDrawers(campaignUrl, { onChange: () => run(refreshState), showTurn });
+
 $("#log-md").href = `${campaignUrl}/log?format=md`;
 $("#log-json").href = `${campaignUrl}/log?format=json`;
 
@@ -176,10 +219,16 @@ run(async () => {
   setBusy(true);
   const [campaign, page] = await Promise.all([api("GET", campaignUrl), fetchLatest()]);
   $("#campaign-name").textContent = campaign.display_name;
+  $("#campaign-name").title = campaign.display_name; // the header may cut it short
   document.title = `${campaign.display_name} · RPG Engine`;
   showTurns(page.turns);
   setOldest(page);
   scrollToEnd();
-  if (isPending(page)) await waitForAnswer();
+  // After the turns, so the state is never older than the story shown.
+  await refreshState();
+  const pending = isPending(page);
+  if (pending) await waitForAnswer();
+  // Unlock only once: a new turn may start while the state is fetched below.
   setBusy(false);
+  if (pending) await refreshState();
 });

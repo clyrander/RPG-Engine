@@ -3,15 +3,32 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Path, Query, Response
 
+from app.db.campaign_db import campaign_db_path
+from app.db.connection import open_db
 from app.dependencies import AvailableSlug, GlobalConn, SettingsDep, require_session
-from app.schemas.game import TurnOut, TurnPage, TurnRequest
-from app.services import campaign_service, log_service, turn_service
+from app.schemas.game import (
+    CoinChange,
+    CoinsOut,
+    ItemCreate,
+    ItemOut,
+    ItemUpdate,
+    JournalEntryOut,
+    JournalPage,
+    NoteRequest,
+    StateOut,
+    TurnOut,
+    TurnPage,
+    TurnRequest,
+)
+from app.services import campaign_service, log_service, state_service, turn_service
 
 router = APIRouter(
     prefix="/api/campaigns/{slug}", tags=["game"], dependencies=[Depends(require_session)]
 )
+
+RowId = Annotated[int, Path(ge=1, le=2**63 - 1)]
 
 
 @router.get("/turns")
@@ -32,6 +49,87 @@ def play_turn(
     return turn_service.play_turn(
         conn, settings, slug, client_turn_id=body.client_turn_id, text=body.text
     )
+
+
+@router.get("/state")
+def get_state(slug: AvailableSlug, settings: SettingsDep) -> StateOut:
+    with open_db(campaign_db_path(settings, slug)) as db:
+        return state_service.read_overview(db)
+
+
+@router.post("/coins")
+def change_coins(
+    slug: AvailableSlug, body: CoinChange, conn: GlobalConn, settings: SettingsDep
+) -> CoinsOut:
+    with campaign_service.editing(conn, settings, slug) as db:
+        return state_service.add_coins(db, body.total_cp)
+
+
+@router.post("/items", status_code=201)
+def create_item(
+    slug: AvailableSlug, body: ItemCreate, conn: GlobalConn, settings: SettingsDep
+) -> ItemOut:
+    with campaign_service.editing(conn, settings, slug) as db:
+        return state_service.create_item(db, **body.model_dump())
+
+
+@router.patch("/items/{item_id}")
+def update_item(
+    slug: AvailableSlug,
+    item_id: RowId,
+    body: ItemUpdate,
+    conn: GlobalConn,
+    settings: SettingsDep,
+) -> ItemOut:
+    with campaign_service.editing(conn, settings, slug) as db:
+        return state_service.update_item(db, item_id, body.model_dump(exclude_unset=True))
+
+
+@router.delete("/items/{item_id}", status_code=204)
+def delete_item(
+    slug: AvailableSlug, item_id: RowId, conn: GlobalConn, settings: SettingsDep
+) -> None:
+    with campaign_service.editing(conn, settings, slug) as db:
+        state_service.delete_item(db, item_id)
+
+
+@router.get("/journal")
+def list_journal(
+    slug: AvailableSlug,
+    settings: SettingsDep,
+    before: Annotated[int | None, Query(ge=1, le=2**63 - 1)] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> JournalPage:
+    with open_db(campaign_db_path(settings, slug)) as db:
+        return state_service.list_journal(db, before=before, limit=limit)
+
+
+@router.post("/journal", status_code=201)
+def create_note(
+    slug: AvailableSlug, body: NoteRequest, conn: GlobalConn, settings: SettingsDep
+) -> JournalEntryOut:
+    with campaign_service.editing(conn, settings, slug) as db:
+        return state_service.create_note(db, body.text)
+
+
+@router.patch("/journal/{entry_id}")
+def update_note(
+    slug: AvailableSlug,
+    entry_id: RowId,
+    body: NoteRequest,
+    conn: GlobalConn,
+    settings: SettingsDep,
+) -> JournalEntryOut:
+    with campaign_service.editing(conn, settings, slug) as db:
+        return state_service.update_note(db, entry_id, body.text)
+
+
+@router.delete("/journal/{entry_id}", status_code=204)
+def delete_note(
+    slug: AvailableSlug, entry_id: RowId, conn: GlobalConn, settings: SettingsDep
+) -> None:
+    with campaign_service.editing(conn, settings, slug) as db:
+        state_service.delete_note(db, entry_id)
 
 
 @router.get("/log")

@@ -119,3 +119,15 @@ def game(client, provider):
     settings = {"llm_model": "some/model", "openrouter_api_key": "sk-test-key-12345"}
     assert client.patch("/api/settings", json=settings).status_code == 200
     return Game(client, provider, slug)
+
+
+@pytest.fixture
+def call(game):
+    """Send a request below the campaign's URL and check the status code."""
+
+    def send(method: str, path: str, body=None, *, status: int = 200):
+        response = game.client.request(method, f"/api/campaigns/{game.slug}{path}", json=body)
+        assert response.status_code == status, response.text
+        return None if status == 204 else response.json()
+
+    return send

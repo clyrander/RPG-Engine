@@ -4,6 +4,8 @@ import re
 
 import pytest
 
+from app.services.state_service import AMBIENCE_TRACKS
+
 
 def location(client, path):
     response = client.get(path, follow_redirects=False)
@@ -33,10 +35,33 @@ def test_game_page_needs_a_session_and_a_campaign(client):
     html = client.get("/play/veleria").text
     assert "/static/js/app.js" in html
     assert not re.search(r"<style|\sstyle=|\son\w+=|<script(?![^>]*\ssrc=)", html)
-    for script in ("app.js", "bubbles.js"):
-        assert client.get(f"/static/js/{script}").status_code == 200
+    scripts = ("app.js", "bubbles.js", "coins.js", "dom.js", "drawers.js", "journal.js")
+    for script in scripts:
+        response = client.get(f"/static/js/{script}")
+        assert response.status_code == 200
+        # A missing element would stop the whole page from working.
+        for element_id in re.findall(r'\$\("#([\w-]+)"\)', response.text):
+            assert f'id="{element_id}"' in html, f"{script} needs #{element_id}"
     client.cookies.clear()
     assert location(client, "/play/veleria") == "/login"
+
+
+def test_fonts_are_self_hosted_with_their_licences(anon):
+    css = anon.get("/static/css/fonts.css").text
+    urls = re.findall(r'url\("([^"]+)"\)', css)
+    assert len(urls) == css.count("@font-face") == 8
+    for url in urls:
+        assert url.startswith("../fonts/")
+        response = anon.get(f"/static/fonts/{url.removeprefix('../fonts/')}")
+        assert response.status_code == 200, url
+        assert response.content.startswith(b"wOF2"), url
+    for family in ("cinzel", "crimson-pro", "inter"):
+        assert "SIL OPEN FONT LICENSE" in anon.get(f"/static/fonts/{family}-OFL.txt").text
+
+
+def test_every_ambience_has_a_colour(anon):
+    css = anon.get("/static/css/tavern.css").text
+    assert set(re.findall(r'data-ambience="(\w+)"', css)) == AMBIENCE_TRACKS
 
 
 @pytest.mark.parametrize(
@@ -46,7 +71,7 @@ def test_page_assets_exist_and_nothing_is_inline(request, signed_in, path):
     client = request.getfixturevalue("client" if signed_in else "anon")
     html = client.get(path).text
     assets = re.findall(r'(?:src|href)="(/static/[^"]+)"', html)
-    assert len(assets) == 2
+    assert len(assets) == 3
     for asset in assets:
         assert client.get(asset).status_code == 200
     # The content security policy would block these.

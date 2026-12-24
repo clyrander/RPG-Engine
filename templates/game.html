@@ -5,12 +5,16 @@
 <div class="game">
   <header class="topbar">
     <h1 id="campaign-name">Campaign</h1>
-    <nav class="actions">
-      <a class="button" href="/">Campaigns</a>
-      <a class="button" href="/settings">Settings</a>
-      <a class="button" id="log-md">Log (.md)</a>
-      <a class="button" id="log-json">Log (.json)</a>
-    </nav>
+    <button id="coins-button" class="coins-badge" type="button" title="Coins" hidden></button>
+    <button id="inventory-button" class="drawer-button" type="button" aria-label="Inventory" title="Inventory" aria-controls="drawer" aria-expanded="false" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V10a7 7 0 0 1 14 0v11zM9 3.5V2h6v1.5M8.5 21v-7h7v7M9 9.5h6"/></svg>
+      <span>Inventory</span>
+    </button>
+    <button id="journal-button" class="drawer-button" type="button" aria-label="Journal" title="Journal" aria-controls="drawer" aria-expanded="false" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.5-5-2-9-2v14c4 0 7 .5 9 2 2-1.5 5-2 9-2V4c-4 0-7 .5-9 2zv14"/></svg>
+      <span>Journal</span>
+    </button>
+    <button type="button" popovertarget="menu" aria-label="Menu" title="Menu">☰</button>
   </header>
 
   <main id="story" class="story">
@@ -26,5 +30,82 @@
       <button id="send" class="primary" disabled>Send</button>
     </div>
   </form>
+
+  <dialog id="drawer" class="drawer" aria-label="Inventory and journal">
+    <header class="drawer-header">
+      <h2 id="inventory-title">Inventory</h2>
+      <div id="journal-tabs" class="actions" hidden>
+        <button id="journal-tab" type="button">Journal</button>
+        <button id="people-tab" type="button">People</button>
+      </div>
+      <button id="drawer-close" type="button" aria-label="Close" title="Close">✕</button>
+    </header>
+    <p id="drawer-error" class="error" role="alert" hidden></p>
+
+    <section id="inventory-view" class="drawer-view">
+      <button id="item-add" type="button">Add item</button>
+      <form id="item-form" class="card stack" autocomplete="off" hidden>
+        <label>Name <input name="name" required maxlength="120"></label>
+        <label>Quantity <input name="quantity" type="number" min="1" value="1" required inputmode="numeric"></label>
+        <label>Note <textarea name="note" rows="2" maxlength="2000"></textarea></label>
+        <div class="actions">
+          <button id="item-save" class="primary">Add</button>
+          <button id="item-cancel" type="button">Cancel</button>
+        </div>
+      </form>
+      <p id="inventory-empty" class="muted" hidden>Your pack is empty.</p>
+      <ul id="item-list" class="entries"></ul>
+    </section>
+
+    <section id="journal-view" class="drawer-view" hidden>
+      <form id="note-form" class="stack" autocomplete="off">
+        <label>Your note <textarea name="text" rows="2" required maxlength="4000" placeholder="Only you see your notes, not the Dungeon Master."></textarea></label>
+        <div class="actions">
+          <button id="note-save">Add note</button>
+          <button id="note-cancel" type="button" hidden>Cancel</button>
+        </div>
+      </form>
+      <p id="journal-empty" class="muted" hidden>Nothing has been written down yet.</p>
+      <ul id="journal-list" class="entries"></ul>
+      <button id="journal-older" type="button" hidden>Show older entries</button>
+    </section>
+
+    <section id="people-view" class="drawer-view" hidden>
+      <p id="people-empty" class="muted">You have not met anyone of note yet.</p>
+      <ul id="people-list" class="entries"></ul>
+    </section>
+  </dialog>
 </div>
+
+<nav id="menu" class="menu" popover>
+  <a class="button" href="/">Campaigns</a>
+  <a class="button" href="/settings">Settings</a>
+  <a class="button" id="log-md">Download log (.md)</a>
+  <a class="button" id="log-json">Download log (.json)</a>
+</nav>
+
+<dialog id="coins-dialog" class="coins-dialog" aria-labelledby="coins-title">
+  <form id="coins-form" class="stack" autocomplete="off">
+    <h2 id="coins-title">Coins</h2>
+    <dl class="coins-row">
+      <div><dt><abbr title="Platinum">PP</abbr></dt><dd data-coin="pp"></dd></div>
+      <div><dt><abbr title="Gold">GP</abbr></dt><dd data-coin="gp"></dd></div>
+      <div><dt><abbr title="Silver">SP</abbr></dt><dd data-coin="sp"></dd></div>
+      <div><dt><abbr title="Copper">CP</abbr></dt><dd data-coin="cp"></dd></div>
+    </dl>
+    <p class="muted small">Amount to add or remove</p>
+    <div class="coins-row">
+      <input name="pp" type="number" min="0" max="1000000" inputmode="numeric" placeholder="0" aria-label="Platinum to add or remove">
+      <input name="gp" type="number" min="0" max="1000000" inputmode="numeric" placeholder="0" aria-label="Gold to add or remove">
+      <input name="sp" type="number" min="0" max="1000000" inputmode="numeric" placeholder="0" aria-label="Silver to add or remove">
+      <input name="cp" type="number" min="0" max="1000000" inputmode="numeric" placeholder="0" aria-label="Copper to add or remove">
+    </div>
+    <p id="coins-error" class="error" role="alert" hidden></p>
+    <div class="actions">
+      <button class="primary" value="1">Add</button>
+      <button value="-1">Remove</button>
+      <button id="coins-close" type="button">Close</button>
+    </div>
+  </form>
+</dialog>
 {% endblock %}

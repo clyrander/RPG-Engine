@@ -2,9 +2,18 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.schemas.common import StrictModel
+from app.schemas.state import MAX_AMOUNT, CurrencyDelta, Name, Note
+
+Quantity = Annotated[int, Field(ge=1, le=MAX_AMOUNT)]
+NoteText = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)
+]
+
+
+# --- Turns -------------------------------------------------------------------
 
 
 class TurnRequest(StrictModel):
@@ -38,4 +47,80 @@ class TurnPage(BaseModel):
     """Turns in the order they were played."""
 
     turns: list[TurnOut]
+    has_more: bool
+
+
+# --- State -------------------------------------------------------------------
+
+
+class CoinChange(CurrencyDelta):
+    """Coins the player adds, or removes with negative amounts."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class CoinsOut(BaseModel):
+    total_cp: int
+    pp: int
+    gp: int
+    sp: int
+    cp: int
+    label: str
+
+
+class ItemCreate(StrictModel):
+    name: Name
+    quantity: Quantity = 1
+    note: Note = ""
+
+
+class ItemUpdate(StrictModel):
+    """Partial update; read with exclude_unset, so the defaults are never stored."""
+
+    name: Name = ""
+    quantity: Quantity = 1
+    note: Note = ""
+
+
+class ItemOut(BaseModel):
+    id: int
+    name: str
+    quantity: int
+    note: str
+
+
+class NpcOut(BaseModel):
+    id: int
+    name: str
+    disposition: int
+    note: str
+
+
+class StateOut(BaseModel):
+    """What the game page shows around the story. The journal is fetched separately."""
+
+    coins: CoinsOut
+    ambience: str | None
+    items: list[ItemOut]
+    npcs: list[NpcOut]
+    # The newest entry by the Dungeon Master, so the page can tell when one is added.
+    latest_journal_id: int | None
+
+
+class NoteRequest(StrictModel):
+    text: NoteText
+
+
+class JournalEntryOut(BaseModel):
+    id: int
+    turn_id: int | None
+    is_player_note: bool
+    text: str
+    created_at: str
+
+
+class JournalPage(BaseModel):
+    """Journal entries, newest first."""
+
+    entries: list[JournalEntryOut]
     has_more: bool

@@ -17,8 +17,8 @@ from typing import Any
 
 from app.config import Settings
 from app.db import global_db
-from app.db.campaign_db import campaign_dir, create_campaign_files
-from app.db.connection import transaction, utc_now
+from app.db.campaign_db import campaign_db_path, campaign_dir, create_campaign_files
+from app.db.connection import open_db, transaction, utc_now
 from app.errors import NotFound, TurnInProgress
 
 SLUG_MAX_LENGTH = 63
@@ -92,6 +92,21 @@ def generating(conn: sqlite3.Connection, slug: str) -> Iterator[dict[str, Any]]:
         yield campaign
     finally:
         _generating.discard(slug)
+
+
+@contextmanager
+def editing(
+    conn: sqlite3.Connection, settings: Settings, slug: str
+) -> Iterator[sqlite3.Connection]:
+    """A transaction on the campaign's database for a quick edit by the player.
+
+    The lock stops the campaign from being deleted meanwhile. Editing during a turn is
+    fine: the turn's changes are applied to the state as it is when the answer arrives.
+    """
+    with files_lock:
+        require_campaign(conn, slug)
+        with open_db(campaign_db_path(settings, slug)) as db, transaction(db):
+            yield db
 
 
 def install(

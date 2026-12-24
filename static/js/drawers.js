@@ -1,0 +1,194 @@
+/** The drawer with the inventory, the journal and the people met. It sits beside the
+ *  story on wide screens and slides over it on small ones. */
+
+import { api, handleSubmit, runAction, showMessage } from "./api.js";
+import { actions, button, element } from "./dom.js";
+import { openJournal, setUpJournal, showLatestEntry } from "./journal.js";
+
+const $ = (selector) => document.querySelector(selector);
+const drawer = $("#drawer");
+const error = $("#drawer-error");
+const inventoryButton = $("#inventory-button");
+const journalButton = $("#journal-button");
+const itemForm = $("#item-form");
+
+const VIEWS = ["inventory", "journal", "people"];
+const MAX_QUANTITY = 1_000_000;
+const wide = matchMedia("(min-width: 64rem)");
+
+let url = "";
+let onChange = () => {};
+let view = "inventory";
+
+// --- Opening and closing ----------------------------------------------------
+
+const isShowing = (name) => drawer.open && view === name;
+
+function updateButtons() {
+  inventoryButton.setAttribute("aria-expanded", isShowing("inventory"));
+  journalButton.setAttribute("aria-expanded", drawer.open && view !== "inventory");
+  $("#journal-tab").setAttribute("aria-pressed", view === "journal");
+  $("#people-tab").setAttribute("aria-pressed", view === "people");
+}
+
+function show(name) {
+  view = name;
+  for (const item of VIEWS) $(`#${item}-view`).hidden = item !== name;
+  $("#inventory-title").hidden = name !== "inventory";
+  $("#journal-tabs").hidden = name === "inventory";
+  showMessage(error, "");
+  if (!drawer.open) {
+    if (wide.matches) drawer.show();
+    else drawer.showModal();
+  }
+  updateButtons();
+  if (name === "journal") openJournal();
+}
+
+function setUpOpening() {
+  inventoryButton.addEventListener("click", () =>
+    isShowing("inventory") ? drawer.close() : show("inventory"),
+  );
+  journalButton.addEventListener("click", () =>
+    drawer.open && view !== "inventory" ? drawer.close() : show("journal"),
+  );
+  $("#journal-tab").addEventListener("click", () => show("journal"));
+  $("#people-tab").addEventListener("click", () => show("people"));
+  $("#drawer-close").addEventListener("click", () => drawer.close());
+  drawer.addEventListener("close", updateButtons);
+
+  // The browser handles Escape only when the drawer covers the story.
+  drawer.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !event.isComposing && !drawer.matches(":modal")) drawer.close();
+  });
+
+  // Clicking the backdrop closes it, but not when a text selection merely ends there.
+  let pressedBackdrop = false;
+  drawer.addEventListener("pointerdown", (event) => {
+    pressedBackdrop = event.target === drawer;
+  });
+  drawer.addEventListener("click", (event) => {
+    if (pressedBackdrop && event.target === drawer && drawer.matches(":modal")) drawer.close();
+  });
+
+  wide.addEventListener("change", () => {
+    if (!drawer.open) return;
+    drawer.close();
+    show(view);
+  });
+}
+
+// --- Inventory --------------------------------------------------------------
+
+let editingItem = null;
+
+function openItemForm(item = null) {
+  editingItem = item;
+  itemForm.reset();
+  showMessage(error, "");
+  const { name, quantity, note } = itemForm.elements;
+  // Stacks can grow beyond what may be typed, and must not block editing the note.
+  quantity.max = Math.max(MAX_QUANTITY, item?.quantity ?? 0);
+  if (item) {
+    name.value = item.name;
+    quantity.value = item.quantity;
+    note.value = item.note;
+  }
+  $("#item-save").textContent = item ? "Save" : "Add";
+  itemForm.hidden = false;
+  name.focus();
+}
+
+function closeItemForm() {
+  editingItem = null;
+  itemForm.hidden = true;
+}
+
+function deleteItem(item) {
+  if (!confirm(`Remove "${item.name}" from the inventory?`)) return;
+  runAction(error, async () => {
+    await api("DELETE", `${url}/items/${item.id}`);
+    if (editingItem?.id === item.id) closeItemForm();
+    onChange();
+  });
+}
+
+async function saveItem(values) {
+  const item = editingItem;
+  values.quantity = Number(values.quantity);
+  if (item) {
+    // Send only what was edited, as a turn may have changed the rest meanwhile.
+    const changed = Object.entries(values).filter(([name, value]) => value !== item[name]);
+    if (changed.length > 0) {
+      await api("PATCH", `${url}/items/${item.id}`, Object.fromEntries(changed));
+    }
+  } else {
+    await api("POST", `${url}/items`, values);
+  }
+  if (editingItem === item) closeItemForm();
+  onChange();
+}
+
+function renderItem(item) {
+  const row = element("li", "entry");
+  const title = element("p", "entry-title", item.name);
+  title.append(element("span", "entry-count", `× ${item.quantity}`));
+  row.append(title);
+  if (item.note) row.append(element("p", "entry-text", item.note));
+  row.append(
+    actions(
+      button("Edit", `Edit ${item.name}`, () => openItemForm(item)),
+      button("Remove", `Remove ${item.name}`, () => deleteItem(item), "danger"),
+    ),
+  );
+  return row;
+}
+
+// --- People -----------------------------------------------------------------
+
+function renderPerson(npc) {
+  const row = element("li", "entry");
+  const title = element("p", "entry-title", npc.name);
+  const sign = npc.disposition > 0 ? "+" : "";
+  const count = element("span", "entry-count", `${sign}${npc.disposition}`);
+  count.classList.toggle("liked", npc.disposition > 0);
+  count.classList.toggle("disliked", npc.disposition < 0);
+  count.title = "Disposition, from -100 (hostile) to +100 (allied)";
+  title.append(count);
+  row.append(title);
+  if (npc.note) row.append(element("p", "entry-text", npc.note));
+  return row;
+}
+
+// --- Page -------------------------------------------------------------------
+
+/** Show new state from the server. Open forms are left alone. */
+export function showDrawerState(state) {
+  $("#item-list").replaceChildren(...state.items.map(renderItem));
+  $("#inventory-empty").hidden = state.items.length > 0;
+  $("#people-list").replaceChildren(...state.npcs.map(renderPerson));
+  $("#people-empty").hidden = state.npcs.length > 0;
+  showLatestEntry(state.latest_journal_id);
+  inventoryButton.disabled = false;
+  journalButton.disabled = false;
+}
+
+/** Connect the drawer. onChange runs after an edit to the inventory, and showTurn
+ *  scrolls to a turn, returning false if it is not on the page. */
+export function setUpDrawers(campaignUrl, options) {
+  url = campaignUrl;
+  onChange = options.onChange;
+  setUpOpening();
+  $("#item-add").addEventListener("click", () => openItemForm());
+  $("#item-cancel").addEventListener("click", closeItemForm);
+  handleSubmit(itemForm, error, saveItem);
+
+  setUpJournal(campaignUrl, {
+    isShowing: () => isShowing("journal"),
+    showTurn(turnId) {
+      const found = options.showTurn(turnId);
+      if (found && drawer.matches(":modal")) drawer.close();
+      return found;
+    },
+  });
+}

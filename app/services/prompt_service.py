@@ -130,7 +130,10 @@ def build_prompt(
                 "Known characters",
                 [_with_note(f"{npc.name}: {npc.disposition}", npc.note) for npc in state.npcs],
             ),
-            _section("Journal", [entry.text for entry in state.journal]),
+            # Entries without a turn are the player's private notes.
+            _section(
+                "Journal", [entry.text for entry in state.journal if entry.turn_id is not None]
+            ),
             f"D20 ROLLS FOR THIS TURN\n{', '.join(map(str, dice_pool))}",
             f"THE PLAYER'S TURN\n{player_text}",
             "Reply with the JSON object only.",

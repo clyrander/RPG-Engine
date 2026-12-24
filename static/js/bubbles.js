@@ -1,17 +1,12 @@
-/** Chat bubbles. textContent only: LLM replies and imported campaigns are untrusted. */
+/** Chat bubbles. */
+
+import { element } from "./dom.js";
 
 const LOADING_TEXT = "The DM is consulting the ledger…";
 const PARSE_NOTES = {
   state_rejected: "The changes in this reply could not be read, so none were saved.",
   raw_text: "This reply was not in the expected format, so no changes were saved.",
 };
-
-function element(tag, className, text) {
-  const node = document.createElement(tag);
-  node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
 
 /** A steady colour per name, until characters have classes in Phase 3. */
 function hueFor(name) {

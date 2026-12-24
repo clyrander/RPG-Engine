@@ -1,7 +1,7 @@
 # Architecture
 
 The [roadmap](rpg_engine_v2_architecture_roadmap_for_cline.md) describes all phases.
-This file describes what is built: **Phases 0 and 1**.
+This file describes what is built: **Phases 0, 1 and 2**.
 
 ## Principle
 
@@ -31,7 +31,7 @@ Playing a turn uses these services:
 | `prompt_service` | Builds the prompt; no database or network access |
 | `llm_service` | HTTP client for OpenAI-compatible APIs |
 | `llm_parser` | Turns the raw reply into messages and state changes |
-| `state_service` | Applies changes, takes and restores snapshots |
+| `state_service` | Reads state, applies changes and player edits, takes and restores snapshots |
 | `settings_service` | Provider settings and API keys |
 | `log_service` | Markdown and JSON story logs |
 
@@ -74,6 +74,48 @@ data/
 - `turns.state_before` is the full state before the turn, kept for the latest 20.
   `restore_snapshot()` accepts only the latest completed turn. Undo and Regenerate will
   use it; they have no API or buttons yet.
+- **Limitation:** restoring a snapshot also discards coins, items and notes the player
+  edited after that turn began saving. Undo must handle this or warn about it.
+
+## State and player edits
+
+- `GET /state` returns everything around the story except the journal, which can be long
+  and is paged. The page fetches it on load, after each turn and after coin or item edits.
+  It is not part of the turn response, so resending a turn still returns the same answer.
+- Coins are stored as one number, `total_cp`. Python splits it into pp, gp, sp and cp and
+  builds the badge text.
+- Edits go through `campaign_service.editing()`, which holds the lock that deleting a
+  campaign needs. They are allowed during a turn: the turn's changes are applied to the
+  state as it is when the answer arrives.
+- A journal entry without a `turn_id` is a player's note. Notes can be edited and are
+  kept out of the prompt; entries by the Dungeon Master are read-only.
+  **Consequence:** deleting a turn sets `turn_id` to null, so code that deletes a
+  completed turn must delete its journal entries first, or they become notes.
+- NPCs are read-only until Phase 5.
+
+## Game page
+
+| File in `static/js/` | Responsibility |
+|---|---|
+| `app.js` | Plays turns, fetches the state and connects the parts |
+| `bubbles.js` | Renders a turn |
+| `coins.js` | Coin badge and dialog |
+| `drawers.js` | The drawer, the inventory and the people met |
+| `journal.js` | Journal entries, notes and the new-entry dot |
+| `dom.js`, `api.js` | Shared helpers |
+
+- The drawer is one `<dialog>`: beside the story from 64rem, a modal sheet below that.
+- Forms are outside the lists they edit, so new state never clears what is being typed.
+- The newest journal entry seen is kept in `localStorage`, per browser and campaign.
+- `--visible-height` follows `visualViewport`, because iOS lays the keyboard over the page
+  without changing `100dvh`.
+- `body[data-ambience]` tints the background. A new track in
+  `state_service.AMBIENCE_TRACKS` also needs a colour in `tavern.css`.
+- Fonts are in `static/fonts/` with their licences, as the content security policy blocks
+  other hosts.
+- LLM replies and imported campaigns are untrusted, so text is set with `textContent`.
+- The tests run no JavaScript. They only check that the scripts load and that the ids they
+  look up exist, so frontend changes need checking in a browser.
 
 ## LLM replies
 
@@ -153,6 +195,12 @@ Errors look like `{"error": {"code": "...", "message": "..."}}`. Everything unde
 | `POST /api/campaigns/import` | Upload zip as the request body |
 | `GET /api/campaigns/{slug}/turns` | Latest turns; page back with `before` and `limit` |
 | `POST /api/campaigns/{slug}/turns` | Play or retry a turn; waits for the answer |
+| `GET /api/campaigns/{slug}/state` | Coins, items, NPCs, ambience, newest DM journal id |
+| `POST /api/campaigns/{slug}/coins` | Add coins, or remove with negative amounts |
+| `POST /api/campaigns/{slug}/items` | Add an item |
+| `PATCH`, `DELETE /api/campaigns/{slug}/items/{id}` | Edit, remove an item |
+| `GET`, `POST /api/campaigns/{slug}/journal` | Entries, newest first and paged like turns; add a note |
+| `PATCH`, `DELETE /api/campaigns/{slug}/journal/{id}` | Edit, delete a player's note |
 | `GET /api/campaigns/{slug}/log` | Story log, `format=md` or `json` |
 | `GET`, `PATCH /api/settings` | LLM settings with masked keys |
 | `GET /api/settings/models` | Models offered by `provider` |
