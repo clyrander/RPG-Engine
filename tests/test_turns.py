@@ -45,7 +45,8 @@ def test_turn_is_saved_with_messages_and_state(game, db):
 
     with transaction(db):
         state_service.restore_snapshot(db, turn["id"])
-    assert state_service.read_state(db) == CampaignState(items=[], npcs=[], journal=[])
+    empty = CampaignState(items=[], npcs=[], journal=[], characters=[])
+    assert state_service.read_state(db) == empty
 
 
 def test_resending_a_turn_applies_it_only_once(game, db):

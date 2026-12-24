@@ -7,7 +7,6 @@ messages, snapshot and state changes are saved together or not at all.
 from __future__ import annotations
 
 import sqlite3
-import unicodedata
 from typing import Any
 
 from pydantic import ValidationError
@@ -16,6 +15,8 @@ from app.db.connection import utc_now
 from app.errors import Conflict, Forbidden, NotFound
 from app.schemas.game import CoinsOut, ItemOut, JournalEntryOut, JournalPage, StateOut
 from app.schemas.state import CampaignState, ItemChange, NpcUpdate, StateChanges
+from app.services import character_service
+from app.services.names import name_key
 
 AMBIENCE_TRACKS = frozenset({"tavern", "harbor_night", "dungeon", "combat"})
 MAX_TOTAL_CP = 10**12
@@ -23,12 +24,6 @@ MAX_QUANTITY = 10**9
 MAX_DISPOSITION = 100
 # Each snapshot holds the whole journal, so old ones are dropped.
 SNAPSHOTS_KEPT = 20
-
-
-def name_key(name: str) -> str:
-    """Key for matching names. SQLite's NOCASE only folds ASCII, so not å, ä or ö."""
-    folded = unicodedata.normalize("NFKC", name).casefold()
-    return " ".join(unicodedata.normalize("NFKC", folded).split())
 
 
 def _clamp(value: int, low: int, high: int) -> int:
@@ -45,6 +40,7 @@ def _read_without_journal(conn: sqlite3.Connection) -> CampaignState:
         items=[dict(r) for r in conn.execute("SELECT * FROM inventory_items ORDER BY id")],
         npcs=[dict(r) for r in conn.execute("SELECT * FROM npcs ORDER BY id")],
         journal=[],
+        characters=character_service.read_all(conn),
     )
 
 
@@ -333,5 +329,8 @@ def restore_snapshot(conn: sqlite3.Connection, turn_id: int) -> None:
             """,
             [entry.model_dump() for entry in state.journal],
         )
+        # A snapshot from before characters existed says nothing about them.
+        if state.characters is not None:
+            character_service.replace_all(conn, state.characters)
     except (ValidationError, sqlite3.IntegrityError, OverflowError) as exc:
         raise Conflict("The saved state for this turn is damaged") from exc

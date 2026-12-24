@@ -6,14 +6,11 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, BeforeValidator, Field, StringConstraints
 
-from app.schemas.common import LlmModel
+from app.schemas.character import Character
+from app.schemas.common import LlmModel, Name, Note
 
 MAX_AMOUNT = 1_000_000
 
-Name = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)
-]
-Note = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
 JournalText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)]
 CoinDelta = Annotated[int, Field(ge=-MAX_AMOUNT, le=MAX_AMOUNT)]
 
@@ -96,3 +93,5 @@ class CampaignState(BaseModel):
     items: list[InventoryItem]
     npcs: list[Npc]
     journal: list[JournalEntry]
+    # None only in snapshots made before characters existed.
+    characters: list[Character] | None = None

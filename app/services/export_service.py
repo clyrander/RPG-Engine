@@ -26,7 +26,7 @@ from app.db.connection import connect, open_db, snapshot, utc_now
 from app.db.migrations import CAMPAIGN_MIGRATIONS, schema_version
 from app.errors import InvalidArchive, MigrationError
 from app.schemas.campaigns import ExportManifest
-from app.services import campaign_service
+from app.services import campaign_service, character_service
 
 logger = logging.getLogger(__name__)
 
@@ -245,6 +245,15 @@ def _check_database(path: Path, manifest: ExportManifest) -> None:
         raise InvalidArchive("campaign.db is not a valid database") from exc
 
 
+def _check_characters(path: Path) -> None:
+    """The schema cannot check the JSON in a sheet, and a bad one would break every turn."""
+    try:
+        with open_db(path) as conn:
+            character_service.check_all(conn)
+    except (ValueError, sqlite3.Error) as exc:
+        raise InvalidArchive("The campaign contains an invalid character") from exc
+
+
 def import_campaign(
     conn: sqlite3.Connection, settings: Settings, upload: Path
 ) -> dict[str, Any]:
@@ -275,6 +284,7 @@ def import_campaign(
             migrate_campaign(staged / DB_FILENAME)
         except MigrationError as exc:
             raise InvalidArchive("The campaign database could not be upgraded") from exc
+        _check_characters(staged / DB_FILENAME)
 
         return campaign_service.install(
             conn,

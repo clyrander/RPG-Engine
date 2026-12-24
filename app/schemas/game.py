@@ -4,8 +4,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from app.schemas.common import StrictModel
-from app.schemas.state import MAX_AMOUNT, CurrencyDelta, Name, Note
+from app.schemas.common import Name, Note, StrictModel
+from app.schemas.state import MAX_AMOUNT, CurrencyDelta
 
 Quantity = Annotated[int, Field(ge=1, le=MAX_AMOUNT)]
 NoteText = Annotated[

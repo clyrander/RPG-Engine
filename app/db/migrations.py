@@ -129,6 +129,36 @@ CAMPAIGN_MIGRATIONS: tuple[Migration, ...] = (
         """,
         "CREATE INDEX idx_journal_turn ON journal_entries (turn_id)",
     ),
+    (
+        """
+        CREATE TABLE characters (
+            id                  INTEGER PRIMARY KEY,
+            name                TEXT NOT NULL,
+            name_key            TEXT NOT NULL UNIQUE,
+            role                TEXT NOT NULL CHECK (role IN ('pc', 'companion', 'npc')),
+            class_name          TEXT NOT NULL,
+            subclass            TEXT,
+            level               INTEGER NOT NULL CHECK (level BETWEEN 1 AND 20),
+            xp                  INTEGER NOT NULL CHECK (xp >= 0),
+            hp_current          INTEGER NOT NULL CHECK (hp_current BETWEEN 0 AND hp_max),
+            hp_max              INTEGER NOT NULL CHECK (hp_max > 0),
+            temp_hp             INTEGER NOT NULL CHECK (temp_hp >= 0),
+            ac                  INTEGER NOT NULL CHECK (ac >= 0),
+            hit_dice_remaining  INTEGER NOT NULL CHECK (hit_dice_remaining BETWEEN 0 AND level),
+            abilities           TEXT NOT NULL,
+            skill_proficiencies TEXT NOT NULL,
+            expertise           TEXT NOT NULL,
+            save_proficiencies  TEXT NOT NULL,
+            unlocked_features   TEXT NOT NULL,
+            spells              TEXT NOT NULL,
+            spell_slots_used    TEXT NOT NULL,
+            level_choices       TEXT NOT NULL,
+            visual_prompt       TEXT NOT NULL,
+            avatar_path         TEXT,
+            trust_note          TEXT NOT NULL
+        ) STRICT
+        """,
+    ),
 )
 
 
