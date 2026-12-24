@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Campaigns · RPG Engine{% endblock %}
+{% block scripts %}<script type="module" src="/static/js/campaigns.js"></script>{% endblock %}
+{% block content %}
+<header class="topbar">
+  <h1>Campaigns</h1>
+  <div class="actions">
+    <button id="security-button">Security</button>
+    <button id="logout-button">Sign out</button>
+  </div>
+</header>
+
+<main class="page stack">
+  <div class="actions">
+    <button id="new-button" class="primary">New campaign</button>
+    <button id="import-button">Import .zip</button>
+    <input id="import-file" type="file" accept=".zip,application/zip" hidden>
+  </div>
+  <p id="status" role="status" hidden></p>
+  <p id="empty" class="muted" hidden>No campaigns yet. Create one or import a .zip.</p>
+  <ul id="campaign-list" class="stack"></ul>
+</main>
+
+<template id="campaign-template">
+  <li class="card stack">
+    <div>
+      <h2 data-field="name"></h2>
+      <p class="muted small"><span data-field="slug"></span> · <span data-field="system"></span></p>
+    </div>
+    <p data-field="description"></p>
+    <p class="error" data-field="unavailable" hidden>This campaign could not be loaded. See the server log.</p>
+    <div class="actions">
+      <button data-action="edit">Edit</button>
+      <a class="button" data-action="export">Export</a>
+      <button data-action="delete" class="danger">Delete</button>
+    </div>
+  </li>
+</template>
+
+<dialog id="campaign-dialog">
+  <form class="stack">
+    <h2></h2>
+    <label>Name <input name="display_name" required maxlength="120"></label>
+    <label>Description <textarea name="description" rows="4" maxlength="2000"></textarea></label>
+    <label>System tag
+      <input name="system_tag" required maxlength="32" pattern="[a-z0-9][a-z0-9_\-]*" value="dnd5e" autocapitalize="none">
+    </label>
+    <p class="error" role="alert" hidden></p>
+    <div class="actions">
+      <button class="primary">Save</button>
+      <button type="button" data-close>Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="security-dialog">
+  <div class="stack">
+    <h2>Two-factor authentication</h2>
+    <form id="totp-start" class="stack" hidden>
+      <p>Two-factor authentication is off.</p>
+      <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
+      <button class="primary">Set up</button>
+    </form>
+    <form id="totp-confirm" class="stack" hidden>
+      <p>Scan this with your authenticator app, then enter the code it shows.</p>
+      <img id="totp-qr" alt="QR code for your authenticator app">
+      <p class="small">Manual key: <code id="totp-secret"></code></p>
+      <label>Code <input name="code" required inputmode="numeric" autocomplete="one-time-code"></label>
+      <button class="primary">Turn on</button>
+    </form>
+    <div id="totp-codes" class="stack" hidden>
+      <p>Two-factor authentication is on. Save these single-use recovery codes now. They are not shown again.</p>
+      <pre></pre>
+    </div>
+    <form id="totp-disable" class="stack" hidden>
+      <p>Two-factor authentication is on.</p>
+      <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
+      <label>Two-factor or recovery code <input name="code" required autocomplete="one-time-code"></label>
+      <button class="danger">Turn off</button>
+    </form>
+    <p class="error" role="alert" hidden></p>
+    <button type="button" data-close>Close</button>
+  </div>
+</dialog>
+{% endblock %}

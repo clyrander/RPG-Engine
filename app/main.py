@@ -1,0 +1,92 @@
+"""FastAPI application factory."""
+
+from __future__ import annotations
+
+import secrets
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException
+from starlette.responses import Response
+from starlette.staticfiles import StaticFiles
+
+from app.config import PROJECT_ROOT, Settings, load_settings
+from app.db import global_db
+from app.db.campaign_db import migrate_all
+from app.db.connection import open_db
+from app.errors import AppError
+from app.middleware import SecurityMiddleware, error_response
+from app.routers import auth, campaigns, pages, transfer
+from app.services import auth_service, campaign_service
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    settings: Settings = app.state.settings
+    settings.ensure_directories()
+    campaign_service.clear_tmp(settings)
+    global_db.init_global_db(settings)
+    with open_db(settings.global_db_path) as conn:
+        slugs = [row["slug"] for row in global_db.list_campaigns(conn)]
+        needs_setup = auth_service.get_admin(conn) is None
+
+    app.state.unavailable_campaigns = migrate_all(settings, slugs)
+    app.state.setup_token = secrets.token_urlsafe(24) if needs_setup else None
+    if needs_setup:
+        print(
+            f"\nFirst run: open {settings.public_origin}/setup\n"
+            f"Setup token: {app.state.setup_token}\n",
+            flush=True,
+        )
+    yield
+
+
+async def handle_app_error(_: Request, exc: AppError) -> Response:
+    response = error_response(exc.status_code, exc.code, exc.message)
+    response.headers.update(exc.headers or {})
+    return response
+
+
+async def handle_http_error(_: Request, exc: HTTPException) -> Response:
+    response = error_response(exc.status_code, "http_error", str(exc.detail))
+    response.headers.update(exc.headers or {})
+    return response
+
+
+async def handle_validation_error(_: Request, exc: RequestValidationError) -> Response:
+    # Name the field but never echo the submitted value: it may be a password.
+    problems = [
+        f"{'.'.join(str(part) for part in error['loc'][1:]) or 'body'}: {error['msg']}"
+        for error in exc.errors()
+    ]
+    return error_response(422, "validation_error", "; ".join(problems))
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or load_settings()
+    app = FastAPI(
+        title="RPG Engine v2",
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
+    app.state.settings = settings
+
+    app.add_middleware(SecurityMiddleware, settings=settings)
+    app.add_exception_handler(AppError, handle_app_error)
+    app.add_exception_handler(HTTPException, handle_http_error)
+    app.add_exception_handler(RequestValidationError, handle_validation_error)
+
+    @app.get("/healthz")
+    def healthz() -> dict[str, str]:
+        return {"status": "ok"}
+
+    app.include_router(auth.router)
+    app.include_router(campaigns.router)
+    app.include_router(transfer.router)
+    app.include_router(pages.router)
+    app.mount("/static", StaticFiles(directory=PROJECT_ROOT / "static"), name="static")
+    return app

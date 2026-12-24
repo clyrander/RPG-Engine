@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Setup · RPG Engine{% endblock %}
+{% block scripts %}<script type="module" src="/static/js/auth.js"></script>{% endblock %}
+{% block content %}
+<main class="centered">
+  <form id="setup-form" class="card stack">
+    <h1>Open the tavern</h1>
+    <p class="muted">Create the admin account. The setup token is printed in the server console.</p>
+    <label>Setup token
+      <input name="token" required autocomplete="off" spellcheck="false">
+    </label>
+    <label>Username
+      <input name="username" required maxlength="64" autocomplete="username" autocapitalize="none">
+    </label>
+    <label>Password (at least 12 characters)
+      <input name="password" type="password" required minlength="12" maxlength="256" autocomplete="new-password">
+    </label>
+    <p class="error" role="alert" hidden></p>
+    <button class="primary">Create account</button>
+  </form>
+</main>
+{% endblock %}

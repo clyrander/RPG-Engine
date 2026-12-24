@@ -1,0 +1,53 @@
+from __future__ import annotations
+
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, StringConstraints
+
+from app.schemas.common import StrictModel
+
+DisplayName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)
+]
+Description = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
+SystemTag = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_-]{0,31}$")]
+Slug = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_]{0,62}$")]
+
+
+class CampaignCreate(StrictModel):
+    display_name: DisplayName
+    description: Description = ""
+    system_tag: SystemTag = "dnd5e"
+
+
+class CampaignUpdate(StrictModel):
+    """Partial update; read with exclude_unset, so the defaults are never stored.
+
+    Fields are not nullable, and the slug is immutable, so both are rejected.
+    """
+
+    display_name: DisplayName = ""
+    description: Description = ""
+    system_tag: SystemTag = ""
+
+
+class CampaignOut(BaseModel):
+    slug: str
+    display_name: str
+    description: str
+    system_tag: str
+    created_at: str
+    last_played_at: str | None
+    available: bool
+
+
+class ExportManifest(BaseModel):
+    """manifest.json inside an exported zip."""
+
+    format_version: Literal[1] = 1
+    slug: Slug
+    display_name: DisplayName
+    description: Description = ""
+    system_tag: SystemTag = "dnd5e"
+    exported_at: str
+    schema_version: int

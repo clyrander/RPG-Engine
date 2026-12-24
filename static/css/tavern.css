@@ -1,0 +1,94 @@
+/* Base Tavern look. The full theme and self-hosted fonts arrive in Phase 2. */
+:root {
+  color-scheme: dark;
+  --bg-deep: #16110e;
+  --bg: #1f1712;
+  --surface: #261c16;
+  --text: #eadec9;
+  --muted: #b3a48c;
+  --brass: #c99c52;
+  --border: #4d3a28;
+  --danger: #e58b76;
+  --serif: "Cinzel", Georgia, serif;
+  --sans: "Inter", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: linear-gradient(var(--bg-deep), var(--bg)) fixed;
+  color: var(--text);
+  font: 1rem/1.5 var(--sans);
+}
+
+h1, h2, p, ul, pre { margin: 0; }
+h1, h2 { font-family: var(--serif); color: var(--brass); line-height: 1.25; overflow-wrap: anywhere; }
+h1 { font-size: 1.5rem; }
+h2 { font-size: 1.2rem; }
+ul { padding: 0; list-style: none; }
+
+.stack { display: grid; gap: 1rem; }
+.actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.muted { color: var(--muted); }
+.small { font-size: .875rem; }
+.error { color: var(--danger); }
+
+.centered { display: grid; place-items: center; min-height: 100dvh; padding: 1rem; }
+.centered .card { width: min(100%, 26rem); }
+.page { width: min(100%, 48rem); margin: 0 auto; padding: 1rem; }
+
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .75rem 1rem;
+  background: var(--bg-deep);
+  border-bottom: 1px solid var(--border);
+}
+
+.card, dialog {
+  padding: 1.25rem;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: .5rem;
+}
+[data-field="description"] { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+dialog { width: min(calc(100% - 2rem), 30rem); max-height: calc(100dvh - 2rem); overflow: auto; }
+dialog::backdrop { background: rgb(0 0 0 / 65%); }
+dialog img { width: min(100%, 15rem); justify-self: center; }
+code, pre { overflow-wrap: anywhere; white-space: pre-wrap; }
+
+label { display: grid; gap: .25rem; }
+input, textarea {
+  width: 100%;
+  padding: .6rem;
+  background: var(--bg-deep);
+  color: inherit;
+  border: 1px solid var(--border);
+  border-radius: .35rem;
+  font: inherit;
+}
+
+button, .button {
+  min-height: 2.75rem;
+  padding: .5rem 1rem;
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: .35rem;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+button:hover, .button:hover { border-color: var(--brass); }
+button:disabled { opacity: .55; cursor: wait; }
+.primary { background: var(--brass); border-color: var(--brass); color: var(--bg-deep); font-weight: 600; }
+.danger { color: var(--danger); }
+:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }

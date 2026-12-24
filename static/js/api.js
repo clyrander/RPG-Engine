@@ -1,0 +1,60 @@
+export class ApiError extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+/** Call the JSON API. A File or Blob body is sent as is; anything else as JSON. */
+export async function api(method, path, body) {
+  const options = { method, headers: {} };
+  if (body instanceof Blob) {
+    options.headers["Content-Type"] = "application/zip";
+    options.body = body;
+  } else if (body !== undefined) {
+    options.headers["Content-Type"] = "application/json";
+    options.body = JSON.stringify(body);
+  }
+
+  let response;
+  try {
+    response = await fetch(path, options);
+  } catch {
+    throw new ApiError(0, "network", "The server could not be reached.");
+  }
+  if (response.status === 204) return null;
+
+  // A reverse proxy may answer with HTML, for example when an upload is too large.
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new ApiError(
+      response.status,
+      data?.error?.code ?? "unknown",
+      data?.error?.message ?? `The request failed (${response.status}).`,
+    );
+  }
+  return data;
+}
+
+export function showMessage(element, message) {
+  element.textContent = message;
+  element.hidden = !message;
+}
+
+/** Run a form's action on submit, blocking double submits and showing errors. */
+export function handleSubmit(form, errorElement, action) {
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = form.querySelector("button:not([type=button])");
+    button.disabled = true;
+    showMessage(errorElement, "");
+    try {
+      await action(Object.fromEntries(new FormData(form)));
+    } catch (error) {
+      showMessage(errorElement, error.message);
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
