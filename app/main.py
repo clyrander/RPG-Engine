@@ -19,6 +19,7 @@ from app.db.connection import open_db
 from app.errors import AppError
 from app.middleware import SecurityMiddleware, error_response
 from app.routers import (
+    ambience,
     auth,
     campaigns,
     characters,
@@ -110,6 +111,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(world.router)
     app.include_router(world.preview_router)
     app.include_router(rules.router)
+    app.include_router(ambience.router)
     app.include_router(settings_router.router)
     app.include_router(pages.router)
     app.mount("/static", StaticFiles(directory=PROJECT_ROOT / "static"), name="static")

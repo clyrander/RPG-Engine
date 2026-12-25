@@ -571,3 +571,8 @@ progress::-moz-progress-bar { background: #a8503c; }
   .game .topbar button { min-height: 2.75rem; min-width: 2.75rem; }
   .entry .actions button, .drawer-header .actions button, .turn > .actions button, .scene > button, .hex-details button { min-height: 2.75rem; }
 }
+
+/* Room for the sound button as well on the narrowest phones. */
+@media (max-width: 27rem) {
+  .game .topbar:has(#sound-button:not([hidden])) button { min-width: 2.5rem; padding-inline: .25rem; }
+}

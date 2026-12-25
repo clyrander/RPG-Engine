@@ -2,6 +2,10 @@
 /data/
 .env
 
+# Sounds added by the player
+/static/audio/*
+!/static/audio/README.md
+
 # Python
 .venv/
 __pycache__/

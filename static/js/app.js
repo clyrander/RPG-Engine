@@ -1,3 +1,4 @@
+import { setUpAmbience, showAmbience } from "./ambience.js";
 import { api, isUnclear, runAction, showMessage } from "./api.js";
 import { setUpAvatars } from "./avatars.js";
 import { renderTurn, showSpeakers } from "./bubbles.js";
@@ -167,6 +168,7 @@ async function refreshState() {
   showSpeakers(state.characters);
   showUndo(state.undo);
   document.body.dataset.ambience = state.ambience ?? "";
+  showAmbience(state.ambience);
 }
 
 // --- Playing ----------------------------------------------------------------
@@ -460,6 +462,8 @@ setUpDrawers(campaignUrl, { onChange: () => run(refreshState), showTurn });
 
 setUpRest(takeRest);
 setUpDice();
+// Sound is an extra, so the page works on without it.
+setUpAmbience().catch(() => {});
 
 $("#log-md").href = `${campaignUrl}/log?format=md`;
 $("#log-json").href = `${campaignUrl}/log?format=json`;
