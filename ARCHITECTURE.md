@@ -1,8 +1,7 @@
 # Architecture
 
-The [roadmap](rpg_engine_v2_architecture_roadmap_for_cline.md) describes all phases.
-This file describes what is built: **Phases 0 to 9**, which make up v1.0. Of the roadmap,
-only initiative order in the combat strip is left for later.
+This file describes what is built: **Phases 0 to 9**, which make up v1.0. The
+[roadmap](ROADMAP.md) sums up the phases and lists what is planned next.
 
 ## Principle
 

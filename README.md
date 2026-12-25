@@ -50,9 +50,10 @@ characters, coins, items and the journal.
 
 Still to come:
 
-- A more polished combat HUD, with initiative order
+- Next: a more polished combat HUD, other UI themes and custom currencies
+- Later: multiplayer and Discord integration
 
-See the [roadmap](rpg_engine_v2_architecture_roadmap_for_cline.md) for the plan and
+See the [roadmap](ROADMAP.md) for the plan and
 [ARCHITECTURE.md](ARCHITECTURE.md) for how the app is built.
 
 ## Quick start

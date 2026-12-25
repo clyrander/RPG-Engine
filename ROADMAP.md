@@ -1,0 +1,41 @@
+# Roadmap
+
+What RPG Engine can do today, and where it may go next. [README.md](README.md) explains how
+to use it, and [ARCHITECTURE.md](ARCHITECTURE.md) how it is built.
+
+One principle holds throughout: **Python and SQLite own the rules, the state and the math.
+The LLM tells the story.**
+
+## Shipped in v1.0
+
+| Phase | What it brought |
+|---|---|
+| 0: Foundation | Separate campaigns, sign-in with optional 2FA, database migrations, zip export and import |
+| 1: Story | Structured replies in separate chat bubbles, and a fallback when a reply cannot be read |
+| 2: Tavern UI | The tavern look for phones and desktops, coins, inventory and journal |
+| 3: D&D 5e | Character sheets for levels 1 to 20, level-ups, and checks calculated by the app |
+| 4: Scene images | Pictures from ComfyUI, OpenRouter or an OpenAI-compatible server |
+| 5: Long campaigns | Undo and Regenerate, a combat strip and death saving throws |
+| 6: Relationships | Characters who remember, and an optional mature content setting |
+| 7: The world | A hex map for each campaign, with travel, weather, a clock, realms and rumors |
+| 8: Onboarding | Wizards for setup and new campaigns, the logo and the license |
+| 9: Gameplay gaps | Rests, portraits, quests, a rolling story summary, out-of-character instructions, editing the latest answer, 3D dice and ambient sound |
+
+## Post-v1.0 Roadmap
+
+These are plans, not promises, and there are no dates.
+
+### Near-term: v1.1
+
+- **Combat HUD polish:** initiative order, whose turn it is, and marking the *Bloodied*.
+  This includes tracking monsters, which have no sheets or hit points in the app yet.
+- **Swappable UI themes:** looks with subtle textures, such as Tavern, Modern and Sci-Fi.
+- **Custom currencies:** names and values of coins chosen per campaign, instead of always
+  platinum, gold, silver and copper.
+
+### Future: major features
+
+- **Multiplayer:** shared campaigns, with several player accounts and a seat for each player.
+  The app has a single admin account today, so this also needs permissions and turn-taking.
+- **Discord integration:** a bot or webhooks for playing through Discord, or for keeping a
+  channel in sync with the turns of a campaign.
