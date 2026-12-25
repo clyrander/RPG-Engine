@@ -1,9 +1,9 @@
 # Architecture
 
 The [roadmap](rpg_engine_v2_architecture_roadmap_for_cline.md) describes all phases.
-This file describes what is built: **Phases 0 to 4**, with Undo and Regenerate, and the
-death saves and combat strip of Phase 5, Phase 6: relationships and content rating, and
-Phase 7: the world.
+This file describes what is built: **Phases 0 to 4**, with Undo and Regenerate, the death
+saves and combat strip of Phase 5, Phase 6: relationships and content rating, Phase 7: the
+world, and Phase 8: the wizards. What remains of Phase 5 is planned as Phase 9.
 
 ## Principle
 
@@ -234,6 +234,11 @@ data/
   when repeated adjectives and realm goals are swapped for the least used ones.
 - `world_hexes.turn_id` makes undoing a turn forget the hexes it discovered. It is null for
   those the player moved the party to.
+- `world_service.preview()` and `set_up()` choose the start with the same functions, so a
+  new campaign gets the world that was previewed. The preview stores nothing and contains
+  only terrain, as places and realms are for the party to find.
+- A seed chosen by the player is never swapped for another. If it lacks the wanted terrain
+  near the origin, the answer is a 409 that says so.
 - New campaigns get a world unless the player declines. Migration v8 gives older ones a
   seed but leaves it off, as made-up realms could contradict their story. While it is off,
   nothing about it is in the prompt or the snapshots, and world changes are ignored.
@@ -297,6 +302,35 @@ data/
 - The counters are reset above 0 hit points. A `CHECK` in the database refuses anything
   else, so code that changes `hp_current` must reset them.
 
+## Wizards
+
+| File in `static/js/` | Responsibility |
+|---|---|
+| `setup.js` | The setup wizard at `/setup`: account, two-factor authentication and summary |
+| `setupproviders.js` | Its steps for the LLM and scene images |
+| `newcampaign.js` | The New Campaign wizard at `/campaigns/new` |
+| `worldpreview.js` | Its choice of terrain and seed, with the preview |
+| `partyform.js` | Its character forms |
+| `wizard.js` | Moves between steps, and asks before unsaved input is lost |
+| `help.js` | Places the texts of the `?` buttons, made with the macro in `help.html` |
+| `session.js` | Signing in, also used by the login page |
+| `totp.js`, `importer.js`, `providers.js` | Shared with the campaign list and the settings page |
+
+- `/setup` is open without a session only until the account exists. After that it needs
+  one, and the step is kept in the address so that a reload returns to it.
+- Each provider step saves to the ordinary settings, so there is no separate setup state.
+  Recovery codes must be confirmed as saved before the wizard goes on.
+- The browser drops a `Secure` cookie sent over plain HTTP. `signIn()` therefore checks that
+  the session lasted, and otherwise explains `RPG_COOKIE_SECURE`.
+- The New Campaign wizard saves nothing until its last step. `campaign_service.create()`
+  then builds the world and the party in the staging folder, so an invalid character leaves
+  no half-made campaign behind.
+- The `?` buttons are native popovers, so they work by tap, mouse and keyboard. They sit
+  beside the label, as a tap inside it would go to the field.
+- `llm_warning.html` is shown in the campaign list and the game while `llm_ready` is false.
+- `manifest.json` lets browsers install the app. There is no service worker, as the game
+  cannot do anything without its server.
+
 ## Game page
 
 | File in `static/js/` | Responsibility |
@@ -310,11 +344,12 @@ data/
 | `drawers.js` | The drawer and the inventory |
 | `relationships.js` | The people met, what they feel and what they remember |
 | `world.js` | The map, places, realms and rumors |
+| `hexmap.js` | Draws hexes, also for the preview of a new world |
 | `journal.js` | Journal entries, notes and the new-entry dot |
 | `characters.js` | The party, the sheets and the level-up dot |
 | `characterform.js` | Creating and editing a character |
 | `levelup.js` | The level-up dialog |
-| `rules.js` | Fetches the rules tables and reads spell lists |
+| `rules.js` | Fetches the rules tables, suggests scores and skills, and reads spell lists |
 | `dom.js`, `api.js` | Shared helpers |
 
 - The drawer is one `<dialog>`: beside the story from 64rem, a modal sheet below that.
@@ -384,6 +419,9 @@ are not retried, because the answer may already have been billed.
 - Changing the scheme, host or port of the custom provider or the custom image server
   removes its key unless a new one is sent with it, so a key never reaches another server.
   Redirects are not followed.
+- `llm_ready` says that everything needed to play a turn is saved, by the same check that
+  playing a turn makes. Only `test-llm` shows whether it works: it sends the saved model a
+  short chat request, as listing models can succeed without a valid key.
 - Provider error text is never passed on, as it may repeat the request.
 - The prompt translator has its own provider and model. Without a model, the Dungeon
   Master's provider and model are used.
@@ -440,7 +478,8 @@ Errors look like `{"error": {"code": "...", "message": "..."}}`. Everything unde
 | `GET /api/auth/status` | Setup and session state |
 | `POST /api/auth/setup`, `login`, `logout` | Account and session |
 | `POST /api/auth/totp/setup`, `confirm`, `disable` | Two-factor authentication |
-| `GET`, `POST /api/campaigns` | List, create |
+| `GET`, `POST /api/campaigns` | List; create with its world and party, or not at all |
+| `GET /api/world-preview` | The land around the start of a world, by `terrain` and `seed` |
 | `GET`, `PATCH`, `DELETE /api/campaigns/{slug}` | Read, edit, move to trash |
 | `GET /api/campaigns/{slug}/export` | Download zip |
 | `POST /api/campaigns/import` | Upload zip as the request body |
@@ -472,6 +511,7 @@ Errors look like `{"error": {"code": "...", "message": "..."}}`. Everything unde
 | `PATCH /api/campaigns/{slug}/world/realms/{id}` | Rename a realm or change its note |
 | `GET /api/rules/dnd5e` | Classes, skills, feats and spells from the SRD |
 | `GET /api/campaigns/{slug}/log` | Story log, `format=md` or `json` |
-| `GET`, `PATCH /api/settings` | LLM and image settings with masked keys |
+| `GET`, `PATCH /api/settings` | LLM and image settings with masked keys, and `llm_ready` |
+| `POST /api/settings/test-llm` | Ask the saved Dungeon Master model for a short answer |
 | `GET /api/settings/models` | Text models offered by `provider` |
 | `GET /api/settings/image-models` | Image models offered by `provider` |

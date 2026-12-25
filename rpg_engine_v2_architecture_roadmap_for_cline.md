@@ -1,7 +1,24 @@
 # RPG Engine v2 — Complete Architecture & Implementation Roadmap
 
 > **Instructions for Cline (Start in Plan Mode):**
-> Read this entire specification before writing any code. We are building this cleanly **phase by phase** (Phase 0 through Phase 5). Do NOT implement multiple phases at once. Always start by proposing the file structure and exact implementation plan for the requested phase, wait for approval, and then build.
+> Read this entire specification before writing any code. We are building this cleanly **phase by phase** (Phase 0 through Phase 9). Do NOT implement multiple phases at once. Always start by proposing the file structure and exact implementation plan for the requested phase, wait for approval, and then build.
+
+## Status
+
+The phases below are the original specification, and some details were built differently. [ARCHITECTURE.md](ARCHITECTURE.md) describes what the app actually does.
+
+| Phase | Status |
+|---|---|
+| 0: Foundation, campaigns, export/import | Done |
+| 1: Structured replies and chat bubbles | Done, except avatar portraits (Phase 9) |
+| 2: Tavern UI, currency and drawers | Done |
+| 3: D&D 5e levels 1–20 | Done, except avatars (Phase 9) |
+| 4: Scene images | Done with ComfyUI, OpenRouter and OpenAI-compatible servers |
+| 5: Forever-campaign features | Partly done: combat strip and death saves. The rest is in Phase 9 |
+| 6: Relationships and content rating | Done |
+| 7: The world | Done |
+| 8: Onboarding, branding and license | Done |
+| 9: Gameplay gaps | Next |
 
 ---
 
@@ -182,3 +199,34 @@
 * **Local Ambient Audio:**
   * Top HUD mute/selector button looping local MP3 files from `/static/audio/` (`tavern`, `harbor_night`, `dungeon`, `combat`).
   * Optional automatic crossfade when the LLM sends `"ambience": "<track>"` in JSON.
+
+---
+
+## Phase 6: Relationships & Content Rating (done)
+* Feelings between characters and toward the party, with a lasting bond, passing moods and memories. Replaces the NPC dispositions of Phase 5.
+* A mature content setting per campaign, off by default and always off after an import.
+
+---
+
+## Phase 7: The World (done)
+* A deterministic hex world per campaign: terrain, realms, places, weather and travel.
+* An in-game clock, and realms whose relations and rumors change as days pass.
+
+---
+
+## Phase 8: Onboarding, Branding & License (done)
+* **First-run setup wizard:** account and optional 2FA, LLM provider with a connection test, optional scene images, and a summary. Every step after the account can be skipped.
+* **New Campaign wizard:** campaign and tone, world with seed and preview, and the party with quick-fill.
+* `?` help that works by tap, and a notice while no LLM is configured.
+* Logo, favicon and `manifest.json`.
+* PolyForm Noncommercial License 1.0.0 for the code. The SRD data stays under CC BY 4.0.
+
+---
+
+## Phase 9: Gameplay Gaps (next)
+* **Short Rest / Long Rest:** restore hit points, Hit Dice, spell slots and rest-based class features in Python.
+* **Story Summary & Active Quests:** summarize older turns in the background, so that long campaigns are remembered without sending every turn.
+* **`/ooc` mode:** instructions to the Dungeon Master that no character says aloud.
+* **Avatars:** portraits for characters, shown in the chat bubbles and the party. `avatar_path` is already stored.
+* **Combat HUD polish:** initiative order, whose turn it is, and marking the *Bloodied*.
+* **Ambient audio:** local loops that follow the ambience, with a mute button. Last, as it needs sound files with a suitable license.

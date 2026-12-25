@@ -1,11 +1,19 @@
+<p align="center"><img src="static/logo.png" alt="RPG Engine logo: a brass lantern shaped like a d20" width="220"></p>
+
 # RPG Engine v2
 
 A self-hosted, single-admin role-playing game with an LLM as the Dungeon Master. The
 LLM tells the story; the app rolls the dice, does the D&D 5e math and keeps track of
 characters, coins, items and the journal.
 
+> **Fair warning:** this was built by an electrician as a hobby, not by a software studio.
+> The wiring in my walls is up to code; the wiring in here is merely tested. Keep backups,
+> and expect the occasional flicker.
+
 ## Features
 
+- A setup wizard for the first start, and a three-step wizard for new campaigns with a map
+  preview and quick-fill for characters. Tap **?** for help with a field
 - Chat with separate bubbles for the Dungeon Master, each character and dice checks
 - D&D 5e character sheets for levels 1 to 20, with level-ups by XP or milestone
 - Checks, damage, healing, spell slots and XP calculated by the app, not the LLM
@@ -28,8 +36,17 @@ characters, coins, items and the journal.
 - Optional pictures of the story from ComfyUI, OpenRouter or an OpenAI-compatible server
 - Multiple campaigns, with zip export/import and Markdown or JSON story logs
 - Sign-in with optional two-factor authentication
+- Can be installed as an app on phones and desktops, over HTTPS or on `localhost`
 
-Still to come: rests, initiative order and ambient sound.
+Still to come:
+
+- Short and long rests
+- A story summary and active quests, so that long campaigns are remembered
+- `/ooc` mode, for talking to the Dungeon Master outside the story
+- Character avatars
+- A more polished combat HUD, with initiative order
+- Ambient sound
+
 See the [roadmap](rpg_engine_v2_architecture_roadmap_for_cline.md) for the plan and
 [ARCHITECTURE.md](ARCHITECTURE.md) for how the app is built.
 
@@ -47,21 +64,24 @@ cp .env.example .env
 .venv/bin/python -m app
 ```
 
-1. Open http://localhost:8000 and enter the setup token printed in the console.
-2. Under **Settings**, choose a provider and a Dungeon Master model, then save.
+1. Open http://localhost:8000 and enter the setup token printed in the console. The setup
+   wizard then creates your account. Every step after that can be skipped and done later
+   under **Security** or **Settings**.
+2. Choose the provider and model for the Dungeon Master, and press **Test connection**.
    OpenRouter also needs an API key.
-3. Create a campaign and press **Play**. The description is the premise the Dungeon
-   Master works from.
-   **Mature content** is off unless you turn it on here or later under **Edit**. Your
-   provider and model may still refuse such scenes.
-   You can also choose the terrain the story starts in. Realms and places get made-up
-   names, which you can change under **Map**. Campaigns from before the map have it off
-   until you create a world there.
-4. Open **Party** and add your character. This is optional: without character sheets, the
-   Dungeon Master handles modifiers and damage itself.
+3. Press **Create your first campaign**, or import one. The campaign wizard has three steps:
+   - **Campaign:** the premise is what the Dungeon Master works from. **Mature content** is
+     off unless you turn it on here or later under **Edit**. Your provider and model may
+     still refuse such scenes.
+   - **World:** choose where the story starts and reroll the map until you like it, or play
+     without one. Realms and places get made-up names, which you can change under **Map**.
+   - **Party:** add your character and any companions, or leave them for later. Without
+     character sheets, the Dungeon Master handles modifiers and damage itself.
 
-For a local LLM, choose the custom provider. The address must be reachable from the
-machine running the app; for Ollama on that machine it is `http://localhost:11434/v1`.
+Campaigns from before the map have it off until you create a world under **Map**.
+
+For a local LLM, choose Ollama or the custom provider. The address must be reachable from
+the machine running the app; for Ollama on that machine it is `http://localhost:11434/v1`.
 
 Each turn sends the recent story and campaign state to your provider, which may charge
 for it.
@@ -125,8 +145,8 @@ RPG_TRUSTED_PROXIES=
 **Only do this on a network you trust.** Without HTTPS, your password and session cookie
 can be read by others on it. Never forward this port from the internet.
 
-With `RPG_COOKIE_SECURE=true` over HTTP, the browser drops the cookie and you return to
-the sign-in page every time.
+With `RPG_COOKIE_SECURE=true` over HTTP, the browser drops the cookie and you cannot sign
+in. The sign-in page then says so. Installing the game as an app needs HTTPS too.
 
 ### HTTPS behind Nginx Proxy Manager
 
