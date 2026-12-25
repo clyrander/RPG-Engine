@@ -193,29 +193,51 @@ def add_landmark(
     return _insert(conn, "world_landmarks", item)
 
 
+def _least_used(options: list[str], first: str, texts: Collection[str]) -> str:
+    """The option in the fewest texts. The generator's own choice wins a tie, and then
+    those after it in the list, so the same world always gets the same answer."""
+    start = options.index(first)
+    ordered = options[start:] + options[:start]
+    return min(ordered, key=lambda option: sum(option in text for text in texts))
+
+
 def _find_places(conn: sqlite3.Connection, seed: int, area: Iterable[Hex]) -> None:
-    known = {(item.q, item.r) for item in read_landmarks(conn) if item.source == "generated"}
+    landmarks = read_landmarks(conn)
+    known = {(item.q, item.r) for item in landmarks if item.source == "generated"}
+    names = [item.name for item in landmarks]
     for place in dict.fromkeys(area):
         found = generator.place_at(seed, place)
         if found and place not in known:
-            name = _free_name(conn, "world_landmarks", found.name)
+            name = found.name
+            if found.kind not in generator.SETTLEMENTS:
+                # "The Howling Halls": no adjective returns until all have been used.
+                _, adjective, noun = name.split()
+                adjective = _least_used(generator.TABLES["adjectives"], adjective, names)
+                name = f"The {adjective} {noun}"
+            name = _free_name(conn, "world_landmarks", name)
             add_landmark(conn, name, found.kind, place, source="generated")
+            names.append(name)
 
 
 def _find_realms(conn: sqlite3.Connection, seed: int, area: Iterable[Hex]) -> None:
     """Store realms not heard of before, and how they get along with those beside them."""
-    known = {(item.cell_x, item.cell_y): item.id for item in read_realms(conn).realms}
+    realms = read_realms(conn).realms
+    known = {(item.cell_x, item.cell_y): item.id for item in realms}
+    notes = [item.note for item in realms]
     for cell in dict.fromkeys(generator.realm_at(seed, place) for place in area):
         if cell is None or cell in known:
             continue
         info = generator.realm_info(seed, cell)
+        # No goal returns until all have been used.
+        note = f"It {_least_used(generator.TABLES['realm_goals'], info.goal, notes)}."
+        notes.append(note)
         name = _free_name(conn, "world_realms", info.name)
         realm = Realm(
             id=0,
             name=name,
             name_key=name_key(name),
             kind=info.kind,
-            note=f"It {info.goal}.",
+            note=note,
             cell_x=cell[0],
             cell_y=cell[1],
         )

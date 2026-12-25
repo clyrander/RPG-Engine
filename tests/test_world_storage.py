@@ -76,6 +76,31 @@ def test_a_new_world_has_a_home_and_neighbours(conn):
     world_service.check_all(conn)
 
 
+def test_starting_goals_and_adjectives_are_not_repeated(conn, monkeypatch):
+    adjectives = generator.TABLES["adjectives"]
+    replaced = 0
+    for seed in range(60):
+        monkeypatch.setattr(world_service, "_new_seed", lambda seed=seed: seed)
+        with transaction(conn):
+            world_service.set_up(conn, replace=True)
+        realms = world_service.read_realms(conn).realms
+        assert len({realm.note for realm in realms}) == len(realms)
+        generated = [i for i in world_service.read_landmarks(conn) if i.source == "generated"]
+        used = [
+            word
+            for item in generated
+            if item.kind not in generator.SETTLEMENTS
+            for word in item.name.split()
+            if word in adjectives
+        ]
+        assert len(set(used)) == min(len(used), len(adjectives))
+        replaced += any(
+            generator.place_at(seed, (item.q, item.r)).name != item.name for item in generated
+        )
+    # Without the rule, some of these worlds would repeat themselves.
+    assert replaced
+
+
 @pytest.mark.parametrize("terrain", ["coast", "desert", "tundra"])
 def test_the_start_has_the_wanted_terrain(conn, terrain):
     old = world_service.read_world(conn)

@@ -230,7 +230,8 @@ data/
   `tests/test_world_generator.py` holds checksums of what it makes. A new version must live
   beside the old one, chosen by `world.generator_version`. The event texts may change.
 - Only visited hexes are stored. Their neighbours count as seen and are calculated when
-  read. Places and realms are stored when found, so that they can be renamed.
+  read. Places and realms are stored when found, so that they can be renamed. That is also
+  when repeated adjectives and realm goals are swapped for the least used ones.
 - `world_hexes.turn_id` makes undoing a turn forget the hexes it discovered. It is null for
   those the player moved the party to.
 - New campaigns get a world unless the player declines. Migration v8 gives older ones a
