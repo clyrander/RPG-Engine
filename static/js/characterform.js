@@ -2,7 +2,14 @@
 
 import { api, handleSubmit, runAction } from "./api.js";
 import { element } from "./dom.js";
-import { fetchRules, parseSpells, toLines } from "./rules.js";
+import {
+  ABILITIES,
+  fetchRules,
+  parseSpells,
+  skillHint,
+  standardArray,
+  toLines,
+} from "./rules.js";
 
 const $ = (selector) => document.querySelector(selector);
 const form = $("#character-form");
@@ -10,8 +17,6 @@ const fields = form.elements;
 const error = $("#drawer-error");
 const editFields = $("#character-edit-fields");
 
-const ABILITIES = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
-const STANDARD_ARRAY = [15, 14, 13, 12, 10, 8];
 const TEXTS = ["name", "role", "class_name", "subclass", "visual_prompt", "trust_note"];
 // The rules fill these in for a new character.
 const CURRENT = [
@@ -44,12 +49,10 @@ function skillField(skill) {
 
 function showClass() {
   const name = fields.class_name.value;
-  const { skill_count: count, skill_choices: choices, subclasses } = rules.classes[name];
-  const all = choices.length === Object.keys(rules.skills).length;
-  $("#skill-hint").textContent =
-    `${name}: ${count} of ${all ? "any skills" : choices.join(", ")}, plus any from your background.`;
+  const subclasses = Object.keys(rules.classes[name].subclasses);
+  $("#skill-hint").textContent = skillHint(name);
   $("#subclass-options").replaceChildren(
-    ...Object.keys(subclasses).map((subclass) => new Option(subclass, subclass)),
+    ...subclasses.map((subclass) => new Option(subclass, subclass)),
   );
 }
 
@@ -62,13 +65,10 @@ async function loadRules() {
   $("#skill-fields").replaceChildren(...Object.keys(rules.skills).map(skillField));
 }
 
-/** The highest scores go to the class's main abilities and then Constitution. */
 function useStandardArray() {
-  const main = rules.classes[fields.class_name.value].primary_abilities;
-  const order = [...new Set([...main, "CON", "DEX", "WIS", "CHA", "INT", "STR"])];
-  order.forEach((ability, index) => {
-    fields[`ability-${ability}`].value = STANDARD_ARRAY[index];
-  });
+  for (const [ability, score] of Object.entries(standardArray(fields.class_name.value))) {
+    fields[`ability-${ability}`].value = score;
+  }
 }
 
 // --- Reading and filling the form -------------------------------------------

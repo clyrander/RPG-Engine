@@ -45,6 +45,12 @@ def test_the_preview_is_the_world_that_is_made(client, terrain):
     assert all(land[item["q"], item["r"]] == item["terrain"] for item in made["hexes"])
 
 
+def test_the_page_has_the_same_limits_and_abilities(client):
+    assert f"MAX_PARTY = {MAX_PARTY};" in client.get("/static/js/partyform.js").text
+    html = client.get("/campaigns/new").text
+    assert all(f'data-ability="{ability}"' in html for ability in ABILITIES)
+
+
 def test_the_preview_reveals_no_secrets_and_rerolls(client):
     shown = preview(client)
     assert shown.keys() == {"seed", "position", "terrain", "hexes"}

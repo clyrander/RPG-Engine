@@ -9,6 +9,30 @@ export async function fetchRules() {
   return rules;
 }
 
+export const ABILITIES = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
+const STANDARD_ARRAY = [15, 14, 13, 12, 10, 8];
+
+/** The Standard Array for a class. The highest scores go to its main abilities and then
+ *  Constitution. Call fetchRules first, here and below. */
+export function standardArray(className) {
+  const main = rules.classes[className].primary_abilities;
+  const order = [...new Set([...main, "CON", "DEX", "WIS", "CHA", "INT", "STR"])];
+  return Object.fromEntries(order.map((ability, index) => [ability, STANDARD_ARRAY[index]]));
+}
+
+/** As many of the class's skills as it may choose, those with the best abilities first. */
+export function suggestSkills(className, abilities) {
+  const { skill_count: count, skill_choices: choices } = rules.classes[className];
+  const score = (skill) => abilities[rules.skills[skill]];
+  return [...choices].sort((a, b) => score(b) - score(a)).slice(0, count);
+}
+
+export function skillHint(className) {
+  const { skill_count: count, skill_choices: choices } = rules.classes[className];
+  const all = choices.length === Object.keys(rules.skills).length;
+  return `${className}: ${count} of ${all ? "any skills" : choices.join(", ")}, plus any from your background.`;
+}
+
 /** Read "3 Fireball". The level may be left out for spells in the rules. */
 function parseSpell(line) {
   const match = line.match(/^([0-9])[\s:.]+(.+)$/);

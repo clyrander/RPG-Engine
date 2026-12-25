@@ -28,10 +28,11 @@ def test_fresh_install_goes_to_setup(anon):
     assert {location(anon, p) for p in ("/", "/login", "/setup")} == {"/setup"}
 
 
-def test_settings_page_needs_a_session(client):
-    assert location(client, "/settings") == "/settings"
+@pytest.mark.parametrize("path", ["/settings", "/campaigns/new"])
+def test_pages_need_a_session(client, path):
+    assert location(client, path) == path
     client.cookies.clear()
-    assert location(client, "/settings") == "/login"
+    assert location(client, path) == "/login"
 
 
 def test_game_page_needs_a_session_and_a_campaign(client):
@@ -62,6 +63,8 @@ def load_modules(client, name, found):
     response = client.get(f"/static/js/{name}")
     assert response.status_code == 200, name
     found[name] = response.text
+    for module in re.findall(r'import "\./([\w.]+)"', response.text):
+        load_modules(client, module, found)
     for names, module in re.findall(r'import \{([^}]+)\} from "\./([\w.]+)"', response.text):
         load_modules(client, module, found)
         for item in filter(None, (part.strip() for part in names.split(","))):
@@ -71,7 +74,12 @@ def load_modules(client, name, found):
 
 @pytest.mark.parametrize(
     ("path", "script"),
-    [("/", "campaigns.js"), ("/settings", "settings.js"), ("/play/veleria", "app.js")],
+    [
+        ("/", "campaigns.js"),
+        ("/campaigns/new", "newcampaign.js"),
+        ("/settings", "settings.js"),
+        ("/play/veleria", "app.js"),
+    ],
 )
 def test_scripts_find_their_imports_and_elements(client, path, script):
     client.post("/api/campaigns", json={"display_name": "Veleria"})
@@ -176,7 +184,8 @@ def test_login_and_setup_show_the_logo(client):
 
 
 @pytest.mark.parametrize(
-    ("signed_in", "path", "count"), [(True, "/", 6), (True, "/settings", 6), (False, "/", 7)]
+    ("signed_in", "path", "count"),
+    [(True, "/", 6), (True, "/campaigns/new", 6), (True, "/settings", 6), (False, "/", 7)],
 )
 def test_page_assets_exist_and_nothing_is_inline(request, signed_in, path, count):
     client = request.getfixturevalue("client" if signed_in else "anon")

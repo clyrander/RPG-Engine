@@ -25,7 +25,12 @@ def _page_or_redirect(
     elif not auth_service.session_is_valid(conn, request.cookies.get(SESSION_COOKIE)):
         allowed = {"/login": "login.html"}
     else:
-        allowed = {"/": "campaigns.html", "/settings": "settings.html", "/play": "game.html"}
+        allowed = {
+            "/": "campaigns.html",
+            "/campaigns/new": "new_campaign.html",
+            "/settings": "settings.html",
+            "/play": "game.html",
+        }
     unknown_campaign = slug is not None and global_db.get_campaign(conn, slug) is None
     if page not in allowed or unknown_campaign:
         return RedirectResponse(next(iter(allowed)), status_code=303)
@@ -35,6 +40,11 @@ def _page_or_redirect(
 @router.get("/")
 def campaigns_page(request: Request, conn: GlobalConn) -> Response:
     return _page_or_redirect(request, conn, "/")
+
+
+@router.get("/campaigns/new")
+def new_campaign_page(request: Request, conn: GlobalConn) -> Response:
+    return _page_or_redirect(request, conn, "/campaigns/new")
 
 
 @router.get("/settings")

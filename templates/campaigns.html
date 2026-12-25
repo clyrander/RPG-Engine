@@ -13,7 +13,7 @@
 
 <main class="page stack">
   <div class="actions">
-    <button id="new-button" class="primary">New campaign</button>
+    <a class="button primary" href="/campaigns/new">New campaign</a>
     <button id="import-button">Import .zip</button>
     <input id="import-file" type="file" accept=".zip,application/zip" hidden>
   </div>
@@ -41,25 +41,11 @@
 
 <dialog id="campaign-dialog">
   <form class="stack">
-    <h2></h2>
+    <h2>Edit campaign</h2>
     <label>Name <input name="display_name" required maxlength="120"></label>
     <label>Description <textarea name="description" rows="4" maxlength="2000"></textarea></label>
     <label>System tag
       <input name="system_tag" required maxlength="32" pattern="[a-z0-9][a-z0-9_\-]*" value="dnd5e" autocapitalize="none">
-    </label>
-    <label id="start-field">The world around the start
-      <select name="start">
-        <option value="">Choose for me</option>
-        <option value="coast">Coast</option>
-        <option value="grassland">Grassland</option>
-        <option value="forest">Forest</option>
-        <option value="hills">Hills</option>
-        <option value="mountains">Mountains</option>
-        <option value="swamp">Swamp</option>
-        <option value="desert">Desert</option>
-        <option value="tundra">Tundra</option>
-        <option value="none">No world map</option>
-      </select>
     </label>
     <label class="check"><input name="mature" type="checkbox"> Mature content (18+)</label>
     <p class="muted small">Allows graphic violence, dark themes and sexual content between adults, in the story and its pictures. Off, the story stays PG-13. Your provider's own rules still apply.</p>

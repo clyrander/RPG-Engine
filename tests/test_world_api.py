@@ -132,7 +132,11 @@ def test_invalid_worlds_are_not_imported(game, db, change):
     assert send_copy(game).status_code == 422
 
 
-def test_the_form_offers_every_start(client):
-    html = client.get("/").text
-    options = set(re.findall(r'<option value="(\w+)">', html))
-    assert options == {*get_args(StartTerrain), "none"}
+def test_the_forms_offer_every_start(game):
+    def options(path, select):
+        html = game.client.get(path).text.split(select)[1].split("</select>")[0]
+        return set(re.findall(r'<option value="(\w+)">', html))
+
+    every = set(get_args(StartTerrain))
+    assert options("/campaigns/new", '<select id="start-terrain">') == every | {"none"}
+    assert options(f"/play/{game.slug}", '<select name="terrain">') == every

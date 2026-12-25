@@ -134,15 +134,7 @@
         <form id="world-setup" class="stack" autocomplete="off">
           <label>The world around the start
           <select name="terrain">
-            <option value="">Choose for me</option>
-            <option value="coast">Coast</option>
-            <option value="grassland">Grassland</option>
-            <option value="forest">Forest</option>
-            <option value="hills">Hills</option>
-            <option value="mountains">Mountains</option>
-            <option value="swamp">Swamp</option>
-            <option value="desert">Desert</option>
-            <option value="tundra">Tundra</option>
+            {% include "terrain_options.html" %}
           </select>
           </label>
           <p class="muted small">Realms and places get made-up names, which you can change to fit your story.</p>

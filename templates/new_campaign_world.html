@@ -1,0 +1,30 @@
+{% from "help.html" import help %}
+  <form id="world-form" class="card stack" data-step="world" autocomplete="off" hidden>
+    <h2 tabindex="-1">World</h2>
+    <div class="field">
+      <label>Starting terrain
+        <select id="start-terrain">
+          {% include "terrain_options.html" %}
+          <option value="none">No world map</option>
+        </select>
+      </label>
+      {% call help("terrain", "Starting terrain") %}The land around the place where the story begins. With a map, the app keeps track of travel, time, weather and realms. Without one, the Dungeon Master makes it all up. You can add a map later.{% endcall %}
+    </div>
+    <div id="world-fields" class="stack">
+      <div class="field">
+        <label>Seed <input id="seed" inputmode="numeric" pattern="\s*[0-9]{1,16}\s*" title="A whole number" maxlength="20"></label>
+        {% call help("seed", "Seed") %}The number the whole world is made from. The same seed and terrain always give the same map, so you can share it. Reroll until you like the look of it, or type one of your own.{% endcall %}
+      </div>
+      <div class="actions"><button id="reroll" type="button">Reroll</button></div>
+      <div class="world-preview">
+        <svg id="world-preview" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Preview of the world" aria-describedby="preview-text"></svg>
+        <p id="preview-text" class="muted small" role="status"></p>
+      </div>
+      <p class="muted small">In the game, you only see what the party has discovered.</p>
+    </div>
+    <p id="world-error" class="error" role="alert" hidden></p>
+    <div class="actions">
+      <button class="primary">Next</button>
+      <button type="button" data-go="campaign">Back</button>
+    </div>
+  </form>

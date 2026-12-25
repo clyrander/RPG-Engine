@@ -116,7 +116,9 @@ def test_existing_campaigns_are_upgraded_with_it_off(tmp_path):
             conn.execute("UPDATE campaigns SET mature = 2")
 
 
-def test_campaign_form_has_the_choice(client):
-    html = client.get("/").text
-    assert 'name="mature" type="checkbox"' in html
-    assert "elements.mature.checked" in client.get("/static/js/campaigns.js").text
+@pytest.mark.parametrize(
+    ("path", "script"), [("/", "campaigns.js"), ("/campaigns/new", "newcampaign.js")]
+)
+def test_campaign_forms_have_the_choice(client, path, script):
+    assert 'name="mature" type="checkbox">' in client.get(path).text
+    assert "elements.mature.checked" in client.get(f"/static/js/{script}").text

@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% from "help.html" import help %}
+{% block title %}New campaign · RPG Engine{% endblock %}
+{% block scripts %}<script type="module" src="/static/js/newcampaign.js"></script>{% endblock %}
+{% block content %}
+<header class="topbar">
+  <h1>New campaign</h1>
+  <a class="button" href="/">Cancel</a>
+</header>
+
+<main class="page stack">
+  <ol class="steps" aria-label="Steps">
+    <li data-progress="campaign">Campaign</li>
+    <li data-progress="world">World</li>
+    <li data-progress="party">Party</li>
+  </ol>
+
+  <form id="campaign-form" class="card stack" data-step="campaign" autocomplete="off">
+    <h2 tabindex="-1">Campaign &amp; tone</h2>
+    <label>Name <input name="display_name" required maxlength="120"></label>
+    <div class="field">
+      <label for="description">Premise</label>
+      {% call help("premise", "Premise") %}What the story is about: the place, the mood and what is at stake. The Dungeon Master reads it every turn, so a few clear sentences work best. You can change it later under Edit.{% endcall %}
+      <textarea id="description" class="wide" name="description" rows="5" maxlength="2000" placeholder="A foggy harbor town where the lighthouse has gone dark, and nobody will say why."></textarea>
+    </div>
+    <div class="field">
+      <label>Ruleset
+        <select name="ruleset">
+          <option value="dnd5e">D&amp;D 5e</option>
+          <option value="other">Other</option>
+        </select>
+      </label>
+      {% call help("ruleset", "Ruleset") %}With D&amp;D 5e, the app calculates checks, hit points, spell slots and levels. For another ruleset, the Dungeon Master is only told its name, and character sheets still use 5e rules.{% endcall %}
+    </div>
+    <label id="own-ruleset" hidden>Short name of the ruleset
+      <input name="system_tag" required maxlength="32" pattern="[a-z0-9][a-z0-9_\-]*" title="Lowercase letters a to z, digits, - and _" placeholder="pathfinder2e" autocapitalize="none" spellcheck="false" disabled>
+    </label>
+    <div class="field">
+      <label class="check"><input name="mature" type="checkbox"> Mature content (18+)</label>
+      {% call help("mature", "Mature content") %}Allows graphic violence, dark themes and sexual content between adults, in the story and its pictures. Off, the story stays PG-13. Your provider's own rules still apply.{% endcall %}
+    </div>
+    <p id="campaign-error" class="error" role="alert" hidden></p>
+    <div class="actions"><button class="primary">Next</button></div>
+  </form>
+
+{% include "new_campaign_world.html" %}
+
+  <form id="party-form" class="card stack" data-step="party" autocomplete="off" hidden>
+    <h2 tabindex="-1">Party</h2>
+    <p class="muted small">Equipment, spells, appearance and other details can be added under Party in the game.</p>
+    <p id="ruleset-note" class="muted small" hidden>Sheets use D&amp;D 5e rules. For another ruleset, you may want to leave the characters out.</p>
+    <div id="party-members" class="stack"></div>
+    <div class="actions"><button id="add-companion" type="button">Add companion</button></div>
+    <p id="party-error" class="error" role="alert" hidden></p>
+    <div class="actions">
+      <button class="primary">Create campaign</button>
+      <button id="party-later" type="button">Add characters later</button>
+      <button type="button" data-go="world">Back</button>
+    </div>
+  </form>
+</main>
+
+{% include "party_member.html" %}
+{% endblock %}

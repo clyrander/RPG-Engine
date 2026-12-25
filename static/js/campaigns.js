@@ -49,40 +49,25 @@ async function refresh() {
   $("#empty").hidden = campaigns.length > 0;
 }
 
-// --- Create and edit --------------------------------------------------------
+// --- Edit -------------------------------------------------------------------
 
-function openCampaignDialog(campaign = null) {
-  editingSlug = campaign?.slug ?? null;
-  campaignForm.reset();
+function openCampaignDialog(campaign) {
+  editingSlug = campaign.slug;
   showMessage($(".error", campaignForm), "");
-  $("h2", campaignForm).textContent = campaign ? "Edit campaign" : "New campaign";
-  // The world of an existing campaign is changed on its map.
-  $("#start-field").hidden = Boolean(campaign);
-  if (campaign) {
-    for (const name of ["display_name", "description", "system_tag"]) {
-      campaignForm.elements[name].value = campaign[name];
-    }
-    campaignForm.elements.mature.checked = campaign.mature;
+  for (const name of ["display_name", "description", "system_tag"]) {
+    campaignForm.elements[name].value = campaign[name];
   }
+  campaignForm.elements.mature.checked = campaign.mature;
   campaignDialog.showModal();
 }
 
 handleSubmit(campaignForm, $(".error", campaignForm), async (values) => {
   // A form leaves out a checkbox that is not checked.
   values.mature = campaignForm.elements.mature.checked;
-  const { start, ...campaign } = values;
-  if (editingSlug) {
-    await api("PATCH", `/api/campaigns/${editingSlug}`, campaign);
-  } else {
-    campaign.world = start !== "none";
-    campaign.start_terrain = campaign.world && start ? start : null;
-    await api("POST", "/api/campaigns", campaign);
-  }
+  await api("PATCH", `/api/campaigns/${editingSlug}`, values);
   campaignDialog.close();
   await run(refresh);
 });
-
-$("#new-button").addEventListener("click", () => openCampaignDialog());
 
 // --- Import -----------------------------------------------------------------
 

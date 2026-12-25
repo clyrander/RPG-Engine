@@ -141,8 +141,22 @@ button:disabled { opacity: .55; cursor: wait; }
 .danger { color: var(--danger); }
 :focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
 
+/* The progress of a wizard; see wizard.js. */
+.steps { display: flex; gap: .5rem; margin: 0; padding: 0; list-style: none; font-size: .875rem; }
+.steps li { flex: 1; min-width: 0; padding-top: .35rem; border-top: 3px solid var(--border); color: var(--muted); overflow-wrap: anywhere; }
+.steps [aria-current] { border-color: var(--brass); color: var(--brass); font-weight: 600; }
+h2[tabindex]:focus { outline: none; } /* focused by the script, so that it is read aloud */
+
+.world-preview { display: grid; justify-items: center; gap: .5rem; }
+.world-preview svg { width: min(100%, 22rem); height: auto; aspect-ratio: 1.15; }
+.world-preview .hex { cursor: default; }
+.world-preview .hex > .hex-party { stroke: #fff; } /* brass is hard to see on a coast */
+.world-preview .outdated { opacity: .4; }
+.member > legend { color: var(--brass); font-size: 1rem; font-weight: 600; }
+
 /* A field with a ? button beside it; see help.js, which sets the place of the text. */
 .field { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .5rem; }
+.field > .wide { grid-column: 1 / -1; }
 .help { width: 2.75rem; padding: 0; border-radius: 50%; color: var(--brass); font-weight: 600; }
 .help-text {
   inset: auto;

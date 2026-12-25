@@ -1,0 +1,39 @@
+{# One character in the New Campaign wizard; partyform.js makes a copy for each. #}
+{% from "help.html" import help %}
+{% set abilities = {"STR": "Strength", "DEX": "Dexterity", "CON": "Constitution", "INT": "Intelligence", "WIS": "Wisdom", "CHA": "Charisma"} %}
+<template id="member-template">
+  <fieldset class="member">
+    <legend data-field="title"></legend>
+    <label>Name <input data-field="name" required maxlength="120"></label>
+    <div class="field">
+      <label>Class
+        <select data-field="class_name" required><option value="">Choose a class</option></select>
+      </label>
+      {% call help("class", "Class") %}What the character does best. Fighters and Barbarians are the easiest to play, while Wizards, Clerics and other spellcasters have more to keep track of.{% endcall %}
+    </div>
+    <div class="field">
+      <label>Level <input data-field="level" type="number" min="1" max="20" value="1" required inputmode="numeric"></label>
+      {% call help("level", "Level") %}From 1, a new adventurer, to 20, a legend. Level 1 is the usual start. Level 3 gives a sturdier character with a subclass.{% endcall %}
+    </div>
+    <label data-field="subclass-field" hidden>Subclass (optional) <input data-field="subclass" maxlength="120" list="member-subclasses"></label>
+    <datalist id="member-subclasses"></datalist>
+    <fieldset>
+      <legend>Ability scores</legend>
+      <div class="field-grid">
+        {% for short, name in abilities.items() %}
+        <label><abbr title="{{ name }}">{{ short }}</abbr> <input data-ability="{{ short }}" type="number" min="1" max="30" value="10" required inputmode="numeric"></label>
+        {% endfor %}
+      </div>
+      <div class="field">
+        <button data-field="quick-fill" type="button" disabled>Standard Array / Quick-fill</button>
+        {% call help("quick-fill", "Quick-fill") %}Gives out the scores 15, 14, 13, 12, 10 and 8 to suit the class, and picks skills that go with them. Choose a class first. You can change anything afterwards.{% endcall %}
+      </div>
+    </fieldset>
+    <details>
+      <summary>Skills</summary>
+      <p data-field="skill-hint" class="muted small"></p>
+      <div data-field="skills" class="field-pairs"></div>
+    </details>
+    <div class="actions"><button data-field="remove" class="danger" type="button">Remove companion</button></div>
+  </fieldset>
+</template>
