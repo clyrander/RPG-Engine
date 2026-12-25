@@ -106,6 +106,7 @@ class LlmMessage(LlmModel):
 
 
 class ParsedReply(BaseModel):
-    status: ParseStatus
+    # None if no LLM was asked.
+    status: ParseStatus | None
     messages: list[LlmMessage]
     changes: StateChanges

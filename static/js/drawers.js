@@ -59,6 +59,11 @@ function show(name) {
   if (name === "map" || name === "realms") openWorld();
 }
 
+/** Close the drawer if it covers the story, as on phones. */
+export function closeDrawerOverStory() {
+  if (drawer.matches(":modal")) drawer.close();
+}
+
 function setUpOpening() {
   for (const [opener, views] of BUTTONS) {
     opener.addEventListener("click", () =>
@@ -192,7 +197,7 @@ export function setUpDrawers(campaignUrl, options) {
     isShowing: () => isShowing("journal"),
     showTurn(turnId) {
       const found = options.showTurn(turnId);
-      if (found && drawer.matches(":modal")) drawer.close();
+      if (found) closeDrawerOverStory();
       return found;
     },
   });

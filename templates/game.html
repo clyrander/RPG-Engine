@@ -62,6 +62,10 @@
     <p id="drawer-error" class="error" role="alert" hidden></p>
 
     <section id="party-view" class="drawer-view" hidden>
+      <div id="rest-buttons" class="actions" hidden>
+        <button id="short-rest" type="button">Short Rest</button>
+        <button id="long-rest" type="button">Long Rest</button>
+      </div>
       <button id="character-add" type="button">Add character</button>
       {% include "character_form.html" %}
       <p id="party-empty" class="muted" hidden>Nobody is here yet. Add your character, and the app takes care of the rules and the math.</p>
@@ -207,6 +211,21 @@
 </nav>
 
 {% include "level_up.html" %}
+
+<dialog id="rest-dialog" aria-labelledby="rest-title">
+  <form id="rest-form" class="stack" autocomplete="off">
+    <h2 id="rest-title">Short Rest</h2>
+    <p id="rest-hint" class="small"></p>
+    <div id="rest-dice" class="stack"></div>
+    <label id="rest-recover" class="check"><input name="recover" type="checkbox" checked> Use Arcane Recovery and similar features</label>
+    <div class="actions">
+      <button class="primary" value="quiet">Rest quietly</button>
+      <button value="scene">Play the scene</button>
+      <button id="rest-cancel" type="button">Cancel</button>
+    </div>
+    <p class="muted small">Playing the scene asks the Dungeon Master to narrate the rest. What it restores is the same.</p>
+  </form>
+</dialog>
 
 <dialog id="consent-dialog" aria-labelledby="consent-title" aria-describedby="consent-warning">
   <div class="stack">

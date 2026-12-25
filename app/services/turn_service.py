@@ -21,6 +21,8 @@ from app.db.connection import open_db, transaction, utc_now
 from app.errors import AppError, Conflict, NotFound
 from app.schemas.game import TurnOut, TurnPage
 from app.schemas.llm import LlmMessage, ParsedReply
+from app.schemas.rest import Rest, RestRequest
+from app.schemas.state import StateChanges
 from app.schemas.world import Position
 from app.services import (
     campaign_service,
@@ -28,6 +30,7 @@ from app.services import (
     party_service,
     prompt_service,
     relationship_service,
+    rest_service,
     scene_image_service,
     settings_service,
     state_service,
@@ -109,8 +112,19 @@ def list_turns(settings: Settings, slug: str, *, before: int | None, limit: int)
 
 def _find_turn(db: sqlite3.Connection, client_turn_id: str) -> sqlite3.Row | None:
     return db.execute(
-        "SELECT id, player_text FROM turns WHERE client_turn_id = ?", (client_turn_id,)
+        "SELECT id, player_text, kind, rest FROM turns WHERE client_turn_id = ?",
+        (client_turn_id,),
     ).fetchone()
+
+
+def _read_rest(row: sqlite3.Row | None) -> Rest | None:
+    """The rest a turn is, if any. It can come from an imported campaign."""
+    if row is None or row["rest"] is None:
+        return None
+    try:
+        return Rest.model_validate_json(row["rest"])
+    except ValidationError as exc:
+        raise Conflict("The saved rest for this turn is damaged") from exc
 
 
 def _completed_turn(db: sqlite3.Connection, slug: str, client_turn_id: str) -> TurnOut | None:
@@ -156,9 +170,10 @@ def _begin(
     *,
     client_turn_id: str,
     text: str,
-    model: str,
+    model: str | None,
     replaces: int | None,
     discard_edits: bool,
+    rest: Rest | None,
 ) -> tuple[int, list[int], str | None]:
     """Save a pending turn and return its id, its dice and any image file to remove.
 
@@ -174,6 +189,10 @@ def _begin(
             db.execute(
                 "UPDATE turns SET client_turn_id = ? WHERE id = ?", (client_turn_id, replaces)
             )
+        if rest is not None:
+            # After the rollback, and before anything is saved.
+            state = state_service.read_state(db)
+            rest_service.check_allowed(state.characters or [], in_combat=state.in_combat)
         # This campaign is reserved for us, so any other pending turn is dead.
         db.execute(
             "UPDATE turns SET status = 'failed', error = ? WHERE status = 'pending'",
@@ -190,10 +209,18 @@ def _begin(
         cursor = db.execute(
             """
             INSERT INTO turns
-                (client_turn_id, status, player_text, dice_pool, model, created_at)
-            VALUES (?, 'pending', ?, ?, ?, ?)
+                (client_turn_id, status, player_text, dice_pool, model, created_at, kind, rest)
+            VALUES (?, 'pending', ?, ?, ?, ?, ?, ?)
             """,
-            (client_turn_id, text, json.dumps(dice), model, utc_now()),
+            (
+                client_turn_id,
+                text,
+                json.dumps(dice),
+                model,
+                utc_now(),
+                rest.kind if rest else "play",
+                rest.model_dump_json() if rest else None,
+            ),
         )
     return cursor.lastrowid, dice, old_image
 
@@ -201,19 +228,22 @@ def _begin(
 def _complete(
     db: sqlite3.Connection,
     turn_id: int,
-    raw: str,
+    raw: str | None,
     reply: ParsedReply,
     death_rolls: Mapping[int, int],
     position: Position | None,
+    rest: Rest | None,
 ) -> None:
     with transaction(db):
         state_service.save_snapshot(db, turn_id)
         # First, as the Dungeon Master was told the results before writing the answer.
-        saves = party_service.apply_death_saves(db, death_rolls)
+        results = party_service.apply_death_saves(db, death_rolls)
+        if rest is not None:
+            results += rest_service.apply(db, rest)
         notes = state_service.apply_changes(db, turn_id, reply.changes, position)
         state_service.save_outcome(db, turn_id)
         messages = [
-            *(LlmMessage(type="dice_check", text=save) for save in saves),
+            *(LlmMessage(type="dice_check", text=result) for result in results),
             *reply.messages,
             *(LlmMessage(type="dice_check", text=note) for note in notes),
         ]
@@ -247,10 +277,12 @@ def _play(
     text: str,
     replaces: int | None = None,
     discard_edits: bool = False,
+    rest: Rest | None = None,
 ) -> TurnOut:
     """Play a turn in a campaign reserved by the caller, replacing another if given."""
-    # First, so missing settings change nothing.
-    connection, model = settings_service.get_dungeon_master(conn)
+    is_quiet = rest is not None and not rest.narrate
+    # First, so missing settings change nothing. A quiet rest works without any.
+    connection, model = (None, None) if is_quiet else settings_service.get_dungeon_master(conn)
     turn_id, dice, old_image = _begin(
         db,
         client_turn_id=client_turn_id,
@@ -258,6 +290,7 @@ def _play(
         model=model,
         replaces=replaces,
         discard_edits=discard_edits,
+        rest=rest,
     )
     try:
         scene_image_service.remove_file(settings, campaign["slug"], old_image)
@@ -267,20 +300,31 @@ def _play(
         state.characters, death_saves = party_service.make_death_saves(
             state.characters or [], death_rolls
         )
-        prompt = prompt_service.build_prompt(
-            campaign,
-            state,
-            completed_turns(db, limit=HISTORY_TURNS),
-            player_text=text,
-            dice_pool=dice,
-            death_saves=death_saves,
-            turns_played=relationship_service.turns_played(db),
-        )
-        raw = llm_service.chat(connection, model, prompt)
-        reply = parse_reply(raw)
+        rest_notes: list[str] = []
+        if rest is not None:
+            state.characters, rest_notes = rest_service.rest_party(state.characters, rest)
+        if is_quiet:
+            raw, reply = None, ParsedReply(status=None, messages=[], changes=StateChanges())
+        else:
+            prompt = prompt_service.build_prompt(
+                campaign,
+                state,
+                completed_turns(db, limit=HISTORY_TURNS),
+                player_text=text,
+                dice_pool=dice,
+                death_saves=death_saves,
+                turns_played=relationship_service.turns_played(db),
+                rest=rest_notes,
+            )
+            raw = llm_service.chat(connection, model, prompt)
+            reply = parse_reply(raw)
         # From the sheets the Dungeon Master saw, even if they were edited meanwhile.
         reply.messages = party_service.resolve_checks(reply.messages, state.characters, dice)
-        _complete(db, turn_id, raw, reply, death_rolls, state.position)
+        if rest is not None:
+            # The app knows how long a rest is, and nobody travels in their sleep.
+            reply.changes.hours_passed = rest_service.HOURS[rest.kind]
+            reply.changes.travel = None
+        _complete(db, turn_id, raw, reply, death_rolls, state.position, rest)
     except BaseException as exc:
         db.execute(
             "UPDATE turns SET status = 'failed', error = ? WHERE id = ?",
@@ -303,7 +347,40 @@ def play_turn(
         # The same turn may have finished just before the campaign was reserved.
         if done := _completed_turn(db, slug, client_turn_id):
             return done
-        return _play(conn, settings, db, campaign, client_turn_id=client_turn_id, text=text)
+        # Retrying a failed rest is still that rest, with the same rolls.
+        rest = _read_rest(_find_turn(db, client_turn_id))
+        return _play(
+            conn, settings, db, campaign, client_turn_id=client_turn_id, text=text, rest=rest
+        )
+
+
+def play_rest(
+    conn: sqlite3.Connection, settings: Settings, slug: str, request: RestRequest
+) -> TurnOut:
+    """Rest as a turn, so that it can be undone and appears in the story."""
+    client_turn_id = request.client_turn_id
+    with (
+        campaign_service.generating(conn, slug) as campaign,
+        open_db(campaign_db_path(settings, slug)) as db,
+    ):
+        if done := _completed_turn(db, slug, client_turn_id):
+            return done
+        rest = _read_rest(_find_turn(db, client_turn_id)) or rest_service.plan(
+            request.kind,
+            state_service.read_state(db).characters or [],
+            request.hit_dice,
+            recover=request.recover,
+            narrate=request.narrate,
+        )
+        return _play(
+            conn,
+            settings,
+            db,
+            campaign,
+            client_turn_id=client_turn_id,
+            text=request.text or rest_service.DEFAULT_TEXTS[rest.kind],
+            rest=rest,
+        )
 
 
 # --- Undoing and regenerating ------------------------------------------------
@@ -370,6 +447,7 @@ def regenerate_turn(
                 text=old["player_text"],
                 replaces=old["id"],
                 discard_edits=discard_edits,
+                rest=_read_rest(old),
             )
         if new is None:
             raise NotFound("Turn not found")
@@ -384,4 +462,5 @@ def regenerate_turn(
             campaign,
             client_turn_id=new_client_turn_id,
             text=new["player_text"],
+            rest=_read_rest(new),
         )

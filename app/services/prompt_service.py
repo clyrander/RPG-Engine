@@ -158,6 +158,13 @@ Characters at 0 hp:
   them back, in the app."""
 
 
+# Added to the turn when the party rests.
+REST_RULES = """\
+THE PARTY RESTS THIS TURN
+The app has worked out the rest, its results are already in the sheets, and it moves the
+clock. Narrate a short scene of the rest up to its end, in the language of the story so
+far. Do not travel, and do not report hours_passed or the healing. The results:"""
+
 # Added only when the world is on.
 WORLD_RULES = """
 World:
@@ -322,6 +329,7 @@ def build_prompt(
     dice_pool: list[int],
     death_saves: Sequence[str] = (),
     turns_played: int = 0,
+    rest: Sequence[str] = (),
 ) -> list[dict[str, str]]:
     present, met = _relationships(state, history, player_text, turns_played)
     world = world_brief.describe(state)
@@ -365,6 +373,7 @@ def build_prompt(
                 if death_saves
                 else []
             ),
+            *(["\n".join([REST_RULES, *rest])] if rest else []),
             f"D20 ROLLS FOR THIS TURN\n{', '.join(map(str, dice_pool))}",
             f"THE PLAYER'S TURN\n{player_text}",
             "Reply with the JSON object only.",

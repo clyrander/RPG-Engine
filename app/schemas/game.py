@@ -42,7 +42,9 @@ class TurnOut(BaseModel):
     id: int
     client_turn_id: str
     status: Literal["pending", "complete", "failed"]
+    kind: Literal["play", "short_rest", "long_rest", "ooc"]
     player_text: str
+    # None until answered, and for a rest without the Dungeon Master.
     parse_status: str | None
     error: str | None
     created_at: str

@@ -4,9 +4,10 @@ import { setUpCoins, showCoins } from "./coins.js";
 import { showCombat } from "./combat.js";
 import { sendWithConsent } from "./consent.js";
 import { actions, button } from "./dom.js";
-import { setUpDrawers, showDrawerState } from "./drawers.js";
+import { closeDrawerOverStory, setUpDrawers, showDrawerState } from "./drawers.js";
 import { illustrateNew, removeScene, sceneFor, setUpImages } from "./images.js";
 import { showReplacedEntry } from "./journal.js";
+import { setUpRest, showRest } from "./rest.js";
 
 const $ = (selector) => document.querySelector(selector);
 const story = $("#story");
@@ -38,6 +39,8 @@ const turnActions = actions(
 function setBusy(value) {
   busy = value;
   $("#send").disabled = value;
+  $("#short-rest").disabled = value;
+  $("#long-rest").disabled = value;
   for (const node of log.querySelectorAll("[data-retry]")) node.disabled = value;
   for (const node of turnActions.children) node.disabled = value;
 }
@@ -150,6 +153,7 @@ async function refreshState() {
   showCombat(state);
   if (atEnd) scrollToEnd();
   showDrawerState(state);
+  showRest(state);
   showClasses(state.characters);
   showUndo(state.undo);
   document.body.dataset.ambience = state.ambience ?? "";
@@ -194,7 +198,9 @@ const pendingTurn = (id, text) => ({
   messages: [],
 });
 
-function play(id, text) {
+/** Play a turn. send asks the server for it, and resend repeats that if the outcome is
+ *  unknown. */
+function playTurn(id, text, { send, resend, onUnsaved }) {
   setBusy(true);
   return run(async () => {
     const turn = pendingTurn(id, text);
@@ -203,9 +209,9 @@ function play(id, text) {
     showTurns([turn]);
     scrollToEnd();
     try {
-      showTurns([await api("POST", turnsUrl, { client_turn_id: id, text })]);
+      showTurns([await send()]);
     } catch (error) {
-      await recover(turn, error, { onRetry: retry, onUnsaved: () => returnText(text) });
+      await recover(turn, error, { onRetry: resend, onUnsaved });
     } finally {
       setBusy(false);
     }
@@ -215,8 +221,28 @@ function play(id, text) {
   });
 }
 
+function play(id, text) {
+  return playTurn(id, text, {
+    send: () => api("POST", turnsUrl, { client_turn_id: id, text }),
+    resend: retry,
+    onUnsaved: () => returnText(text),
+  });
+}
+
+/** Also right for a rest that failed, as the server knows that the turn is one. */
 function retry(turn) {
   if (!busy) play(turn.client_turn_id, turn.player_text);
+}
+
+const REST_TEXTS = { short_rest: "We take a short rest.", long_rest: "We take a long rest." };
+
+function takeRest(choices, id = newTurnId()) {
+  if (busy) return;
+  closeDrawerOverStory();
+  playTurn(id, REST_TEXTS[choices.kind], {
+    send: () => api("POST", `${campaignUrl}/rest`, { client_turn_id: id, ...choices }),
+    resend: () => takeRest(choices, id),
+  });
 }
 
 // --- Undoing and regenerating -----------------------------------------------
@@ -369,6 +395,8 @@ if (window.visualViewport) {
 
 setUpCoins(`${campaignUrl}/coins`, () => run(refreshState));
 setUpDrawers(campaignUrl, { onChange: () => run(refreshState), showTurn });
+
+setUpRest(takeRest);
 
 $("#log-md").href = `${campaignUrl}/log?format=md`;
 $("#log-json").href = `${campaignUrl}/log?format=json`;

@@ -25,6 +25,7 @@ from app.schemas.game import (
     TurnRequest,
     UndoRequest,
 )
+from app.schemas.rest import RestRequest
 from app.schemas.scene_image import SceneFilename, TurnImageOut
 from app.services import (
     campaign_service,
@@ -58,6 +59,14 @@ def play_turn(
     return turn_service.play_turn(
         conn, settings, slug, client_turn_id=body.client_turn_id, text=body.text
     )
+
+
+@router.post("/rest")
+def take_rest(
+    slug: AvailableSlug, body: RestRequest, conn: GlobalConn, settings: SettingsDep
+) -> TurnOut:
+    """Rest as a turn. With narrate it waits for the Dungeon Master's answer."""
+    return turn_service.play_rest(conn, settings, slug, body)
 
 
 @router.post("/turns/{client_turn_id}/undo", status_code=204)
