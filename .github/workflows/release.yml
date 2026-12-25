@@ -1,4 +1,70 @@
-- name: Build standalone binary (Windows)
+name: Build & Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=raw,value=latest
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+
+  build-binaries:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: rpg-engine-linux
+            archive: rpg-engine-linux.tar.gz
+          - os: windows-latest
+            name: rpg-engine-windows
+            archive: rpg-engine-windows.zip
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install dependencies & PyInstaller
+        run: |
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: Build standalone binary (Windows)
         if: runner.os == 'Windows'
         shell: cmd
         run: |
@@ -19,8 +85,30 @@
 
       - name: Package Windows zip
         if: runner.os == 'Windows'
-        run: Compress-Archive -Path dist/rpg-engine.exe -DestinationPath rpg-engine-windows.zip
+        run: Compress-Archive -Path dist/rpg-engine.exe -DestinationPath ${{ matrix.archive }}
 
       - name: Package Linux tar.gz
         if: runner.os == 'Linux'
-        run: tar -czf rpg-engine-linux.tar.gz -C dist rpg-engine
+        run: tar -czf ${{ matrix.archive }} -C dist rpg-engine
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ matrix.archive }}
+
+  release:
+    needs: [docker, build-binaries]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-files
+          merge-multiple: true
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-files/*
+          generate_release_notes: true
