@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 import httpx
 import pytest
 
@@ -135,6 +137,55 @@ def test_provider_failures_are_clean_errors(client, provider, reply):
     assert response.json()["error"]["code"] == "llm_error"
     assert KEY not in response.text
     assert len(provider.requests) == 1
+
+
+@pytest.mark.parametrize(
+    ("changes", "ready"),
+    [
+        ({}, False),
+        ({"llm_model": "some/model"}, False),
+        ({"openrouter_api_key": KEY}, False),
+        ({"llm_model": "some/model", "openrouter_api_key": KEY}, True),
+        ({"llm_provider": "custom", "llm_model": "llama"}, False),
+        ({"llm_provider": "custom", "llm_model": "llama", "openrouter_api_key": KEY}, False),
+        # Local servers need no key.
+        ({"llm_provider": "custom", "llm_model": "llama", "custom_base_url": LOCAL}, True),
+    ],
+)
+def test_the_llm_is_ready_when_a_turn_can_be_played(client, provider, changes, ready):
+    provider.reply = httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}]})
+    assert patch(client, **changes)["llm_ready"] is ready
+    assert client.get(API).json()["llm_ready"] is ready
+    assert client.post(f"{API}/test-llm").status_code == (204 if ready else 409)
+    assert len(provider.requests) == ready
+
+
+def test_the_test_asks_the_saved_model(client, provider):
+    patch(client, llm_model="some/model", openrouter_api_key=KEY)
+    provider.reply = httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}]})
+    assert client.post(f"{API}/test-llm").status_code == 204
+    (request,) = provider.requests
+    body = json.loads(request.content)
+    assert request.url.path.endswith("/chat/completions")
+    assert request.headers["authorization"] == f"Bearer {KEY}"
+    assert (body["model"], body["response_format"]) == ("some/model", {"type": "json_object"})
+
+
+@pytest.mark.parametrize(
+    ("reply", "message"),
+    [
+        (httpx.Response(401, text=f"bad key {KEY}"), "API key"),
+        (httpx.Response(404), "model or address"),
+        (httpx.ReadTimeout("slow"), "too long"),
+    ],
+)
+def test_a_failed_test_says_why(client, provider, reply, message):
+    patch(client, llm_model="some/model", openrouter_api_key=KEY)
+    provider.reply = reply
+    response = client.post(f"{API}/test-llm")
+    assert (response.status_code, response.json()["error"]["code"]) == (502, "llm_error")
+    assert message in response.json()["error"]["message"]
+    assert KEY not in response.text
 
 
 def test_real_client_does_not_follow_redirects():

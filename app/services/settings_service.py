@@ -97,6 +97,7 @@ def read(conn: sqlite3.Connection) -> SettingsOut:
         openrouter_api_key=_mask(stored.get("openrouter_api_key")),
         custom_api_key=_mask(stored.get("custom_api_key")),
         image_api_key=_mask(stored.get("image_api_key")),
+        llm_ready=_llm_ready(stored),
     )
 
 
@@ -118,7 +119,10 @@ def update(conn: sqlite3.Connection, changes: dict[str, str | None]) -> Settings
 
 
 def get_connection(conn: sqlite3.Connection, provider: Provider) -> LlmConnection:
-    stored = global_db.read_settings(conn)
+    return _connection(global_db.read_settings(conn), provider)
+
+
+def _connection(stored: dict[str, str], provider: Provider) -> LlmConnection:
     if provider == "openrouter":
         base_url = OPENROUTER_BASE_URL
     else:
@@ -135,12 +139,25 @@ def _require_openrouter_key(connection: LlmConnection | ImageConnection) -> None
 
 def get_dungeon_master(conn: sqlite3.Connection) -> tuple[LlmConnection, str]:
     """The connection and model that play the DM, or an error saying what is missing."""
-    settings = read(conn)
-    if not settings.llm_model:
+    return _dungeon_master(global_db.read_settings(conn))
+
+
+def _dungeon_master(stored: dict[str, str]) -> tuple[LlmConnection, str]:
+    model = stored.get("llm_model", DEFAULTS["llm_model"])
+    if not model:
         raise Conflict("Choose a Dungeon Master model in Settings first")
-    connection = get_connection(conn, settings.llm_provider)
+    connection = _connection(stored, stored.get("llm_provider", DEFAULTS["llm_provider"]))
     _require_openrouter_key(connection)
-    return connection, settings.llm_model
+    return connection, model
+
+
+def _llm_ready(stored: dict[str, str]) -> bool:
+    """Whether everything needed to play a turn is saved. It may still not work."""
+    try:
+        _dungeon_master(stored)
+    except Conflict:
+        return False
+    return True
 
 
 def get_prompt_translator(conn: sqlite3.Connection) -> tuple[LlmConnection, str, str]:

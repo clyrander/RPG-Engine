@@ -27,6 +27,13 @@ def update_settings(body: SettingsUpdate, conn: GlobalConn) -> SettingsOut:
     return settings_service.update(conn, body.model_dump(exclude_unset=True))
 
 
+@router.post("/test-llm", status_code=204)
+def test_llm(conn: GlobalConn) -> None:
+    """Ask the saved Dungeon Master model for a short answer, which may cost a little."""
+    connection, model = settings_service.get_dungeon_master(conn)
+    llm_service.check(connection, model)
+
+
 @router.get("/models")
 def list_models(provider: Provider, conn: GlobalConn) -> ModelList:
     connection = settings_service.get_connection(conn, provider)

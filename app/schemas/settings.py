@@ -125,6 +125,8 @@ class SettingsOut(BaseModel):
     openrouter_api_key: ApiKeyStatus
     custom_api_key: ApiKeyStatus
     image_api_key: ApiKeyStatus
+    # Everything needed to play a turn is saved. Only a test shows whether it works.
+    llm_ready: bool
 
 
 class ModelList(BaseModel):

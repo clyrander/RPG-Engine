@@ -16,6 +16,9 @@ from app.services.settings_service import LlmConnection
 MODEL_LIST_TIMEOUT = httpx.Timeout(15, connect=5)
 # Local models can take minutes to answer.
 CHAT_TIMEOUT = httpx.Timeout(300, connect=5)
+# Long enough for a local server to load the model first.
+TEST_TIMEOUT = httpx.Timeout(90, connect=5)
+TEST_MESSAGES = [{"role": "user", "content": 'Reply with only this JSON: {"ready": true}'}]
 
 # Not 504 or other timeouts: the reply may have been generated and billed already.
 RETRY_STATUSES = frozenset({429, 500, 502, 503})
@@ -100,6 +103,7 @@ def chat(
     messages: list[dict[str, str]],
     *,
     json_mode: bool = True,
+    timeout: httpx.Timeout = CHAT_TIMEOUT,
 ) -> str:
     """Return the raw text of the model's reply."""
     body: dict[str, Any] = {"model": model, "messages": messages, "stream": False}
@@ -107,7 +111,7 @@ def chat(
         # Some local servers reject this option; the parser copes without it.
         body["response_format"] = {"type": "json_object"}
     response = _request(
-        connection, "POST", "/chat/completions", timeout=CHAT_TIMEOUT, body=body, retry=True
+        connection, "POST", "/chat/completions", timeout=timeout, body=body, retry=True
     )
     try:
         content = response.json()["choices"][0]["message"]["content"]
@@ -117,6 +121,14 @@ def chat(
         raise LlmError("The LLM sent an empty reply")
     # JSON can smuggle in lone surrogates, which SQLite cannot store.
     return content.encode("utf-8", "replace").decode()
+
+
+def check(connection: LlmConnection, model: str) -> None:
+    """Raise LlmError unless the model answers a request like those of the game.
+
+    Listing models is not enough: that can work without a valid key or credit.
+    """
+    chat(connection, model, TEST_MESSAGES, timeout=TEST_TIMEOUT)
 
 
 def list_models(connection: LlmConnection) -> list[str]:
