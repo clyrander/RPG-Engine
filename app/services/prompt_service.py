@@ -437,3 +437,23 @@ def build_image_prompt(
         {"role": "system", "content": system},
         {"role": "user", "content": "\n\n".join(parts)},
     ]
+
+
+def build_portrait_prompt(
+    instructions: str, character: Character, *, mature: bool
+) -> list[dict[str, str]]:
+    """Ask the prompt translator to describe one character as a portrait."""
+    content = MATURE_IMAGE_CONTENT if mature else STANDARD_IMAGE_CONTENT
+    user = "\n\n".join(
+        [
+            "THE SCENE TO DRAW\nA portrait of one character alone: head and shoulders, "
+            "facing the viewer, before a simple dark background.",
+            f"APPEARANCE OF THE CHARACTER, A {character.class_name.upper()}\n"
+            f"{character.visual_prompt}",
+            "Reply with the image prompt only.",
+        ]
+    )
+    return [
+        {"role": "system", "content": "\n\n".join([instructions, content, CONTENT_LIMITS])},
+        {"role": "user", "content": user},
+    ]

@@ -30,7 +30,7 @@ from app.routers import (
     world,
 )
 from app.routers import settings as settings_router
-from app.services import auth_service, campaign_service, scene_image_service
+from app.services import auth_service, avatar_service, campaign_service, scene_image_service
 
 
 @asynccontextmanager
@@ -45,9 +45,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     unavailable = migrate_all(settings, slugs)
     app.state.unavailable_campaigns = unavailable
-    scene_image_service.clear_orphans(
-        settings, [slug for slug in slugs if slug not in unavailable]
-    )
+    available = [slug for slug in slugs if slug not in unavailable]
+    scene_image_service.clear_orphans(settings, available)
+    avatar_service.clear_orphans(settings, available)
     app.state.setup_token = secrets.token_urlsafe(24) if needs_setup else None
     if needs_setup:
         print(

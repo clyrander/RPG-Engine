@@ -40,7 +40,7 @@ def drawing(slug: str, client_turn_id: str) -> Iterator[None]:
     key = (slug, client_turn_id)
     with _drawing_lock:
         if key in _drawing:
-            raise ImageInProgress("A picture of this turn is already being made")
+            raise ImageInProgress("This picture is already being made")
         _drawing.add(key)
     try:
         yield

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from app.config import Settings
 from app.db.campaign_db import campaign_db_path
@@ -25,6 +25,7 @@ from app.services import (
     settings_service,
     turn_service,
 )
+from app.services.settings_service import ImageConnection, ImageOptions, LlmConnection
 
 # The turn to draw and the one before it.
 STORY_TURNS = 2
@@ -48,18 +49,54 @@ def clean_prompt(raw: str) -> str:
     return text[:MAX_PROMPT]
 
 
-def illustrate(
-    conn: sqlite3.Connection, settings: Settings, slug: str, *, client_turn_id: str
-) -> TurnImageOut:
-    """Make a new picture of a completed turn. An earlier one is kept until it is saved."""
-    # First, so missing settings are reported before anything is sent or billed.
+@dataclass(frozen=True)
+class Painter:
+    """Everything needed to make a picture in one campaign."""
+
+    server: ImageConnection
+    options: ImageOptions
+    translator: LlmConnection
+    model: str
+    instructions: str
+    mature: bool
+
+    def write_prompt(self, request: list[dict[str, str]]) -> str:
+        try:
+            prompt = clean_prompt(
+                llm_service.chat(self.translator, self.model, request, json_mode=False)
+            )
+            if not prompt:
+                raise LlmError("The LLM sent an empty reply")
+        except LlmError as exc:
+            # The translator can be another server than the Dungeon Master's.
+            raise LlmError(f"The image prompt could not be written. {exc.message}") from exc
+        return prompt
+
+    def paint(self, prompt: str) -> bytes:
+        return image_service.generate_image(self.server, self.options, prompt)
+
+
+def get_painter(conn: sqlite3.Connection, slug: str, *, square: str | None = None) -> Painter:
+    """Read the settings, so that anything missing is reported before something is billed.
+
+    square is a size to use instead of the one for scenes, where the server takes sizes.
+    """
     server, options = settings_service.get_image_generator(conn)
     translator, model, instructions = settings_service.get_prompt_translator(conn)
     mature = bool(campaign_service.require_campaign(conn, slug)["mature"])
     if not mature:
         terms = [options.negative_prompt, prompt_service.UNRATED_IMAGE_TERMS]
         options = replace(options, negative_prompt=", ".join(filter(None, terms)))
+    if square and (options.size or server.provider == "comfyui"):
+        options = replace(options, size=square)
+    return Painter(server, options, translator, model, instructions, mature)
 
+
+def illustrate(
+    conn: sqlite3.Connection, settings: Settings, slug: str, *, client_turn_id: str
+) -> TurnImageOut:
+    """Make a new picture of a completed turn. An earlier one is kept until it is saved."""
+    painter = get_painter(conn, slug)
     with scene_image_service.drawing(slug, client_turn_id):
         with open_db(campaign_db_path(settings, slug)) as db:
             story = turn_service.completed_until(db, client_turn_id, limit=STORY_TURNS)
@@ -68,25 +105,16 @@ def illustrate(
             raise NotFound("Turn not found")
 
         request = prompt_service.build_image_prompt(
-            instructions, story, characters, mature=mature
+            painter.instructions, story, characters, mature=painter.mature
         )
-        try:
-            prompt = clean_prompt(
-                llm_service.chat(translator, model, request, json_mode=False)
-            )
-            if not prompt:
-                raise LlmError("The LLM sent an empty reply")
-        except LlmError as exc:
-            # The translator can be another server than the Dungeon Master's.
-            raise LlmError(f"The image prompt could not be written. {exc.message}") from exc
-
+        prompt = painter.write_prompt(request)
         image = scene_image_service.store(
             conn,
             settings,
             slug,
             client_turn_id=client_turn_id,
-            data=image_service.generate_image(server, options, prompt),
+            data=painter.paint(prompt),
             prompt=prompt,
-            model=options.model or None,
+            model=painter.options.model or None,
         )
     return TurnImageOut(filename=image.filename, prompt=image.prompt)

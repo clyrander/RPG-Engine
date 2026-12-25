@@ -256,6 +256,8 @@ def update(
     return changed
 
 
-def delete(conn: sqlite3.Connection, character_id: int) -> None:
-    get(conn, character_id)
+def delete(conn: sqlite3.Connection, character_id: int) -> Character:
+    """Delete a character and return it, as its portrait has to be removed too."""
+    character = get(conn, character_id)
     conn.execute("DELETE FROM characters WHERE id = ?", (character_id,))
+    return character

@@ -174,7 +174,8 @@ def test_characters_survive_export_and_import(client, settings):
     response = client.post("/api/campaigns/import", content=content)
     assert response.status_code == 201, response.text
     with open_db(campaign_db_path(settings, response.json()["slug"])) as conn:
-        assert character_service.read_all(conn) == [sheet()]
+        # The archive has no such file.
+        assert character_service.read_all(conn) == [sheet(avatar_path=None)]
 
 
 @pytest.mark.parametrize(

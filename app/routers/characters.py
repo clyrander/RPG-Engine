@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse
 
 from app.db.campaign_db import campaign_db_path
 from app.db.connection import open_db
@@ -12,7 +14,8 @@ from app.schemas.character import (
     LevelUpOut,
     LevelUpRequest,
 )
-from app.services import campaign_service, character_service, level_service
+from app.schemas.scene_image import SceneFilename
+from app.services import avatar_service, campaign_service, character_service, level_service
 
 router = APIRouter(
     prefix="/api/campaigns/{slug}/characters",
@@ -46,7 +49,8 @@ def delete_character(
     slug: AvailableSlug, character_id: RowId, conn: GlobalConn, settings: SettingsDep
 ) -> None:
     with campaign_service.editing(conn, settings, slug) as db:
-        character_service.delete(db, character_id)
+        character = character_service.delete(db, character_id)
+    avatar_service.remove_file(settings, slug, character.avatar_path)
 
 
 @router.get("/{character_id}/level-up")
@@ -67,3 +71,47 @@ def level_up(
 ) -> CharacterOut:
     with campaign_service.editing(conn, settings, slug) as db:
         return level_service.apply(db, character_id, body)
+
+
+# --- Portraits ---------------------------------------------------------------
+
+
+@router.put("/{character_id}/avatar")
+async def upload_avatar(
+    slug: AvailableSlug,
+    character_id: RowId,
+    request: Request,
+    conn: GlobalConn,
+    settings: SettingsDep,
+) -> CharacterOut:
+    """Set the portrait to the image sent as the raw request body."""
+    data = await request.body()
+    return await run_in_threadpool(
+        avatar_service.store, conn, settings, slug, character_id, data
+    )
+
+
+@router.post("/{character_id}/avatar")
+def generate_avatar(
+    slug: AvailableSlug, character_id: RowId, conn: GlobalConn, settings: SettingsDep
+) -> CharacterOut:
+    """Paint a portrait and wait for it, which can take minutes."""
+    return avatar_service.generate(conn, settings, slug, character_id)
+
+
+@router.delete("/{character_id}/avatar")
+def remove_avatar(
+    slug: AvailableSlug, character_id: RowId, conn: GlobalConn, settings: SettingsDep
+) -> CharacterOut:
+    return avatar_service.remove(conn, settings, slug, character_id)
+
+
+@router.get("/avatars/{filename}")
+def get_avatar(
+    slug: AvailableSlug, filename: SceneFilename, settings: SettingsDep
+) -> FileResponse:
+    path = avatar_service.find_file(settings, slug, filename)
+    # A new portrait gets a new name, so the browser never has to ask again.
+    return FileResponse(
+        path, headers={"Cache-Control": "private, max-age=31536000, immutable"}
+    )

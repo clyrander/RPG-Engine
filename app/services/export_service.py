@@ -27,6 +27,7 @@ from app.db.migrations import CAMPAIGN_MIGRATIONS, schema_version
 from app.errors import InvalidArchive, MigrationError
 from app.schemas.campaigns import ExportManifest
 from app.services import (
+    avatar_service,
     campaign_service,
     character_service,
     relationship_service,
@@ -318,6 +319,7 @@ def import_campaign(
         _check_relationships(staged / DB_FILENAME)
         _check_world(staged / DB_FILENAME)
         _check_scene_images(staged)
+        avatar_service.check_imported(staged)
 
         campaign = campaign_service.install(
             conn,

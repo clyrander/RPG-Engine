@@ -62,6 +62,11 @@ class InvalidCharacter(AppError):
     code = "invalid_character"
 
 
+class InvalidImage(AppError):
+    status_code = 422
+    code = "invalid_image"
+
+
 class TooManyAttempts(AppError):
     status_code = 429
     code = "too_many_attempts"

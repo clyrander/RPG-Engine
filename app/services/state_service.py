@@ -14,6 +14,7 @@ from pydantic import ValidationError
 
 from app.db.connection import utc_now
 from app.errors import Conflict, EditsWouldBeLost, Forbidden, NotFound
+from app.schemas.character import Character
 from app.schemas.game import (
     CoinsOut,
     ItemOut,
@@ -372,6 +373,24 @@ def _load_snapshot(raw: str) -> CampaignState:
         raise Conflict("The saved state for this turn is damaged") from exc
 
 
+def _comparable(state: CampaignState, part: str) -> Any:
+    """A part without portraits, which turns never change and undoing leaves alone."""
+    value = getattr(state, part)
+    if part != "characters" or value is None:
+        return value
+    return [item.model_copy(update={"avatar_path": None}) for item in value]
+
+
+def _with_current_avatars(before: CampaignState, now: CampaignState) -> list[Character]:
+    """The characters to restore. An earlier portrait's file no longer exists."""
+    # A class cannot be edited, so another one means that SQLite reused the id.
+    avatars = {(item.id, item.class_name): item.avatar_path for item in now.characters or []}
+    return [
+        item.model_copy(update={"avatar_path": avatars.get((item.id, item.class_name))})
+        for item in before.characters or []
+    ]
+
+
 def plan_rollback(conn: sqlite3.Connection, turn_id: int) -> Rollback:
     """Find out what undoing the latest completed turn would do, changing nothing."""
     latest = conn.execute(
@@ -396,8 +415,8 @@ def plan_rollback(conn: sqlite3.Connection, turn_id: int) -> Rollback:
     if latest["state_after"] is None:
         return Rollback(before, tuple(known), None)
     after = _load_snapshot(latest["state_after"])
-    parts = [part for part in known if getattr(before, part) != getattr(after, part)]
-    edited = [part for part in parts if getattr(after, part) != getattr(now, part)]
+    parts = [part for part in known if _comparable(before, part) != _comparable(after, part)]
+    edited = [part for part in parts if _comparable(after, part) != _comparable(now, part)]
     return Rollback(before, tuple(parts), tuple(edited))
 
 
@@ -484,7 +503,7 @@ def roll_back(conn: sqlite3.Connection, turn_id: int, *, discard_edits: bool = F
                 [npc.model_dump() for npc in before.npcs],
             )
         if "characters" in plan.parts:
-            character_service.replace_all(conn, before.characters or [])
+            character_service.replace_all(conn, _with_current_avatars(before, now))
         if "relationships" in plan.parts:
             relationship_service.replace_all(conn, before.relationships or [])
         world_parts = WORLD_PARTS.intersection(plan.parts)
