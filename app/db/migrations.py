@@ -317,6 +317,16 @@ CAMPAIGN_MIGRATIONS: tuple[Migration, ...] = (
         ) STRICT
         """,
     ),
+    # The story up to and including a turn, which goes when that turn does.
+    (
+        """
+        CREATE TABLE story_summaries (
+            turn_id    INTEGER PRIMARY KEY REFERENCES turns (id) ON DELETE CASCADE,
+            text       TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        ) STRICT
+        """,
+    ),
 )
 
 

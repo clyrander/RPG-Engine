@@ -7,6 +7,7 @@ import { actions, button, element } from "./dom.js";
 import { openJournal, setUpJournal, showLatestEntry } from "./journal.js";
 import { setUpQuests, showQuests } from "./quests.js";
 import { setUpPeople, showPeople } from "./relationships.js";
+import { loadSummary, setUpSummary } from "./summary.js";
 import { openWorld, refreshWorld, setUpWorld } from "./world.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -57,7 +58,10 @@ function show(name) {
     else drawer.showModal();
   }
   updateButtons();
-  if (name === "journal") openJournal();
+  if (name === "journal") {
+    openJournal();
+    runAction(error, loadSummary);
+  }
   if (name === "map" || name === "realms") openWorld();
 }
 
@@ -192,6 +196,7 @@ export function setUpDrawers(campaignUrl, options) {
   handleSubmit(itemForm, error, saveItem);
   setUpCharacters(campaignUrl, onChange);
   setUpQuests(campaignUrl, onChange);
+  setUpSummary(campaignUrl);
   setUpPeople(campaignUrl, onChange);
   setUpWorld(campaignUrl, {
     isShowing: () => isShowing("map") || isShowing("realms"),

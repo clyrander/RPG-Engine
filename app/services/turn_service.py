@@ -136,12 +136,22 @@ def _completed_turn(db: sqlite3.Connection, slug: str, client_turn_id: str) -> T
     return _to_turns(db, rows, drawn=drawn)[0] if rows else None
 
 
-def completed_turns(db: sqlite3.Connection, *, limit: int = -1) -> list[TurnOut]:
-    """The latest completed turns, oldest first. A negative limit means all of them."""
+def completed_turns(
+    db: sqlite3.Connection, *, limit: int = -1, after: int = 0
+) -> list[TurnOut]:
+    """The latest completed turns after a turn id, oldest first. A negative limit means all."""
     rows = db.execute(
-        "SELECT * FROM turns WHERE status = 'complete' ORDER BY id DESC LIMIT ?", (limit,)
+        "SELECT * FROM turns WHERE status = 'complete' AND id > ? ORDER BY id DESC LIMIT ?",
+        (after, limit),
     ).fetchall()
     return _to_turns(db, rows[::-1])
+
+
+def latest_summary(db: sqlite3.Connection) -> sqlite3.Row | None:
+    """The summary of the older story, and the id of the last turn in it."""
+    return db.execute(
+        "SELECT turn_id, text FROM story_summaries ORDER BY turn_id DESC LIMIT 1"
+    ).fetchone()
 
 
 def completed_until(db: sqlite3.Connection, client_turn_id: str, *, limit: int) -> list[TurnOut]:
@@ -306,10 +316,13 @@ def _play(
         if is_quiet:
             raw, reply = None, ParsedReply(status=None, messages=[], changes=StateChanges())
         else:
+            summary = latest_summary(db)
+            after = summary["turn_id"] if summary else 0
             prompt = prompt_service.build_prompt(
                 campaign,
                 state,
-                completed_turns(db, limit=HISTORY_TURNS),
+                completed_turns(db, limit=HISTORY_TURNS, after=after),
+                summary=summary["text"] if summary else None,
                 player_text=text,
                 dice_pool=dice,
                 death_saves=death_saves,

@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response
 from fastapi.responses import FileResponse
 
 from app.db.campaign_db import campaign_db_path
@@ -25,12 +25,14 @@ from app.schemas.game import (
     TurnRequest,
     UndoRequest,
 )
+from app.schemas.memory import SummaryEdit, SummaryOut
 from app.schemas.rest import RestRequest
 from app.schemas.scene_image import SceneFilename, TurnImageOut
 from app.services import (
     campaign_service,
     illustration_service,
     log_service,
+    memory_service,
     scene_image_service,
     state_service,
     turn_service,
@@ -53,12 +55,18 @@ def list_turns(
 
 @router.post("/turns")
 def play_turn(
-    slug: AvailableSlug, body: TurnRequest, conn: GlobalConn, settings: SettingsDep
+    slug: AvailableSlug,
+    body: TurnRequest,
+    conn: GlobalConn,
+    settings: SettingsDep,
+    background: BackgroundTasks,
 ) -> TurnOut:
     """Play a turn and wait for the answer, which can take minutes."""
-    return turn_service.play_turn(
+    turn = turn_service.play_turn(
         conn, settings, slug, client_turn_id=body.client_turn_id, text=body.text
     )
+    background.add_task(memory_service.update_summary, settings, slug)
+    return turn
 
 
 @router.post("/rest")
@@ -162,6 +170,21 @@ def delete_item(
 ) -> None:
     with campaign_service.editing(conn, settings, slug) as db:
         state_service.delete_item(db, item_id)
+
+
+@router.get("/summary")
+def get_summary(slug: AvailableSlug, settings: SettingsDep) -> SummaryOut:
+    """What the Dungeon Master remembers of the older story."""
+    with open_db(campaign_db_path(settings, slug)) as db:
+        return memory_service.read(db)
+
+
+@router.patch("/summary")
+def update_summary(
+    slug: AvailableSlug, body: SummaryEdit, conn: GlobalConn, settings: SettingsDep
+) -> SummaryOut:
+    with campaign_service.editing(conn, settings, slug) as db:
+        return memory_service.edit(db, body.text)
 
 
 @router.get("/journal")

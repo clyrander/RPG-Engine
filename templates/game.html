@@ -89,6 +89,14 @@
     </section>
 
     <section id="journal-view" class="drawer-view" hidden>
+      <details id="summary" class="summary-box" hidden>
+        <summary>The story so far</summary>
+        <form id="summary-form" class="stack" autocomplete="off">
+          <p class="muted small">What the Dungeon Master remembers of the older story. The latest turns are always sent word for word. Correct it if something is wrong.</p>
+          <textarea name="text" rows="12" required maxlength="8000" aria-label="Summary of the older story"></textarea>
+          <div class="actions"><button>Save summary</button></div>
+        </form>
+      </details>
       <form id="note-form" class="stack" autocomplete="off">
         <label>Your note <textarea name="text" rows="2" required maxlength="4000" placeholder="Only you see your notes, not the Dungeon Master."></textarea></label>
         <div class="actions">
