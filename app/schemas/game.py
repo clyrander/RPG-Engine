@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.schemas.character import CharacterOut
 from app.schemas.common import Name, Note, StrictModel
+from app.schemas.quest import QuestOut
 from app.schemas.relationship import RelationshipOut
 from app.schemas.scene_image import TurnImageOut
 from app.schemas.state import MAX_AMOUNT, CurrencyDelta
@@ -134,6 +135,7 @@ class StateOut(BaseModel):
     npcs: list[NpcOut]
     relationships: list[RelationshipOut]
     characters: list[CharacterOut]
+    quests: list[QuestOut]
     # The newest entry by the Dungeon Master, so the page can tell when one is added.
     latest_journal_id: int | None
     # None if there is no turn to undo, or its saved state is missing or damaged.

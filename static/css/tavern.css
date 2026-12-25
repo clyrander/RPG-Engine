@@ -465,6 +465,8 @@ h2[tabindex]:focus { outline: none; } /* focused by the script, so that it is re
 .entry-text { font-family: var(--story); font-size: 1.1rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
 .entry .actions button { min-height: 2.25rem; padding: .25rem .75rem; font-size: .875rem; }
 
+.quest-completed .entry-title, .quest-failed .entry-title { color: var(--muted); }
+
 /* People: what they feel and remember; see relationships.js. */
 .relationship { display: grid; gap: .35rem; padding-left: .75rem; border-left: 2px solid var(--border); }
 .relationship-title { display: flex; justify-content: space-between; gap: .75rem; overflow-wrap: anywhere; }

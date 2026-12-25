@@ -20,6 +20,7 @@ MAX_HISTORY = 24_000
 MAX_LIST = 4_000
 MAX_PARTY = 12_000
 MAX_RELATIONSHIPS = 3_000
+MAX_QUESTS = 3_000
 # Whoever is named in these last turns counts as present.
 PRESENT_TURNS = 2
 # Lasting memories listed per relationship.
@@ -52,6 +53,7 @@ Reply with a single JSON object and nothing else, in this form:
     "journal_entry": null,
     "npc_updates": [{"name": "NPC name", "note": "Who they are"}],
     "relationship_updates": [{"name": "NPC name", "toward": "party", "delta": 1, "kind": "minor", "event": "Liked the joke"}],
+    "quest_updates": [{"title": "Quest", "status": "active", "note": "What to do next"}],
     "in_combat": null,
     "ambience": null
   }
@@ -71,6 +73,8 @@ State changes:
 - The party cannot spend coins or use items it does not have. Let the attempt fail.
 - Reuse the exact names of listed items and characters.
 - journal_entry is one short note, only for events worth remembering.
+- quest_updates are for goals the party takes on, makes progress in or ends. Reuse the
+  exact title of a listed quest. status is active, completed or failed.
 - in_combat is true when a fight starts and false when it ends.
 - ambience is one of: """ + ", ".join(sorted(AMBIENCE_TRACKS)) + """.
 
@@ -364,6 +368,15 @@ def build_prompt(
             ),
             _section("Known characters", met),
             *([_section("Relationships", present, MAX_RELATIONSHIPS)] if present else []),
+            _section(
+                "Active quests",
+                [
+                    _with_note(quest.title, quest.note)
+                    for quest in state.quests or []
+                    if quest.status == "active"
+                ],
+                MAX_QUESTS,
+            ),
             # Entries without a turn are the player's private notes.
             _section(
                 "Journal", [entry.text for entry in state.journal if entry.turn_id is not None]

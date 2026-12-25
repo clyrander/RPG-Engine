@@ -51,6 +51,7 @@
       <h2 id="inventory-title">Inventory</h2>
       <div id="journal-tabs" class="actions" hidden>
         <button id="journal-tab" type="button">Journal</button>
+        <button id="quests-tab" type="button">Quests</button>
         <button id="people-tab" type="button">People</button>
       </div>
       <div id="world-tabs" class="actions" hidden>
@@ -98,6 +99,28 @@
       <p id="journal-empty" class="muted" hidden>Nothing has been written down yet.</p>
       <ul id="journal-list" class="entries"></ul>
       <button id="journal-older" type="button" hidden>Show older entries</button>
+    </section>
+
+    <section id="quests-view" class="drawer-view" hidden>
+      <button id="quest-add" type="button">Add quest</button>
+      <form id="quest-form" class="card stack" autocomplete="off" hidden>
+        <label>Title <input name="title" required maxlength="120"></label>
+        <label id="quest-status">Status
+          <select name="status">
+            <option value="active">Active</option>
+            <option value="completed">Completed</option>
+            <option value="failed">Failed</option>
+          </select>
+        </label>
+        <label>Note <textarea name="note" rows="3" maxlength="500"></textarea></label>
+        <p class="muted small">The Dungeon Master sees active quests and keeps them up to date.</p>
+        <div class="actions">
+          <button id="quest-save" class="primary">Add</button>
+          <button id="quest-cancel" type="button">Cancel</button>
+        </div>
+      </form>
+      <p id="quest-empty" class="muted" hidden>No quests yet. Trouble will find you.</p>
+      <ul id="quest-list" class="entries"></ul>
     </section>
 
     <section id="people-view" class="drawer-view" hidden>

@@ -306,6 +306,17 @@ CAMPAIGN_MIGRATIONS: tuple[Migration, ...] = (
         "ALTER TABLE turns ADD COLUMN rest TEXT",
         "ALTER TABLE characters ADD COLUMN features_used TEXT NOT NULL DEFAULT '{}'",
     ),
+    (
+        """
+        CREATE TABLE quests (
+            id        INTEGER PRIMARY KEY,
+            title     TEXT NOT NULL,
+            title_key TEXT NOT NULL UNIQUE,
+            status    TEXT NOT NULL CHECK (status IN ('active', 'completed', 'failed')),
+            note      TEXT NOT NULL DEFAULT ''
+        ) STRICT
+        """,
+    ),
 )
 
 

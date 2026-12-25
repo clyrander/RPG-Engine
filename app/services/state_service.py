@@ -28,6 +28,7 @@ from app.schemas.world import Position
 from app.services import (
     character_service,
     party_service,
+    quest_service,
     relationship_service,
     world_service,
     world_travel,
@@ -48,6 +49,7 @@ PART_NAMES = {
     "npcs": "people",
     "characters": "characters",
     "relationships": "relationships",
+    "quests": "quests",
     "position": "where the party is",
     "clock": "time",
     "landmarks": "places",
@@ -73,6 +75,7 @@ def _read_without_journal(conn: sqlite3.Connection) -> CampaignState:
         journal=[],
         characters=character_service.read_all(conn),
         relationships=relationship_service.read_all(conn),
+        quests=quest_service.read_all(conn),
         **world_service.read_parts(conn),
     )
 
@@ -118,6 +121,7 @@ def read_overview(conn: sqlite3.Connection) -> StateOut:
             for item in state.relationships or []
         ],
         characters=[character_service.to_out(item) for item in state.characters or []],
+        quests=[quest_service.to_out(item) for item in state.quests or []],
         latest_journal_id=latest,
         undo=undo,
     )
@@ -227,6 +231,7 @@ def apply_changes(
             (turn_id, changes.journal_entry, utc_now()),
         )
     notes = party_service.apply_changes(conn, changes)
+    notes += quest_service.apply_updates(conn, changes.quest_updates)
     return notes + world_travel.apply_changes(conn, turn_id, changes, seen_position)
 
 
@@ -406,9 +411,9 @@ def plan_rollback(conn: sqlite3.Connection, turn_id: int) -> Rollback:
 
     before = _load_snapshot(latest["state_before"])
     now = _read_without_journal(conn)
-    # A snapshot from before characters existed says nothing about them, and one from
+    # A snapshot from before characters or quests existed says nothing about them, and one from
     # another world, or from when there was none, says nothing about this one.
-    unknown = set() if before.characters is not None else {"characters"}
+    unknown = {part for part in ("characters", "quests") if getattr(before, part) is None}
     if before.world_seed is None or before.world_seed != now.world_seed:
         unknown |= WORLD_PARTS
     known = [part for part in PART_NAMES if part not in unknown]
@@ -506,6 +511,8 @@ def roll_back(conn: sqlite3.Connection, turn_id: int, *, discard_edits: bool = F
             character_service.replace_all(conn, _with_current_avatars(before, now))
         if "relationships" in plan.parts:
             relationship_service.replace_all(conn, before.relationships or [])
+        if "quests" in plan.parts:
+            quest_service.replace_all(conn, before.quests or [])
         world_parts = WORLD_PARTS.intersection(plan.parts)
         world_service.restore(conn, world_parts, {p: getattr(before, p) for p in world_parts})
         _follow_renames(conn, plan, now)

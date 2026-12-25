@@ -8,6 +8,7 @@ from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringCo
 
 from app.schemas.character import MAX_HP, Character
 from app.schemas.common import LlmModel, Name, Note
+from app.schemas.quest import Quest, QuestUpdates
 from app.schemas.relationship import Relationship, RelationshipUpdates
 from app.schemas.world import Clock, Landmark, Position, Realms, Rumor
 from app.schemas.world_changes import HoursPassed, NewLandmarks, TravelChange
@@ -96,6 +97,7 @@ class StateChanges(LlmModel):
     journal_entry: JournalText | None = None
     npc_updates: list[NpcUpdate] = Field(default_factory=list)
     relationship_updates: RelationshipUpdates = Field(default_factory=list)
+    quest_updates: QuestUpdates = Field(default_factory=list)
     in_combat: bool | None = None
     ambience: str | None = None
     hp_changes: list[HpChange] = Field(default_factory=list)
@@ -152,6 +154,8 @@ class CampaignState(BaseModel):
     characters: list[Character] | None = None
     # None only in snapshots made before migration v7, until they are loaded.
     relationships: list[Relationship] | None = None
+    # None only in snapshots made before migration v10.
+    quests: list[Quest] | None = None
     # The world. All None while it is off, and in snapshots made before migration v8. The
     # seed never changes, except when the player starts another world.
     world_seed: int | None = None

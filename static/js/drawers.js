@@ -5,6 +5,7 @@ import { api, handleSubmit, runAction, showMessage } from "./api.js";
 import { setUpCharacters, showCharacters } from "./characters.js";
 import { actions, button, element } from "./dom.js";
 import { openJournal, setUpJournal, showLatestEntry } from "./journal.js";
+import { setUpQuests, showQuests } from "./quests.js";
 import { setUpPeople, showPeople } from "./relationships.js";
 import { openWorld, refreshWorld, setUpWorld } from "./world.js";
 
@@ -13,12 +14,12 @@ const drawer = $("#drawer");
 const error = $("#drawer-error");
 const itemForm = $("#item-form");
 
-const VIEWS = ["party", "inventory", "journal", "people", "map", "realms"];
+const VIEWS = ["party", "inventory", "journal", "quests", "people", "map", "realms"];
 // Each button opens the first of its views and closes the drawer from any of them.
 const BUTTONS = [
   [$("#party-button"), ["party"]],
   [$("#inventory-button"), ["inventory"]],
-  [$("#journal-button"), ["journal", "people"]],
+  [$("#journal-button"), ["journal", "quests", "people"]],
   [$("#map-button"), ["map", "realms"]],
 ];
 const MAX_QUANTITY = 1_000_000;
@@ -37,6 +38,7 @@ function updateButtons() {
     opener.setAttribute("aria-expanded", views.some(isShowing));
   }
   $("#journal-tab").setAttribute("aria-pressed", view === "journal");
+  $("#quests-tab").setAttribute("aria-pressed", view === "quests");
   $("#people-tab").setAttribute("aria-pressed", view === "people");
   $("#map-tab").setAttribute("aria-pressed", view === "map");
   $("#realms-tab").setAttribute("aria-pressed", view === "realms");
@@ -47,7 +49,7 @@ function show(name) {
   for (const item of VIEWS) $(`#${item}-view`).hidden = item !== name;
   $("#party-title").hidden = name !== "party";
   $("#inventory-title").hidden = name !== "inventory";
-  $("#journal-tabs").hidden = name !== "journal" && name !== "people";
+  $("#journal-tabs").hidden = !["journal", "quests", "people"].includes(name);
   $("#world-tabs").hidden = name !== "map" && name !== "realms";
   showMessage(error, "");
   if (!drawer.open) {
@@ -71,6 +73,7 @@ function setUpOpening() {
     );
   }
   $("#journal-tab").addEventListener("click", () => show("journal"));
+  $("#quests-tab").addEventListener("click", () => show("quests"));
   $("#people-tab").addEventListener("click", () => show("people"));
   $("#map-tab").addEventListener("click", () => show("map"));
   $("#realms-tab").addEventListener("click", () => show("realms"));
@@ -171,6 +174,7 @@ export function showDrawerState(state) {
   showCharacters(state.characters);
   $("#item-list").replaceChildren(...state.items.map(renderItem));
   $("#inventory-empty").hidden = state.items.length > 0;
+  showQuests(state.quests);
   showPeople(state);
   showLatestEntry(state.latest_journal_id);
   refreshWorld();
@@ -187,6 +191,7 @@ export function setUpDrawers(campaignUrl, options) {
   $("#item-cancel").addEventListener("click", closeItemForm);
   handleSubmit(itemForm, error, saveItem);
   setUpCharacters(campaignUrl, onChange);
+  setUpQuests(campaignUrl, onChange);
   setUpPeople(campaignUrl, onChange);
   setUpWorld(campaignUrl, {
     isShowing: () => isShowing("map") || isShowing("realms"),
