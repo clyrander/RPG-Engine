@@ -15,6 +15,7 @@ from pydantic import (
 
 from app.schemas.character import Ability
 from app.schemas.common import LlmModel, Name
+from app.schemas.dice import Dice
 from app.schemas.state import StateChanges
 from app.services.names import name_key
 from app.services.rules_engine import SKILLS, RollMode
@@ -103,6 +104,13 @@ class LlmMessage(LlmModel):
         if self.type == "narration" or is_dm:
             self.speaker = DM_SPEAKER
         return self
+
+
+class AppMessage(LlmMessage):
+    """A result worked out by the app. Its dice are never read from the LLM's reply."""
+
+    type: Literal["dice_check"] = "dice_check"
+    dice: list[Dice] = Field(default_factory=list)
 
 
 class ParsedReply(BaseModel):

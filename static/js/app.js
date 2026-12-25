@@ -4,6 +4,7 @@ import { renderTurn, showSpeakers } from "./bubbles.js";
 import { setUpCoins, showCoins } from "./coins.js";
 import { showCombat } from "./combat.js";
 import { sendWithConsent } from "./consent.js";
+import { rollDice, setUpDice } from "./dice3d.js";
 import { actions, button } from "./dom.js";
 import { closeDrawerOverStory, setUpDrawers, showDrawerState } from "./drawers.js";
 import { editable, openEditor } from "./editturn.js";
@@ -220,7 +221,9 @@ function playTurn(id, text, kind, { send, resend, onUnsaved }) {
     showTurns([turn]);
     scrollToEnd();
     try {
-      showTurns([await send()]);
+      const answered = await send();
+      await rollDice(answered);
+      showTurns([answered]);
     } catch (error) {
       await recover(turn, error, { onRetry: resend, onUnsaved });
     } finally {
@@ -315,6 +318,7 @@ function regenerate(id, turn, warning) {
     try {
       const body = { client_turn_id: newId, discard_edits: discardEdits };
       const answered = await api("POST", `${turnsUrl}/${id}/regenerate`, body);
+      await rollDice(answered);
       removeTurn(id);
       showTurns([answered]);
     } catch (error) {
@@ -455,6 +459,7 @@ setUpCoins(`${campaignUrl}/coins`, () => run(refreshState));
 setUpDrawers(campaignUrl, { onChange: () => run(refreshState), showTurn });
 
 setUpRest(takeRest);
+setUpDice();
 
 $("#log-md").href = `${campaignUrl}/log?format=md`;
 $("#log-json").href = `${campaignUrl}/log?format=json`;

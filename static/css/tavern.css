@@ -336,6 +336,9 @@ h2[tabindex]:focus { outline: none; } /* focused by the script, so that it is re
   text-align: center;
   overflow-wrap: anywhere;
 }
+/* The 3D dice, over everything while they roll; see dice3d.js. */
+.dice-table { position: fixed; inset: 0; z-index: 10; background: rgb(22 17 14 / 55%); cursor: pointer; }
+.dice-table canvas { display: block; }
 .turn-failed {
   display: flex;
   flex-wrap: wrap;

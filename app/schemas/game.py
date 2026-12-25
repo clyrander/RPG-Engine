@@ -1,11 +1,20 @@
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    TypeAdapter,
+    ValidationError,
+)
 
 from app.schemas.character import CharacterOut
 from app.schemas.common import Name, Note, StrictModel
+from app.schemas.dice import Dice
 from app.schemas.quest import QuestOut
 from app.schemas.relationship import RelationshipOut
 from app.schemas.scene_image import TurnImageOut
@@ -45,11 +54,26 @@ class TurnEdit(StrictModel):
     ] = Field(min_length=1, max_length=200)
 
 
+_dice = TypeAdapter(list[Dice])
+
+
+def _readable_dice(value: Any) -> Any:
+    """Dice are stored as JSON. In an imported campaign that may be anything."""
+    if not isinstance(value, str):
+        return value
+    try:
+        return _dice.validate_json(value)
+    except ValidationError:
+        return []
+
+
 class MessageOut(BaseModel):
     speaker: str
     type: Literal["narration", "character", "dice_check"]
     action: str | None
     text: str
+    # Rolled already. The page may show them roll, but only ever to these results.
+    dice: Annotated[list[Dice], BeforeValidator(_readable_dice)] = Field(default_factory=list)
 
 
 class TurnOut(BaseModel):

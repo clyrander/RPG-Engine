@@ -11,6 +11,7 @@ from collections.abc import Iterable, Mapping, Sequence
 
 from app.errors import Conflict
 from app.schemas.character import Character
+from app.schemas.dice import Rolled
 from app.schemas.rest import Rest, RestKind
 from app.services import character_service
 from app.services import rules_engine as rules
@@ -99,6 +100,7 @@ def short_rest(
     if spent:
         die = rules.CLASSES[character.class_name]["hit_die"]
         note += f", {len(spent)}d{die} Hit Dice spent ({', '.join(map(str, spent))})"
+        note = Rolled(note, die, spent)
     return rested, note
 
 

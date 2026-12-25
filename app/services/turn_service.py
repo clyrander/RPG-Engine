@@ -20,7 +20,7 @@ from app.db.campaign_db import campaign_db_path
 from app.db.connection import open_db, transaction, utc_now
 from app.errors import AppError, Conflict, NotFound
 from app.schemas.game import TurnOut, TurnPage
-from app.schemas.llm import LlmMessage, ParsedReply
+from app.schemas.llm import AppMessage, ParsedReply
 from app.schemas.rest import Rest, RestRequest
 from app.schemas.state import StateChanges
 from app.schemas.world import Position
@@ -236,6 +236,10 @@ def _begin(
     return cursor.lastrowid, dice, old_image
 
 
+def _app_message(note: str) -> AppMessage:
+    return AppMessage(text=note, dice=getattr(note, "dice", []))
+
+
 def _complete(
     db: sqlite3.Connection,
     turn_id: int,
@@ -254,17 +258,25 @@ def _complete(
         notes = state_service.apply_changes(db, turn_id, reply.changes, position)
         state_service.save_outcome(db, turn_id)
         messages = [
-            *(LlmMessage(type="dice_check", text=result) for result in results),
+            *map(_app_message, results),
             *reply.messages,
-            *(LlmMessage(type="dice_check", text=note) for note in notes),
+            *map(_app_message, notes),
         ]
         db.executemany(
             """
-            INSERT INTO messages (turn_id, position, speaker, type, action, text)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO messages (turn_id, position, speaker, type, action, text, dice)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
             [
-                (turn_id, position, item.speaker, item.type, item.action, item.text)
+                (
+                    turn_id,
+                    position,
+                    item.speaker,
+                    item.type,
+                    item.action,
+                    item.text,
+                    json.dumps([dice.model_dump() for dice in getattr(item, "dice", [])]),
+                )
                 for position, item in enumerate(messages)
             ],
         )

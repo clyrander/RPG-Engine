@@ -10,7 +10,8 @@ import sqlite3
 from collections.abc import Iterable, Mapping, Sequence
 
 from app.schemas.character import MAX_HP, MAX_XP, Character
-from app.schemas.llm import DiceCheck, LlmMessage
+from app.schemas.dice import Dice, Rolled
+from app.schemas.llm import AppMessage, DiceCheck, LlmMessage
 from app.schemas.state import FeatureUse, HpChange, SlotUse, StateChanges
 from app.services import character_service
 from app.services import rules_engine as rules
@@ -82,7 +83,7 @@ def resolve_checks(
             modifier = _modifier(character, check) if character else None
             if modifier is not None:
                 text = _describe(character.name, check, rolls, modifier)
-                message = LlmMessage(type="dice_check", text=text)
+                message = AppMessage(text=text, dice=[Dice(sides=20, rolls=rolls)])
             elif check and not message.text:
                 text = f"{check.character}, {_label(check)} vs {check.dc}"
                 message = LlmMessage(type="dice_check", text=text)
@@ -140,7 +141,8 @@ def make_death_saves(
             )
             outcome = "back up with 1 HP" if hp else _describe_condition(character)
             result = "success" if roll >= 10 else "two failures" if roll == 1 else "failure"
-            notes.append(f"{character.name}, death save: {roll}, {result}, {outcome}")
+            text = f"{character.name}, death save: {roll}, {result}, {outcome}"
+            notes.append(Rolled(text, 20, [roll]))
         after.append(character)
     return after, notes
 
@@ -163,7 +165,7 @@ def _change_hp(character: Character, change: HpChange) -> tuple[Character, str |
         # Only the player can bring someone back, by editing the sheet.
         healed = change.type == "healing"
         return character, f"{character.name} is dead and cannot be healed" if healed else None
-    amount, rolled = change.amount, ""
+    amount, rolled, roll = change.amount, "", None
     if isinstance(amount, str):
         roll = rules.roll_dice(amount)
         shown = f": {', '.join(map(str, roll.rolls))}" if len(roll.rolls) <= MAX_ROLLS_SHOWN else ""
@@ -201,6 +203,8 @@ def _change_hp(character: Character, change: HpChange) -> tuple[Character, str |
     )
     if change.type == "damage" and hp == 0:
         note += f", {_describe_condition(changed)}"
+    if roll is not None and len(roll.rolls) <= MAX_ROLLS_SHOWN:
+        note = Rolled(note, rules.parse_dice(change.amount)[1], roll.rolls)
     return changed, note
 
 

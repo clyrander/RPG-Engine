@@ -333,6 +333,8 @@ CAMPAIGN_MIGRATIONS: tuple[Migration, ...] = (
         CHECK (edited IN (0, 1))
         """,
     ),
+    # The dice behind a message, as JSON.
+    ("ALTER TABLE messages ADD COLUMN dice TEXT NOT NULL DEFAULT '[]'",),
 )
 
 

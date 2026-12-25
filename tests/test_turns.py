@@ -36,7 +36,13 @@ def test_turn_is_saved_with_messages_and_state(game, db):
     turn = response.json()
     assert (turn["status"], turn["parse_status"]) == ("complete", "ok")
     assert turn["messages"] == [
-        {"speaker": "DM", "type": "narration", "action": None, "text": "You find a purse."}
+        {
+            "speaker": "DM",
+            "type": "narration",
+            "action": None,
+            "text": "You find a purse.",
+            "dice": [],
+        }
     ]
     assert game.turns() == [turn]
     assert state_service.read_state(db).total_cp == 500
