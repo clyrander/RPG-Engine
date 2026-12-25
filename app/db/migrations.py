@@ -327,6 +327,12 @@ CAMPAIGN_MIGRATIONS: tuple[Migration, ...] = (
         ) STRICT
         """,
     ),
+    (
+        """
+        ALTER TABLE messages ADD COLUMN edited INTEGER NOT NULL DEFAULT 0
+        CHECK (edited IN (0, 1))
+        """,
+    ),
 )
 
 

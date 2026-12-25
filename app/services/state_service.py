@@ -56,6 +56,8 @@ PART_NAMES = {
     "realms": "realms",
     "rumors": "rumors",
 }
+# Not part of the state, but edited by the player and lost with the turn all the same.
+EDITED_ANSWER = "the Dungeon Master's answer"
 WORLD_PARTS = frozenset({"position", "clock", "landmarks", "realms", "rumors"})
 
 
@@ -356,7 +358,7 @@ class Rollback:
 
     before: CampaignState
     parts: tuple[str, ...]
-    # The parts the player has edited as well, or None if the turn is too old to tell.
+    # What the player has edited as well, and maybe EDITED_ANSWER, or None if the turn is too old to tell.
     edited: tuple[str, ...] | None
 
 
@@ -422,6 +424,9 @@ def plan_rollback(conn: sqlite3.Connection, turn_id: int) -> Rollback:
     after = _load_snapshot(latest["state_after"])
     parts = [part for part in known if _comparable(before, part) != _comparable(after, part)]
     edited = [part for part in parts if _comparable(after, part) != _comparable(now, part)]
+    reworded = "SELECT 1 FROM messages WHERE turn_id = ? AND edited = 1"
+    if conn.execute(reworded, (turn_id,)).fetchone():
+        edited.append(EDITED_ANSWER)
     return Rollback(before, tuple(parts), tuple(edited))
 
 
@@ -431,7 +436,7 @@ def _lost_edits_message(edited: tuple[str, ...] | None) -> str:
             "This turn is from an older version of the app, so undoing it also undoes "
             "everything you have changed since, except your notes"
         )
-    *others, last = [PART_NAMES[part] for part in edited]
+    *others, last = [PART_NAMES.get(part, part) for part in edited]
     names = f"{', '.join(others)} and {last}" if others else last
     return f"Undoing this turn also undoes your own later changes to: {names}"
 

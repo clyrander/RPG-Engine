@@ -20,6 +20,7 @@ from app.schemas.game import (
     NoteRequest,
     RegenerateRequest,
     StateOut,
+    TurnEdit,
     TurnOut,
     TurnPage,
     TurnRequest,
@@ -80,6 +81,20 @@ def take_rest(
 ) -> TurnOut:
     """Rest as a turn. With narrate it waits for the Dungeon Master's answer."""
     return turn_service.play_rest(conn, settings, slug, body)
+
+
+@router.patch("/turns/{client_turn_id}")
+def edit_turn(
+    slug: AvailableSlug,
+    client_turn_id: str,
+    body: TurnEdit,
+    conn: GlobalConn,
+    settings: SettingsDep,
+) -> TurnOut:
+    """Reword the latest answer. Dice and state stay as they are."""
+    return turn_service.edit_turn(
+        conn, settings, slug, client_turn_id=client_turn_id, texts=body.messages
+    )
 
 
 @router.post("/turns/{client_turn_id}/undo", status_code=204)

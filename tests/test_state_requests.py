@@ -64,6 +64,7 @@ def test_invalid_requests_are_rejected(call, method, path, body):
     [
         ("GET", "/state", None),
         ("POST", "/turns/turn-0001/undo", {}),
+        ("PATCH", "/turns/turn-0001", {"messages": {"0": "Hi"}}),
         ("POST", "/turns/turn-0001/regenerate", {"client_turn_id": "turn-0002"}),
         ("POST", "/coins", {"gp": 1}),
         ("POST", "/items", {"name": "Rope"}),

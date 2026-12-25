@@ -45,6 +45,7 @@ SHIPPED = {
         "7573ecc7d22e45e13ba5fb414ffdba7237e067ce18229a990dffa1e4f1a09c75",
         "5a7c9c1d276a45c540c2ba75de988f94ae78f2f7a366f1e3cb04128027ec30ad",
         "e4d1476db80f82cec97b16dd894fa06e575af9f388aa92d6c402d733b150a49d",
+        "045ec2d290393e19499b5a27d306a4cd64dca1fad30d15edbf5b99370bdfffc1",
     ],
 }
 

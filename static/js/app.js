@@ -6,6 +6,7 @@ import { showCombat } from "./combat.js";
 import { sendWithConsent } from "./consent.js";
 import { actions, button } from "./dom.js";
 import { closeDrawerOverStory, setUpDrawers, showDrawerState } from "./drawers.js";
+import { editable, openEditor } from "./editturn.js";
 import { illustrateNew, removeScene, sceneFor, setUpImages } from "./images.js";
 import { showReplacedEntry } from "./journal.js";
 import { setUpRest, showRest } from "./rest.js";
@@ -23,14 +24,16 @@ const turnsUrl = `${campaignUrl}/turns`;
 const POLL_MS = 3000;
 
 const elements = new Map(); // client_turn_id -> rendered turn
-const played = new Map(); // client_turn_id -> the text and kind of that turn
+const played = new Map(); // client_turn_id -> that turn, as last shown
 let oldestId = null;
 let busy = false;
 let stateRequests = 0;
 let undoable = null; // the turn that can be undone, from the state
 
 // One pair of buttons, moved to the turn that can be undone.
+const editButton = button("Edit", "Edit the answer to this turn", () => editTurn(undoable));
 const turnActions = actions(
+  editButton,
   button("Undo", "Undo this turn", () => undo(undoable)),
   button("Regenerate", "Regenerate the answer to this turn", () => startRegenerating(undoable)),
 );
@@ -62,7 +65,7 @@ function showTurns(turns, { atStart = false, onRetry = retry } = {}) {
     if (turn.id) node.dataset.turnId = turn.id;
     if (turn.status === "complete") node.append(sceneFor(turn));
     elements.set(turn.client_turn_id, node);
-    played.set(turn.client_turn_id, { text: turn.player_text, kind: turn.kind });
+    played.set(turn.client_turn_id, turn);
     return node;
   });
   if (atStart) log.prepend(...nodes);
@@ -92,7 +95,12 @@ function syncTurns(page) {
 
 function placeActions() {
   const node = elements.get(undoable?.client_turn_id);
-  if (node) node.append(turnActions);
+  if (node) {
+    editButton.hidden = editable(played.get(undoable.client_turn_id)).length === 0;
+    // An open editor hides them, but they may have moved to another turn since.
+    turnActions.hidden = Boolean(node.querySelector(".turn-editor"));
+    node.append(turnActions);
+  }
   else turnActions.remove();
 }
 
@@ -266,7 +274,7 @@ async function recoverUndo(id, error) {
 
 function undo({ client_turn_id: id, warning }) {
   if (busy) return;
-  const { text, kind } = played.get(id);
+  const { player_text: text, kind } = played.get(id);
   setBusy(true);
   run(async () => {
     try {
@@ -338,8 +346,28 @@ function regenerate(id, turn, warning) {
 
 /** Each click gets one new turn id, which every resend of it reuses. */
 function startRegenerating({ client_turn_id: id, warning }) {
-  const { text, kind } = played.get(id);
+  const { player_text: text, kind } = played.get(id);
   regenerate(id, pendingTurn(newTurnId(), text, kind), warning);
+}
+
+/** Reword the latest answer. It keeps its place, as failed turns may come after it. */
+function editTurn({ client_turn_id: id }) {
+  if (busy) return;
+  openEditor(elements.get(id), played.get(id), (messages) => {
+    if (busy) return;
+    setBusy(true);
+    run(async () => {
+      try {
+        const turn = await api("PATCH", `${turnsUrl}/${id}`, { messages });
+        const next = elements.get(id).nextSibling;
+        showTurns([turn]);
+        if (next) log.insertBefore(elements.get(id), next);
+      } finally {
+        setBusy(false);
+      }
+      await refreshState();
+    });
+  });
 }
 
 // --- Sending ----------------------------------------------------------------

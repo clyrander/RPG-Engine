@@ -347,7 +347,9 @@ h2[tabindex]:focus { outline: none; } /* focused by the script, so that it is re
   border-radius: .5rem;
 }
 
-/* Undo and Regenerate, below the latest turn. */
+.turn-editor textarea { font-family: var(--story); font-size: 1.2rem; line-height: 1.4; }
+
+/* Edit, Undo and Regenerate, below the latest turn. */
 .turn > .actions { justify-content: end; }
 .turn > .actions button { min-height: 2.25rem; padding: .25rem .75rem; color: var(--muted); font-size: .875rem; }
 

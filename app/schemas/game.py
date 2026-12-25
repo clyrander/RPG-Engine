@@ -34,6 +34,17 @@ class TurnRequest(StrictModel):
     ooc: bool = False
 
 
+class TurnEdit(StrictModel):
+    """New texts for the Dungeon Master's messages, by their place in the turn."""
+
+    messages: dict[
+        Annotated[int, Field(ge=0)],
+        Annotated[
+            str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20_000)
+        ],
+    ] = Field(min_length=1, max_length=200)
+
+
 class MessageOut(BaseModel):
     speaker: str
     type: Literal["narration", "character", "dice_check"]

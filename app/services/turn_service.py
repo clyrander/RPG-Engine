@@ -417,6 +417,45 @@ def play_rest(
         )
 
 
+# --- Editing -----------------------------------------------------------------
+
+
+def edit_turn(
+    conn: sqlite3.Connection,
+    settings: Settings,
+    slug: str,
+    *,
+    client_turn_id: str,
+    texts: Mapping[int, str],
+) -> TurnOut:
+    """Reword what the Dungeon Master wrote in the latest completed turn.
+
+    Only that one, as earlier turns may be in the summary already. Dice checks are the
+    app's own results, so they cannot be changed.
+    """
+    path = campaign_db_path(settings, slug)
+    # Reserved, as a turn being played has the latest turn in its prompt.
+    with campaign_service.generating(conn, slug), open_db(path) as db:
+        with transaction(db):
+            row = _find_turn(db, client_turn_id)
+            if row is None:
+                raise NotFound("Turn not found")
+            latest = db.execute("SELECT MAX(id) FROM turns WHERE status = 'complete'")
+            if latest.fetchone()[0] != row["id"]:
+                raise Conflict("Only the latest turn can be edited")
+            for position, text in texts.items():
+                changed = db.execute(
+                    """
+                    UPDATE messages SET edited = edited OR text <> :text, text = :text
+                    WHERE turn_id = :turn AND position = :position AND type <> 'dice_check'
+                    """,
+                    {"text": text, "turn": row["id"], "position": position},
+                )
+                if changed.rowcount == 0:
+                    raise Conflict("Only the Dungeon Master's own text can be edited")
+        return _completed_turn(db, slug, client_turn_id)
+
+
 # --- Undoing and regenerating ------------------------------------------------
 
 
