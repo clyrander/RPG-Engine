@@ -234,10 +234,23 @@ The tests use fake LLM and image servers, so they need no API key and cost nothi
 
 ## License
 
-[MIT](LICENSE). The fonts in `static/fonts/` are under the SIL Open Font License; their
-licences are in the same folder.
+The code is source-available under the
+[PolyForm Noncommercial License 1.0.0](LICENSE), copyright 2026 clyrander:
 
-The rules data in `app/data/srd_5e.json` was extracted from the SRD and rearranged as JSON:
+- **Free for noncommercial use.** Play it, host it for yourself, change it and share it.
+  This includes personal use and hobby projects, and organizations such as schools and
+  charities. Copies must come with the license and its `Required Notice` line.
+- **Commercial use needs written permission.** That includes selling the app or offering it
+  as a paid service. Contact clyrander first.
+
+This is a summary; the [license](LICENSE) is what applies. Two parts have licenses of their
+own, which do allow commercial use:
+
+- **Fonts:** those in `static/fonts/` are under the SIL Open Font License. Their licenses
+  are in the same folder.
+- **Rules data:** `app/data/srd_5e.json` is under
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It was extracted from the SRD
+  and rearranged as JSON:
 
 > This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by
 > Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is
