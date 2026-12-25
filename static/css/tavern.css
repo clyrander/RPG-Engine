@@ -79,6 +79,7 @@ ul { padding: 0; list-style: none; }
 
 .centered { display: grid; place-items: center; min-height: 100dvh; padding: 1rem; }
 .centered .card { width: min(100%, 26rem); }
+.logo { display: block; justify-self: center; }
 .page { width: min(100%, 48rem); margin: 0 auto; padding: 1rem; }
 
 .topbar {

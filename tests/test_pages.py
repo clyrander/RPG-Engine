@@ -112,14 +112,37 @@ def test_every_class_has_a_colour(anon):
     assert set(re.findall(r'data-class="(\w+)"', css)) == set(CLASSES)
 
 
+def png_size(content):
+    assert content.startswith(b"\x89PNG\r\n\x1a\n")
+    return f"{int.from_bytes(content[16:20])}x{int.from_bytes(content[20:24])}"
+
+
+def test_the_app_can_be_installed(anon):
+    # Browsers fetch the manifest and icons without the session cookie.
+    manifest = anon.get("/static/manifest.json").json()
+    assert (manifest["start_url"], manifest["scope"]) == ("/", "/")
+    assert manifest["display"] == "standalone"
+    assert {icon["sizes"] for icon in manifest["icons"]} == {"192x192", "512x512"}
+    for icon in manifest["icons"]:
+        assert png_size(anon.get(icon["src"]).content) == icon["sizes"]
+    html = anon.get("/setup").text
+    assert f'name="theme-color" content="{manifest["theme_color"]}"' in html
+
+
+def test_login_and_setup_show_the_logo(client):
+    client.cookies.clear()
+    assert 'src="/static/logo.png"' in client.get("/login").text
+
+
 @pytest.mark.parametrize(
-    ("signed_in", "path"), [(True, "/"), (True, "/settings"), (False, "/")]
+    ("signed_in", "path", "count"), [(True, "/", 6), (True, "/settings", 6), (False, "/", 7)]
 )
-def test_page_assets_exist_and_nothing_is_inline(request, signed_in, path):
+def test_page_assets_exist_and_nothing_is_inline(request, signed_in, path, count):
     client = request.getfixturevalue("client" if signed_in else "anon")
     html = client.get(path).text
+    # The icons, the manifest, two style sheets and a script. Setup also has the logo.
     assets = re.findall(r'(?:src|href)="(/static/[^"]+)"', html)
-    assert len(assets) == 3
+    assert len(assets) == count
     for asset in assets:
         assert client.get(asset).status_code == 200
     # The content security policy would block these.
