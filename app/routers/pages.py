@@ -7,13 +7,13 @@ from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from starlette.responses import Response
 
-from app.config import PROJECT_ROOT
+from app.config import RESOURCE_ROOT
 from app.db import global_db
 from app.dependencies import SESSION_COOKIE, GlobalConn
 from app.services import auth_service
 
 router = APIRouter(include_in_schema=False)
-templates = Jinja2Templates(directory=PROJECT_ROOT / "templates")
+templates = Jinja2Templates(directory=RESOURCE_ROOT / "templates")
 
 
 def _page_or_redirect(

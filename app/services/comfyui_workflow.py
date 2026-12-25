@@ -5,11 +5,12 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Mapping
-from pathlib import Path
 from typing import Any
 
+from app.config import RESOURCE_ROOT
+
 DEFAULT_WORKFLOW = (
-    (Path(__file__).resolve().parent.parent / "data" / "comfyui_sdxl.json")
+    (RESOURCE_ROOT / "app" / "data" / "comfyui_sdxl.json")
     .read_text(encoding="utf-8")
     .strip()
 )

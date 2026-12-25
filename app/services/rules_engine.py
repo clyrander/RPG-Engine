@@ -12,11 +12,12 @@ import re
 import secrets
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any, Literal
 
+from app.config import RESOURCE_ROOT
+
 SRD: dict[str, Any] = json.loads(
-    (Path(__file__).resolve().parent.parent / "data" / "srd_5e.json").read_text(encoding="utf-8")
+    (RESOURCE_ROOT / "app" / "data" / "srd_5e.json").read_text(encoding="utf-8")
 )
 ABILITIES: tuple[str, ...] = tuple(SRD["abilities"])
 SKILLS: dict[str, str] = SRD["skills"]

@@ -4,12 +4,20 @@ from __future__ import annotations
 
 import ipaddress
 import os
+import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+# Read-only files shipped with the app. PyInstaller unpacks them to sys._MEIPASS.
+RESOURCE_ROOT = Path(getattr(sys, "_MEIPASS", PROJECT_ROOT))
+# Where .env and a relative RPG_DATA_DIR are found. When bundled, this is the folder of the
+# executable, as sys._MEIPASS may be a temporary folder that is deleted on exit.
+RUNTIME_ROOT = (
+    Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else PROJECT_ROOT
+)
 MIB = 1024 * 1024
 
 IPNetwork = ipaddress.IPv4Network | ipaddress.IPv6Network
@@ -90,12 +98,12 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     if env is None:
         from dotenv import load_dotenv
 
-        load_dotenv(PROJECT_ROOT / ".env")
+        load_dotenv(RUNTIME_ROOT / ".env")
         env = os.environ
 
     data_dir = Path(env.get("RPG_DATA_DIR") or "data").expanduser()
     if not data_dir.is_absolute():
-        data_dir = PROJECT_ROOT / data_dir
+        data_dir = RUNTIME_ROOT / data_dir
     port = _positive_int(env, "RPG_PORT", 8000)
 
     return Settings(

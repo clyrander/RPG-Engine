@@ -12,7 +12,7 @@ from starlette.exceptions import HTTPException
 from starlette.responses import Response
 from starlette.staticfiles import StaticFiles
 
-from app.config import PROJECT_ROOT, Settings, load_settings
+from app.config import RESOURCE_ROOT, Settings, load_settings
 from app.db import global_db
 from app.db.campaign_db import migrate_all
 from app.db.connection import open_db
@@ -115,5 +115,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(ambience.router)
     app.include_router(settings_router.router)
     app.include_router(pages.router)
-    app.mount("/static", StaticFiles(directory=PROJECT_ROOT / "static"), name="static")
+    app.mount("/static", StaticFiles(directory=RESOURCE_ROOT / "static"), name="static")
     return app

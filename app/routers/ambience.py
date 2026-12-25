@@ -2,11 +2,11 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends
 
-from app.config import PROJECT_ROOT
+from app.config import RESOURCE_ROOT
 from app.dependencies import require_session
 from app.services.state_service import AMBIENCE_TRACKS
 
-AUDIO_DIR = PROJECT_ROOT / "static" / "audio"
+AUDIO_DIR = RESOURCE_ROOT / "static" / "audio"
 # The first one found is used.
 EXTENSIONS = ("ogg", "mp3")
 

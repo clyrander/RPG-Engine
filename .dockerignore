@@ -1,0 +1,7 @@
+# Root only: app/data/ is source
+data
+.git
+.env
+.venv
+**/__pycache__
+.pytest_cache

@@ -15,9 +15,9 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import lru_cache
-from pathlib import Path
 from typing import Any, Literal
 
+from app.config import RESOURCE_ROOT
 from app.services.hexgrid import (
     ROW_HEIGHT,
     Hex,
@@ -29,7 +29,7 @@ from app.services.hexgrid import (
 )
 
 TABLES: dict[str, Any] = json.loads(
-    (Path(__file__).resolve().parent.parent / "data" / "world.json").read_text(encoding="utf-8")
+    (RESOURCE_ROOT / "app" / "data" / "world.json").read_text(encoding="utf-8")
 )
 GENERATOR_VERSION = 1
 # JavaScript reads integers exactly up to this.

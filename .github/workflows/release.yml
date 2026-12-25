@@ -1,0 +1,26 @@
+- name: Build standalone binary (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          pyinstaller --noconfirm --onefile --name rpg-engine --paths . ^
+            --add-data "templates;templates" ^
+            --add-data "static;static" ^
+            --add-data "app/data;app/data" ^
+            app/__main__.py
+
+      - name: Build standalone binary (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          pyinstaller --noconfirm --onefile --name rpg-engine --paths . \
+            --add-data "templates:templates" \
+            --add-data "static:static" \
+            --add-data "app/data:app/data" \
+            app/__main__.py
+
+      - name: Package Windows zip
+        if: runner.os == 'Windows'
+        run: Compress-Archive -Path dist/rpg-engine.exe -DestinationPath rpg-engine-windows.zip
+
+      - name: Package Linux tar.gz
+        if: runner.os == 'Linux'
+        run: tar -czf rpg-engine-linux.tar.gz -C dist rpg-engine
