@@ -105,7 +105,7 @@ ul { padding: 0; list-style: none; }
 
 dialog { width: min(calc(100% - 2rem), 30rem); max-height: calc(100dvh - 2rem); overflow: auto; }
 dialog::backdrop { background: rgb(0 0 0 / 65%); }
-dialog img { width: min(100%, 15rem); justify-self: center; }
+#totp-qr { width: min(100%, 15rem); justify-self: center; }
 code, pre { overflow-wrap: anywhere; white-space: pre-wrap; }
 
 label { display: grid; gap: .25rem; }
@@ -140,6 +140,18 @@ button:disabled { opacity: .55; cursor: wait; }
 .primary:hover:not(:disabled) { background: #d9b06a; }
 .danger { color: var(--danger); }
 :focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+
+/* A soft warning, such as a missing LLM. */
+.notice { padding: .6rem .9rem; border: 1px solid var(--brass-soft); border-left: 3px solid var(--brass); border-radius: .35rem; background: var(--surface); font-size: .875rem; }
+.notice a { color: var(--brass); }
+.composer .notice { margin-bottom: .5rem; }
+
+.setup { max-width: 36rem; }
+.setup > h1 { text-align: center; }
+.summary { display: grid; gap: .5rem; margin: 0; }
+.summary > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; }
+.summary dt { color: var(--muted); }
+.summary dd { margin: 0; overflow-wrap: anywhere; }
 
 /* The progress of a wizard; see wizard.js. */
 .steps { display: flex; gap: .5rem; margin: 0; padding: 0; list-style: none; font-size: .875rem; }

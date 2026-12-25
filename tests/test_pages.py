@@ -19,7 +19,9 @@ def location(client, path):
 
 
 def test_pages_follow_setup_and_login_state(client, settings):
-    assert {location(client, p) for p in ("/", "/login", "/setup")} == {"/"}
+    assert {location(client, p) for p in ("/", "/login")} == {"/"}
+    # The wizard goes on after the account has been made.
+    assert location(client, "/setup") == "/setup"
     client.cookies.clear()
     assert {location(client, p) for p in ("/", "/login", "/setup")} == {"/login"}
 
@@ -78,11 +80,15 @@ def load_modules(client, name, found):
         ("/", "campaigns.js"),
         ("/campaigns/new", "newcampaign.js"),
         ("/settings", "settings.js"),
+        ("/setup", "setup.js"),
         ("/play/veleria", "app.js"),
+        ("/login", "auth.js"),
     ],
 )
 def test_scripts_find_their_imports_and_elements(client, path, script):
     client.post("/api/campaigns", json={"display_name": "Veleria"})
+    if path == "/login":
+        client.cookies.clear()
     html = client.get(path).text
     assert f'src="/static/js/{script}"' in html
     modules = {}
@@ -178,6 +184,21 @@ def test_the_app_can_be_installed(anon):
     assert f'name="theme-color" content="{manifest["theme_color"]}"' in html
 
 
+def test_setup_offers_the_providers_and_only_known_settings(client):
+    html = client.get("/setup").text
+    for provider in get_args(ImageProvider):
+        assert f'<option value="{provider}">' in html
+    forms = html.split('id="llm-form"')[1].split('data-step="summary"')[0]
+    names = set(re.findall(r'\sname="(\w+)"', forms))
+    assert names - {"preset"} <= set(SettingsUpdate.model_fields)
+
+
+def test_pages_warn_about_a_missing_llm(client):
+    client.post("/api/campaigns", json={"display_name": "Veleria"})
+    for path in ("/", "/play/veleria"):
+        assert 'id="llm-warning" class="notice" hidden>' in client.get(path).text
+
+
 def test_login_and_setup_show_the_logo(client):
     client.cookies.clear()
     assert 'src="/static/logo.png"' in client.get("/login").text
@@ -185,7 +206,13 @@ def test_login_and_setup_show_the_logo(client):
 
 @pytest.mark.parametrize(
     ("signed_in", "path", "count"),
-    [(True, "/", 6), (True, "/campaigns/new", 6), (True, "/settings", 6), (False, "/", 7)],
+    [
+        (True, "/", 6),
+        (True, "/campaigns/new", 6),
+        (True, "/settings", 6),
+        (True, "/setup", 7),
+        (False, "/", 7),
+    ],
 )
 def test_page_assets_exist_and_nothing_is_inline(request, signed_in, path, count):
     client = request.getfixturevalue("client" if signed_in else "anon")

@@ -17,8 +17,9 @@ export function clearTotp() {
   $("#totp-code-list").textContent = "";
 }
 
-/** Connect the steps. Errors are shown in the given element. */
-export function setUpTotp(error) {
+/** Connect the steps. Errors are shown in the given element, and onEnabled runs when the
+ *  recovery codes are shown. */
+export function setUpTotp(error, onEnabled = () => {}) {
   handleSubmit($("#totp-start"), error, async (values) => {
     const { secret, qr_svg: qr } = await api("POST", "/api/auth/totp/setup", values);
     $("#totp-qr").src = qr;
@@ -30,5 +31,6 @@ export function setUpTotp(error) {
     const { recovery_codes: codes } = await api("POST", "/api/auth/totp/confirm", values);
     $("#totp-code-list").textContent = codes.join("\n");
     showTotpStep("totp-codes");
+    onEnabled();
   });
 }

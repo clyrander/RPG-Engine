@@ -1,0 +1,71 @@
+{% from "help.html" import help %}
+  <form id="llm-form" class="card stack" data-step="llm" autocomplete="off" hidden>
+    <h2 tabindex="-1">Dungeon Master</h2>
+    <p class="muted small">The Dungeon Master is a language model (LLM), run by a service or on your own computer.</p>
+    <div class="field">
+      <label>Provider
+        <select name="preset">
+          <option value="openrouter">OpenRouter</option>
+          <option value="ollama">Ollama on this server</option>
+          <option value="custom">Custom (OpenAI-compatible)</option>
+        </select>
+      </label>
+      {% call help("provider", "Provider") %}OpenRouter is an online service with many models, and you pay for what you use. Ollama runs models for free on your own hardware, which needs a good graphics card. Choose Custom for LM Studio, llama.cpp and similar.{% endcall %}
+    </div>
+    <div class="field" data-providers="openrouter">
+      <label>API key <input name="openrouter_api_key" type="password" maxlength="512" autocomplete="new-password"></label>
+      {% call help("api-key", "API key") %}Make one at openrouter.ai under Keys. It is stored unencrypted on this server and only sent to OpenRouter.{% endcall %}
+    </div>
+    <div class="field" data-providers="ollama custom">
+      <label>Address <input name="custom_base_url" type="url" required maxlength="500" placeholder="http://localhost:8080/v1"></label>
+      {% call help("address", "Address") %}It must be reachable from the server running this app, not from your phone or browser. It usually ends in /v1.{% endcall %}
+    </div>
+    <label data-providers="custom">API key (optional) <input name="custom_api_key" type="password" maxlength="512" autocomplete="new-password"></label>
+    <div class="field">
+      <label>Model <input name="llm_model" required maxlength="200" list="llm-models" autocapitalize="none" spellcheck="false"></label>
+      {% call help("model", "Model") %}Load the list and type to search it. Larger models tell better stories and follow the rules more closely, but are slower or cost more.{% endcall %}
+    </div>
+    <datalist id="llm-models"></datalist>
+    <div class="actions">
+      <button id="llm-load" type="button">Load model list</button>
+      <button id="llm-test" type="button">Test connection</button>
+    </div>
+    <p class="muted small">Both save what you have entered. The test sends the model one short message, which may cost a tiny amount.</p>
+    <p id="llm-status" role="status" hidden></p>
+    <p id="llm-error" class="error" role="alert" hidden></p>
+    <div class="actions">
+      <button class="primary">Next</button>
+      <button type="button" data-go="images">Skip for now</button>
+      <button type="button" data-go="security">Back</button>
+    </div>
+  </form>
+
+  <form id="image-form" class="card stack" data-step="images" autocomplete="off" hidden>
+    <h2 tabindex="-1">Scene images</h2>
+    <div class="field">
+      <label>Provider
+        <select name="image_provider">
+          <option value="disabled">Off</option>
+          <option value="comfyui">ComfyUI</option>
+          <option value="openrouter">OpenRouter</option>
+          <option value="custom">Custom (OpenAI-compatible)</option>
+        </select>
+      </label>
+      {% call help("images", "Scene images") %}Pictures of the story, made when you press Illustrate below a turn. The game works just as well without them. ComfyUI runs on your own graphics card, while OpenRouter charges for each picture.{% endcall %}
+    </div>
+    <label data-providers="comfyui">ComfyUI address <input name="comfyui_base_url" type="url" required maxlength="500" placeholder="http://localhost:8188"></label>
+    <label data-providers="openrouter">OpenRouter API key <input name="openrouter_api_key" type="password" maxlength="512" autocomplete="new-password"></label>
+    <label data-providers="custom">Address <input name="image_base_url" type="url" required maxlength="500" placeholder="http://localhost:8080/v1"></label>
+    <label data-providers="custom">API key (optional) <input name="image_api_key" type="password" maxlength="512" autocomplete="new-password"></label>
+    <label data-providers="comfyui openrouter custom">Model <input name="image_model" required maxlength="200" list="image-models" autocapitalize="none" spellcheck="false"></label>
+    <datalist id="image-models"></datalist>
+    <div class="actions" data-providers="comfyui openrouter custom"><button id="image-load" type="button">Load model list</button></div>
+    <p class="muted small" data-providers="comfyui openrouter custom">Loading the list saves what you have entered. There are more choices under Settings.</p>
+    <p id="image-status" role="status" hidden></p>
+    <p id="image-error" class="error" role="alert" hidden></p>
+    <div class="actions">
+      <button class="primary">Next</button>
+      <button type="button" data-go="summary">Skip for now</button>
+      <button type="button" data-go="llm">Back</button>
+    </div>
+  </form>

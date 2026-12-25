@@ -116,4 +116,8 @@ $("#logout-button").addEventListener("click", () =>
   }),
 );
 
-run(refresh);
+run(async () => {
+  await refresh();
+  const settings = await api("GET", "/api/settings");
+  $("#llm-warning").hidden = settings.llm_ready;
+});

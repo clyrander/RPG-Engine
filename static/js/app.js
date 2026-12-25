@@ -382,6 +382,7 @@ run(async () => {
     fetchLatest(),
   ]);
   setUpImages(campaignUrl, settings);
+  $("#llm-warning").hidden = settings.llm_ready;
   $("#campaign-name").textContent = campaign.display_name;
   $("#campaign-name").title = campaign.display_name; // the header may cut it short
   document.title = `${campaign.display_name} · RPG Engine`;

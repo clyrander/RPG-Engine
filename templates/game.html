@@ -37,6 +37,7 @@
   </main>
 
   <form id="composer" class="composer">
+    {% include "llm_warning.html" %}
     <p id="status" class="error" role="alert" hidden></p>
     <div class="composer-row">
       <textarea id="player-text" rows="2" maxlength="8000" required aria-label="What do you do?" placeholder="What do you do?"></textarea>

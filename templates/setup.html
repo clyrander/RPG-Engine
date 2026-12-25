@@ -1,23 +1,68 @@
 {% extends "base.html" %}
+{% from "help.html" import help %}
 {% block title %}Setup · RPG Engine{% endblock %}
-{% block scripts %}<script type="module" src="/static/js/auth.js"></script>{% endblock %}
+{% block scripts %}<script type="module" src="/static/js/setup.js"></script>{% endblock %}
 {% block content %}
-<main class="centered">
-  <form id="setup-form" class="card stack">
-    <img class="logo" src="/static/logo.png" alt="RPG Engine" width="176" height="176">
-    <h1>Open the tavern</h1>
-    <p class="muted">Create the admin account. The setup token is printed in the server console.</p>
-    <label>Setup token
-      <input name="token" required autocomplete="off" spellcheck="false">
-    </label>
+<main class="page setup stack">
+  <img class="logo" src="/static/logo.png" alt="RPG Engine" width="128" height="128">
+  <h1>Open the tavern</h1>
+  <ol class="steps" aria-label="Steps">
+    <li data-progress="account security">Account</li>
+    <li data-progress="llm">Dungeon Master</li>
+    <li data-progress="images">Images</li>
+    <li data-progress="summary">Done</li>
+  </ol>
+  <p id="page-error" class="error" role="alert" hidden></p>
+
+  <form id="account-form" class="card stack" data-step="account" hidden>
+    <h2 tabindex="-1">Your account</h2>
+    <p class="muted small">This is the only account, and it controls everything.</p>
+    <div class="field">
+      <label>Setup token <input name="token" required autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+      {% call help("token", "Setup token") %}Printed in the console where the app was started. It proves that the server is yours. A new one is made each time the app starts, until the account exists.{% endcall %}
+    </div>
     <label>Username
       <input name="username" required maxlength="64" autocomplete="username" autocapitalize="none">
     </label>
     <label>Password (at least 12 characters)
       <input name="password" type="password" required minlength="12" maxlength="256" autocomplete="new-password">
     </label>
-    <p class="error" role="alert" hidden></p>
-    <button class="primary">Create account</button>
+    <p id="account-error" class="error" role="alert" hidden></p>
+    <div class="actions"><button class="primary">Create account</button></div>
   </form>
+
+  <section class="card stack" data-step="security" hidden>
+    <div class="field">
+      <h2 tabindex="-1">Two-factor authentication</h2>
+      {% call help("totp", "Two-factor authentication") %}Signing in then also needs a code from an app on your phone, so a stolen password is not enough. It is a good idea if the game can be reached from the internet. You can turn it on later under Security.{% endcall %}
+    </div>
+    {% include "totp_steps.html" %}
+    <p id="totp-on" hidden>Two-factor authentication is on.</p>
+    <label id="codes-saved-field" class="check" hidden><input id="codes-saved" type="checkbox"> I have saved the recovery codes</label>
+    <p id="security-error" class="error" role="alert" hidden></p>
+    <div class="actions"><button id="security-next" type="button" data-go="llm">Configure later</button></div>
+  </section>
+
+{% include "setup_providers.html" %}
+
+  <section class="card stack" data-step="summary" hidden>
+    <h2 tabindex="-1">Ready to play</h2>
+    <dl class="summary">
+      <div><dt>Two-factor authentication</dt><dd id="summary-totp"></dd></div>
+      <div><dt>Dungeon Master</dt><dd id="summary-llm"></dd></div>
+      <div><dt>Scene images</dt><dd id="summary-images"></dd></div>
+    </dl>
+    <p id="summary-warning" class="notice" hidden>Without an LLM, you can create campaigns but not play them. Go back, or set one up later under Settings.</p>
+    <div class="actions">
+      <a class="button primary" href="/campaigns/new">Create your first campaign</a>
+      <button id="import-button" type="button">Import campaign (.zip)</button>
+      <input id="import-file" type="file" accept=".zip,application/zip" hidden>
+    </div>
+    <p id="summary-status" role="status" hidden></p>
+    <div class="actions">
+      <a class="button" href="/">Go to campaigns</a>
+      <button type="button" data-go="images">Back</button>
+    </div>
+  </section>
 </main>
 {% endblock %}

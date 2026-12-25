@@ -30,6 +30,8 @@ def _page_or_redirect(
             "/campaigns/new": "new_campaign.html",
             "/settings": "settings.html",
             "/play": "game.html",
+            # The steps after the account, also after a reload.
+            "/setup": "setup.html",
         }
     unknown_campaign = slug is not None and global_db.get_campaign(conn, slug) is None
     if page not in allowed or unknown_campaign:

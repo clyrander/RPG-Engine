@@ -2,6 +2,17 @@
 
 import { api } from "./api.js";
 
+/** Show only what the chosen provider uses. Hidden fields are disabled, so they are not sent
+ *  and a mistake in one cannot block saving. */
+export function showProviderFields(form, provider) {
+  for (const node of form.querySelectorAll("[data-providers]")) {
+    node.hidden = !node.dataset.providers.split(" ").includes(provider);
+    for (const field of node.querySelectorAll("input, select, textarea")) {
+      field.disabled = node.hidden;
+    }
+  }
+}
+
 /** Show whether a key is stored. The server never sends the key itself. */
 export function showSavedKey(input, { configured, last_four: lastFour }) {
   const ending = lastFour ? `, ends in ${lastFour}` : "";

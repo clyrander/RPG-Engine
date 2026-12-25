@@ -1,5 +1,5 @@
 import { api, handleSubmit, runAction, showMessage } from "./api.js";
-import { loadModels, showSavedKey, whileBusy } from "./providers.js";
+import { loadModels, showProviderFields, showSavedKey, whileBusy } from "./providers.js";
 
 const status = document.querySelector("#status");
 const form = document.querySelector("#settings-form");
@@ -32,17 +32,7 @@ const DATALISTS = {
 };
 let saved = null;
 
-/** Show only what the chosen image provider uses. Hidden fields are disabled, so they are
- *  not sent and a mistake in one cannot block saving. */
-function showImageFields() {
-  const provider = form.elements.image_provider.value;
-  for (const node of form.querySelectorAll("[data-providers]")) {
-    node.hidden = !node.dataset.providers.split(" ").includes(provider);
-    for (const field of node.querySelectorAll("input, select, textarea")) {
-      field.disabled = node.hidden;
-    }
-  }
-}
+const showImageFields = () => showProviderFields(form, form.elements.image_provider.value);
 
 /** Show which keys are stored. */
 function renderKeys(settings) {
