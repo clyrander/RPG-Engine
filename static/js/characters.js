@@ -1,6 +1,7 @@
 /** The party in the drawer: a card with the full sheet for each character. */
 
 import { api, runAction } from "./api.js";
+import { createPortrait, portraitActions } from "./avatars.js";
 import { closeCharacterForm, openCharacterForm, setUpCharacterForm } from "./characterform.js";
 import { renderCondition } from "./combat.js";
 import { actions, button, element, stats } from "./dom.js";
@@ -74,6 +75,7 @@ function renderSheet(character) {
   sheet.append(
     element("summary", "", "Character sheet"),
     overview(character),
+    section("Portrait", portraitActions(character, error, onChange)),
     section(
       "Abilities",
       stats(Object.keys(modifiers).map((name) => [`${name} ${abilities[name]}`, signed(modifiers[name])])),
@@ -146,9 +148,12 @@ function renderCharacter(character) {
     () => openLevelUp(character),
     character.can_level_up ? "primary" : "",
   );
+  const heading = element("div", "entry-heading");
+  const names = element("div", "");
+  names.append(title, element("p", "muted small", about.filter(Boolean).join(" · ")));
+  heading.append(createPortrait(character.name, character.avatar_path), names);
   row.append(
-    title,
-    element("p", "muted small", about.filter(Boolean).join(" · ")),
+    heading,
     renderHitPoints(character),
     renderSheet(character),
     actions(

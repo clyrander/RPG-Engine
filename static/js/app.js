@@ -1,5 +1,6 @@
 import { api, isUnclear, runAction, showMessage } from "./api.js";
-import { renderTurn, showClasses } from "./bubbles.js";
+import { setUpAvatars } from "./avatars.js";
+import { renderTurn, showSpeakers } from "./bubbles.js";
 import { setUpCoins, showCoins } from "./coins.js";
 import { showCombat } from "./combat.js";
 import { sendWithConsent } from "./consent.js";
@@ -154,7 +155,7 @@ async function refreshState() {
   if (atEnd) scrollToEnd();
   showDrawerState(state);
   showRest(state);
-  showClasses(state.characters);
+  showSpeakers(state.characters);
   showUndo(state.undo);
   document.body.dataset.ambience = state.ambience ?? "";
 }
@@ -410,6 +411,7 @@ run(async () => {
     fetchLatest(),
   ]);
   setUpImages(campaignUrl, settings);
+  setUpAvatars(campaignUrl, settings);
   $("#llm-warning").hidden = settings.llm_ready;
   $("#campaign-name").textContent = campaign.display_name;
   $("#campaign-name").title = campaign.display_name; // the header may cut it short

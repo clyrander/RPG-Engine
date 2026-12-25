@@ -1,5 +1,6 @@
 /** Chat bubbles. */
 
+import { createPortrait, fillPortrait } from "./avatars.js";
 import { element } from "./dom.js";
 
 const LOADING_TEXT = "The DM is consulting the ledger…";
@@ -9,18 +10,20 @@ const PARSE_NOTES = {
 };
 
 const nameKey = (name) => name.normalize("NFKC").toLowerCase().trim().replace(/\s+/g, " ");
-let classes = new Map(); // name -> class, for everyone with a sheet
+let sheets = new Map(); // name -> character, for everyone with a sheet
 
-function colourByClass(row) {
-  const className = classes.get(nameKey(row.dataset.speaker));
-  if (className) row.dataset.class = className;
+function applySheet(row) {
+  const sheet = sheets.get(nameKey(row.dataset.speaker));
+  if (sheet) row.dataset.class = sheet.class_name;
   else delete row.dataset.class;
+  fillPortrait(row.querySelector(".portrait"), row.dataset.speaker, sheet?.avatar_path);
 }
 
-/** Give characters with a sheet the colour of their class, also in turns already shown. */
-export function showClasses(characters) {
-  classes = new Map(characters.map((item) => [nameKey(item.name), item.class_name]));
-  document.querySelectorAll(".character").forEach(colourByClass);
+/** Give characters with a sheet their portrait and the colour of their class, also in turns
+ *  already shown. */
+export function showSpeakers(characters) {
+  sheets = new Map(characters.map((item) => [nameKey(item.name), item]));
+  document.querySelectorAll(".character").forEach(applySheet);
 }
 
 /** A steady colour per name, for characters without a sheet. */
@@ -28,11 +31,6 @@ function hueFor(name) {
   let hash = 7;
   for (const char of name.toLowerCase()) hash = (hash * 31 + char.codePointAt(0)) % 360;
   return hash;
-}
-
-function initials(name) {
-  const words = name.trim().split(/\s+/).slice(0, 2);
-  return words.map((word) => [...word][0] ?? "").join("").toUpperCase();
 }
 
 function renderNarration(message) {
@@ -46,14 +44,12 @@ function renderCharacter(message) {
   const row = element("div", "character");
   row.style.setProperty("--name-accent", `hsl(${hueFor(message.speaker)} 45% 62%)`);
   row.dataset.speaker = message.speaker;
-  colourByClass(row);
-  const portrait = element("div", "portrait", initials(message.speaker));
-  portrait.setAttribute("aria-hidden", "true");
   const bubble = element("div", "bubble bubble-character");
   bubble.append(element("p", "bubble-name", message.speaker));
   if (message.action) bubble.append(element("p", "bubble-action", message.action));
   if (message.text) bubble.append(element("p", "bubble-text", message.text));
-  row.append(portrait, bubble);
+  row.append(createPortrait(message.speaker), bubble);
+  applySheet(row);
   return row;
 }
 

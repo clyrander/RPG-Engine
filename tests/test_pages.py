@@ -45,7 +45,7 @@ def test_game_page_needs_a_session_and_a_campaign(client):
     assert "/static/js/app.js" in html
     assert not re.search(r"<style|\sstyle=|\son\w+=|<script(?![^>]*\ssrc=)", html)
     # These must include every module that app.js loads.
-    scripts = ("app", "api", "bubbles", "characterform", "characters", "coins", "dom")
+    scripts = ("app", "api", "avatars", "bubbles", "characterform", "characters", "coins", "dom")
     scripts += ("combat", "consent", "drawers", "images", "journal", "levelup", "relationships")
     scripts += ("hexmap", "rest", "rules", "world")
     for script in (f"{name}.js" for name in scripts):

@@ -13,7 +13,7 @@ export const isUnclear = (error) => error.code === "network" || error.code === "
 export async function api(method, path, body) {
   const options = { method, headers: {} };
   if (body instanceof Blob) {
-    options.headers["Content-Type"] = "application/zip";
+    options.headers["Content-Type"] = body.type || "application/octet-stream";
     options.body = body;
   } else if (body !== undefined) {
     options.headers["Content-Type"] = "application/json";
