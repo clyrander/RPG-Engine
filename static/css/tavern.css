@@ -287,6 +287,9 @@ h2[tabindex]:focus { outline: none; } /* focused by the script, so that it is re
   box-shadow: var(--shadow);
 }
 .bubble-player { justify-self: end; max-width: 85%; background: #30251b; }
+.bubble-ooc { border-style: dashed; background: none; font-family: var(--sans); font-size: 1rem; }
+.composer-ooc textarea { border-style: dashed; border-color: var(--brass); }
+#ooc-toggle { flex: none; padding-inline: .6rem; font-size: .8rem; }
 .bubble-player .bubble-name { color: var(--muted); font-size: .875rem; }
 
 /* bubbles.js sets --name-accent; the class colours below replace it. */

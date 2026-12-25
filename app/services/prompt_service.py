@@ -162,6 +162,14 @@ Characters at 0 hp:
   them back, in the app."""
 
 
+TURN_TITLE = "THE PLAYER'S TURN"
+OOC_RULES = """\
+THE PLAYER SPEAKS OUT OF CHARACTER
+This is an instruction or a question to you as Dungeon Master, about the story, its pace or
+the rules. No character says or hears it, and it is not an action. Follow it as far as the
+rules above allow, by carrying on the scene the way it asks. If it is only a question,
+answer it briefly as DM. Change the state only if the instruction calls for it:"""
+
 SUMMARY_RULES = """\
 You keep the memory of a tabletop role-playing campaign. Merge the summary so far and what
 happened next into one new summary, which replaces both.
@@ -328,7 +336,8 @@ def _message_line(message: MessageOut) -> str:
 
 
 def _turn_lines(turn: TurnOut) -> list[str]:
-    return [f"Player: {turn.player_text}", *(_message_line(item) for item in turn.messages)]
+    who = "Player, out of character" if turn.kind == "ooc" else "Player"
+    return [f"{who}: {turn.player_text}", *(_message_line(item) for item in turn.messages)]
 
 
 def transcript_size(turn: TurnOut) -> int:
@@ -352,6 +361,7 @@ def build_prompt(
     turns_played: int = 0,
     rest: Sequence[str] = (),
     summary: str | None = None,
+    ooc: bool = False,
 ) -> list[dict[str, str]]:
     present, met = _relationships(state, history, player_text, turns_played)
     world = world_brief.describe(state)
@@ -407,7 +417,7 @@ def build_prompt(
             ),
             *(["\n".join([REST_RULES, *rest])] if rest else []),
             f"D20 ROLLS FOR THIS TURN\n{', '.join(map(str, dice_pool))}",
-            f"THE PLAYER'S TURN\n{player_text}",
+            f"{OOC_RULES if ooc else TURN_TITLE}\n{player_text}",
             "Reply with the JSON object only.",
         ]
     )
@@ -440,7 +450,8 @@ def _scene(turns: list[TurnOut]) -> list[str]:
     """The story without dice checks, which cannot be seen."""
     lines: list[str] = []
     for turn in turns:
-        lines.append(f"Player: {turn.player_text}")
+        if turn.kind != "ooc":
+            lines.append(f"Player: {turn.player_text}")
         lines.extend(_message_line(item) for item in turn.messages if item.type != "dice_check")
     return lines
 

@@ -18,7 +18,7 @@ def _read_story(settings: Settings, slug: str) -> list[TurnOut]:
 
 
 def json_log(settings: Settings, campaign: dict[str, Any]) -> str:
-    fields = {"created_at", "player_text", "messages"}
+    fields = {"created_at", "kind", "player_text", "messages"}
     log = {
         "slug": campaign["slug"],
         "display_name": campaign["display_name"],
@@ -48,6 +48,8 @@ def markdown_log(settings: Settings, campaign: dict[str, Any]) -> str:
     parts.append(f"Exported {utc_now()[:10]}")
     for turn in _read_story(settings, campaign["slug"]):
         parts.append("---")
+        if turn.kind == "ooc":
+            parts.append("*Out of character:*")
         # Every line needs the marker, or the quote ends early.
         parts.append("\n".join(f"> {line}" for line in turn.player_text.splitlines()))
         parts.extend(_markdown_message(message) for message in turn.messages)

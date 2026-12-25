@@ -63,7 +63,12 @@ def play_turn(
 ) -> TurnOut:
     """Play a turn and wait for the answer, which can take minutes."""
     turn = turn_service.play_turn(
-        conn, settings, slug, client_turn_id=body.client_turn_id, text=body.text
+        conn,
+        settings,
+        slug,
+        client_turn_id=body.client_turn_id,
+        text=body.text,
+        ooc=body.ooc,
     )
     background.add_task(memory_service.update_summary, settings, slug)
     return turn

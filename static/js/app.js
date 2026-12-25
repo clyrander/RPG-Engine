@@ -23,7 +23,7 @@ const turnsUrl = `${campaignUrl}/turns`;
 const POLL_MS = 3000;
 
 const elements = new Map(); // client_turn_id -> rendered turn
-const playerTexts = new Map(); // client_turn_id -> what the player wrote
+const played = new Map(); // client_turn_id -> the text and kind of that turn
 let oldestId = null;
 let busy = false;
 let stateRequests = 0;
@@ -62,7 +62,7 @@ function showTurns(turns, { atStart = false, onRetry = retry } = {}) {
     if (turn.id) node.dataset.turnId = turn.id;
     if (turn.status === "complete") node.append(sceneFor(turn));
     elements.set(turn.client_turn_id, node);
-    playerTexts.set(turn.client_turn_id, turn.player_text);
+    played.set(turn.client_turn_id, { text: turn.player_text, kind: turn.kind });
     return node;
   });
   if (atStart) log.prepend(...nodes);
@@ -74,7 +74,7 @@ function showTurns(turns, { atStart = false, onRetry = retry } = {}) {
 function removeTurn(id) {
   elements.get(id)?.remove();
   elements.delete(id);
-  playerTexts.delete(id);
+  played.delete(id);
   removeScene(id);
   $("#empty").hidden = elements.size > 0;
 }
@@ -163,8 +163,9 @@ async function refreshState() {
 // --- Playing ----------------------------------------------------------------
 
 /** Put text back in the text field, before anything typed there meanwhile. */
-function returnText(text) {
+function returnText(text, kind) {
   input.value = [text, input.value].filter(Boolean).join("\n");
+  setOoc(kind === "ooc");
 }
 
 /** After an error, ask the server what happened: a proxy can give up on a long
@@ -192,19 +193,20 @@ async function recover(turn, error, { onRetry, onUnsaved }) {
   if (isPending(page)) await waitForAnswer();
 }
 
-const pendingTurn = (id, text) => ({
+const pendingTurn = (id, text, kind) => ({
   client_turn_id: id,
   player_text: text,
+  kind,
   status: "pending",
   messages: [],
 });
 
 /** Play a turn. send asks the server for it, and resend repeats that if the outcome is
  *  unknown. */
-function playTurn(id, text, { send, resend, onUnsaved }) {
+function playTurn(id, text, kind, { send, resend, onUnsaved }) {
   setBusy(true);
   return run(async () => {
-    const turn = pendingTurn(id, text);
+    const turn = pendingTurn(id, text, kind);
     // Another turn may be the latest soon; refreshState brings the buttons back.
     showUndo(null);
     showTurns([turn]);
@@ -222,17 +224,17 @@ function playTurn(id, text, { send, resend, onUnsaved }) {
   });
 }
 
-function play(id, text) {
-  return playTurn(id, text, {
-    send: () => api("POST", turnsUrl, { client_turn_id: id, text }),
+function play(id, text, kind = "play") {
+  return playTurn(id, text, kind, {
+    send: () => api("POST", turnsUrl, { client_turn_id: id, text, ooc: kind === "ooc" }),
     resend: retry,
-    onUnsaved: () => returnText(text),
+    onUnsaved: () => returnText(text, kind),
   });
 }
 
 /** Also right for a rest that failed, as the server knows that the turn is one. */
 function retry(turn) {
-  if (!busy) play(turn.client_turn_id, turn.player_text);
+  if (!busy) play(turn.client_turn_id, turn.player_text, turn.kind);
 }
 
 const REST_TEXTS = { short_rest: "We take a short rest.", long_rest: "We take a long rest." };
@@ -240,7 +242,7 @@ const REST_TEXTS = { short_rest: "We take a short rest.", long_rest: "We take a 
 function takeRest(choices, id = newTurnId()) {
   if (busy) return;
   closeDrawerOverStory();
-  playTurn(id, REST_TEXTS[choices.kind], {
+  playTurn(id, REST_TEXTS[choices.kind], choices.kind, {
     send: () => api("POST", `${campaignUrl}/rest`, { client_turn_id: id, ...choices }),
     resend: () => takeRest(choices, id),
   });
@@ -264,7 +266,7 @@ async function recoverUndo(id, error) {
 
 function undo({ client_turn_id: id, warning }) {
   if (busy) return;
-  const text = playerTexts.get(id);
+  const { text, kind } = played.get(id);
   setBusy(true);
   run(async () => {
     try {
@@ -278,7 +280,8 @@ function undo({ client_turn_id: id, warning }) {
       }
       if (undone) {
         removeTurn(id);
-        returnText(text);
+        // A rest was chosen with a button, not written.
+        if (kind === "play" || kind === "ooc") returnText(text, kind);
         // Not on phones, where it would open the keyboard over the story.
         if (matchMedia("(pointer: fine)").matches) input.focus();
       }
@@ -335,17 +338,43 @@ function regenerate(id, turn, warning) {
 
 /** Each click gets one new turn id, which every resend of it reuses. */
 function startRegenerating({ client_turn_id: id, warning }) {
-  regenerate(id, pendingTurn(newTurnId(), playerTexts.get(id)), warning);
+  const { text, kind } = played.get(id);
+  regenerate(id, pendingTurn(newTurnId(), text, kind), warning);
 }
 
 // --- Sending ----------------------------------------------------------------
 
+const OOC_COMMAND = /^\/ooc(\s+|$)/i;
+let ooc = false;
+
+/** Whether what is written is for the Dungeon Master instead of the story. */
+function setOoc(value) {
+  ooc = value;
+  $("#ooc-toggle").setAttribute("aria-pressed", value);
+  $("#composer").classList.toggle("composer-ooc", value);
+  input.placeholder = value ? "What should the Dungeon Master know?" : "What do you do?";
+}
+
+$("#ooc-toggle").addEventListener("click", () => {
+  setOoc(!ooc);
+  input.focus();
+});
+
 $("#composer").addEventListener("submit", (event) => {
   event.preventDefault();
-  const text = input.value.trim();
-  if (busy || !text) return;
+  const written = input.value.trim();
+  const text = written.replace(OOC_COMMAND, "");
+  if (busy || !written) return;
+  const isOoc = ooc || OOC_COMMAND.test(written);
+  if (!text) {
+    // Only the command, so what follows is out of character.
+    input.value = "";
+    setOoc(true);
+    return;
+  }
   input.value = "";
-  play(newTurnId(), text);
+  setOoc(false);
+  play(newTurnId(), text, isOoc ? "ooc" : "play");
 });
 
 // Enter sends where there is a real keyboard; Shift+Enter makes a new line.

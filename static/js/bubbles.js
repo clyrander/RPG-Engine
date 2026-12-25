@@ -64,9 +64,11 @@ const RENDERERS = {
   dice_check: renderDiceCheck,
 };
 
-function renderPlayer(text) {
-  const bubble = element("div", "bubble bubble-player");
-  bubble.append(element("p", "bubble-name", "You"), element("p", "bubble-text", text));
+function renderPlayer({ kind, player_text: text }) {
+  const isOoc = kind === "ooc";
+  const bubble = element("div", `bubble bubble-player${isOoc ? " bubble-ooc" : ""}`);
+  const name = isOoc ? "You, to the Dungeon Master" : "You";
+  bubble.append(element("p", "bubble-name", name), element("p", "bubble-text", text));
   return bubble;
 }
 
@@ -83,7 +85,7 @@ function renderFailure(turn, onRetry) {
 /** Render one turn: the player's text and then the answer, a loading line or an error. */
 export function renderTurn(turn, onRetry) {
   const section = element("section", "turn");
-  section.append(renderPlayer(turn.player_text));
+  section.append(renderPlayer(turn));
   section.append(...turn.messages.map((message) => RENDERERS[message.type](message)));
   const note = PARSE_NOTES[turn.parse_status];
   if (note) section.append(element("p", "muted small", note));

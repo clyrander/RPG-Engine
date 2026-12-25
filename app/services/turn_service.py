@@ -184,6 +184,7 @@ def _begin(
     replaces: int | None,
     discard_edits: bool,
     rest: Rest | None,
+    ooc: bool,
 ) -> tuple[int, list[int], str | None]:
     """Save a pending turn and return its id, its dice and any image file to remove.
 
@@ -228,7 +229,7 @@ def _begin(
                 json.dumps(dice),
                 model,
                 utc_now(),
-                rest.kind if rest else "play",
+                rest.kind if rest else "ooc" if ooc else "play",
                 rest.model_dump_json() if rest else None,
             ),
         )
@@ -288,6 +289,7 @@ def _play(
     replaces: int | None = None,
     discard_edits: bool = False,
     rest: Rest | None = None,
+    ooc: bool = False,
 ) -> TurnOut:
     """Play a turn in a campaign reserved by the caller, replacing another if given."""
     is_quiet = rest is not None and not rest.narrate
@@ -301,12 +303,15 @@ def _play(
         replaces=replaces,
         discard_edits=discard_edits,
         rest=rest,
+        ooc=ooc,
     )
     try:
         scene_image_service.remove_file(settings, campaign["slug"], old_image)
         state = state_service.read_state(db)
         # Only worked out here for the prompt; _complete() stores the result.
-        death_rolls, dice = party_service.assign_death_saves(state.characters or [], dice)
+        # Talking to the Dungeon Master takes no time, so nobody gets closer to death.
+        dying = [] if ooc else state.characters or []
+        death_rolls, dice = party_service.assign_death_saves(dying, dice)
         state.characters, death_saves = party_service.make_death_saves(
             state.characters or [], death_rolls
         )
@@ -328,6 +333,7 @@ def _play(
                 death_saves=death_saves,
                 turns_played=relationship_service.turns_played(db),
                 rest=rest_notes,
+                ooc=ooc,
             )
             raw = llm_service.chat(connection, model, prompt)
             reply = parse_reply(raw)
@@ -337,6 +343,8 @@ def _play(
             # The app knows how long a rest is, and nobody travels in their sleep.
             reply.changes.hours_passed = rest_service.HOURS[rest.kind]
             reply.changes.travel = None
+        if ooc and reply.changes.hours_passed is None:
+            reply.changes.hours_passed = 0
         _complete(db, turn_id, raw, reply, death_rolls, state.position, rest)
     except BaseException as exc:
         db.execute(
@@ -349,7 +357,13 @@ def _play(
 
 
 def play_turn(
-    conn: sqlite3.Connection, settings: Settings, slug: str, *, client_turn_id: str, text: str
+    conn: sqlite3.Connection,
+    settings: Settings,
+    slug: str,
+    *,
+    client_turn_id: str,
+    text: str,
+    ooc: bool = False,
 ) -> TurnOut:
     path = campaign_db_path(settings, slug)
     with open_db(path) as db:
@@ -361,9 +375,16 @@ def play_turn(
         if done := _completed_turn(db, slug, client_turn_id):
             return done
         # Retrying a failed rest is still that rest, with the same rolls.
-        rest = _read_rest(_find_turn(db, client_turn_id))
+        failed = _find_turn(db, client_turn_id)
         return _play(
-            conn, settings, db, campaign, client_turn_id=client_turn_id, text=text, rest=rest
+            conn,
+            settings,
+            db,
+            campaign,
+            client_turn_id=client_turn_id,
+            text=text,
+            rest=_read_rest(failed),
+            ooc=ooc or (failed is not None and failed["kind"] == "ooc"),
         )
 
 
@@ -461,6 +482,7 @@ def regenerate_turn(
                 replaces=old["id"],
                 discard_edits=discard_edits,
                 rest=_read_rest(old),
+                ooc=old["kind"] == "ooc",
             )
         if new is None:
             raise NotFound("Turn not found")
@@ -476,4 +498,5 @@ def regenerate_turn(
             client_turn_id=new_client_turn_id,
             text=new["player_text"],
             rest=_read_rest(new),
+            ooc=new["kind"] == "ooc",
         )

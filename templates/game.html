@@ -40,6 +40,7 @@
     {% include "llm_warning.html" %}
     <p id="status" class="error" role="alert" hidden></p>
     <div class="composer-row">
+      <button id="ooc-toggle" type="button" aria-pressed="false" aria-label="Out of character" title="Out of character: tell the Dungeon Master something no character says">OOC</button>
       <textarea id="player-text" rows="2" maxlength="8000" required aria-label="What do you do?" placeholder="What do you do?"></textarea>
       <button id="send" class="primary" disabled>Send</button>
     </div>

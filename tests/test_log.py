@@ -45,7 +45,7 @@ def test_json_log(client, log_url):
     log = response.json()
     assert (log["slug"], log["display_name"]) == ("veleria", "Veleria")
     (turn,) = log["turns"]
-    assert turn.keys() == {"created_at", "player_text", "messages"}
+    assert turn.keys() == {"created_at", "kind", "player_text", "messages"}
     assert turn["player_text"] == "I knock\nand wait"
     assert [message["speaker"] for message in turn["messages"]] == ["DM", "Örjan", "DM"]
 

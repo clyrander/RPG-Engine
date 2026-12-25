@@ -30,6 +30,8 @@ class TurnRequest(StrictModel):
     text: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)
     ]
+    # An instruction to the Dungeon Master that no character says aloud.
+    ooc: bool = False
 
 
 class MessageOut(BaseModel):
