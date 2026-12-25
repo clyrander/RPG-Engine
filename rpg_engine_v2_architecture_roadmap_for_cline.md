@@ -10,15 +10,15 @@ The phases below are the original specification, and some details were built dif
 | Phase | Status |
 |---|---|
 | 0: Foundation, campaigns, export/import | Done |
-| 1: Structured replies and chat bubbles | Done, except avatar portraits (Phase 9) |
+| 1: Structured replies and chat bubbles | Done |
 | 2: Tavern UI, currency and drawers | Done |
-| 3: D&D 5e levels 1–20 | Done, except avatars (Phase 9) |
+| 3: D&D 5e levels 1–20 | Done |
 | 4: Scene images | Done with ComfyUI, OpenRouter and OpenAI-compatible servers |
-| 5: Forever-campaign features | Partly done: combat strip and death saves. The rest is in Phase 9 |
+| 5: Forever-campaign features | Done, except initiative order (after v1.0) |
 | 6: Relationships and content rating | Done |
 | 7: The world | Done |
 | 8: Onboarding, branding and license | Done |
-| 9: Gameplay gaps | Next |
+| 9: Gameplay gaps | Done |
 
 ---
 
@@ -223,10 +223,16 @@ The phases below are the original specification, and some details were built dif
 
 ---
 
-## Phase 9: Gameplay Gaps (next)
+## Phase 9: Gameplay Gaps (done)
 * **Short Rest / Long Rest:** restore hit points, Hit Dice, spell slots and rest-based class features in Python.
 * **Story Summary & Active Quests:** summarize older turns in the background, so that long campaigns are remembered without sending every turn.
 * **`/ooc` mode:** instructions to the Dungeon Master that no character says aloud.
-* **Avatars:** portraits for characters, shown in the chat bubbles and the party. `avatar_path` is already stored.
-* **Combat HUD polish:** initiative order, whose turn it is, and marking the *Bloodied*.
-* **Ambient audio:** local loops that follow the ambience, with a mute button. Last, as it needs sound files with a suitable license.
+* **Editing:** the latest answer can be reworded.
+* **Avatars:** portraits for characters, uploaded or painted, shown in the chat bubbles and the party.
+* **3D dice:** optional, and always landing on what Python rolled.
+* **Ambient audio:** local loops that follow the ambience, from files the player adds.
+
+---
+
+## After v1.0
+* **Combat HUD polish:** initiative order, whose turn it is, and marking the *Bloodied*. It needs monsters to be tracked, which have no sheets yet.

@@ -2,6 +2,8 @@
 
 # RPG Engine v2
 
+[![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-c99c52)](LICENSE)
+
 A self-hosted, single-admin role-playing game with an LLM as the Dungeon Master. The
 LLM tells the story; the app rolls the dice, does the D&D 5e math and keeps track of
 characters, coins, items and the journal.
@@ -17,10 +19,15 @@ characters, coins, items and the journal.
 - Chat with separate bubbles for the Dungeon Master, each character and dice checks
 - D&D 5e character sheets for levels 1 to 20, with level-ups by XP or milestone
 - Checks, damage, healing, spell slots and XP calculated by the app, not the LLM
+- Short and long rests that restore hit points, Hit Dice, spell slots and features such as
+  Rage and Channel Divinity, quietly or played as a scene. The buttons are under **Party**
 - Death saving throws rolled by the app each turn, and a slim strip with the party's hit
   points in combat
 - Coins always in view, and a drawer with the party, the inventory, the journal and the
   people met
+- Portraits for characters, uploaded or painted by your image server
+- Quests that follow the story, and a summary of older turns, so that long campaigns are
+  remembered. See and correct both under **Journal**
 - Characters who remember: feelings toward the party and each other change with the story.
   Passing moods fade, while betrayals and rescues last. See and change them under
   **Journal → People**
@@ -31,8 +38,11 @@ characters, coins, items and the journal.
 - A tavern look for phones and desktops, tinted by where the story takes place
 - OpenRouter, or any OpenAI-compatible server such as Ollama, LM Studio or llama.cpp
 - Failed turns keep your text and can be retried, and a turn's changes apply only once
-- Undo the latest turn, or regenerate its answer with the same dice. The app asks first if
-  that would also discard your own edits
+- Undo the latest turn, reword its answer, or regenerate it with the same dice. The app asks
+  first if that would also discard your own edits
+- Talk to the Dungeon Master outside the story with **OOC** or `/ooc`
+- Optional 3D dice that land on what the app has rolled. Turn them on in the ☰ menu
+- Optional ambient sound that follows the story, with sound files of your own
 - Optional pictures of the story from ComfyUI, OpenRouter or an OpenAI-compatible server
 - Multiple campaigns, with zip export/import and Markdown or JSON story logs
 - Sign-in with optional two-factor authentication
@@ -40,12 +50,7 @@ characters, coins, items and the journal.
 
 Still to come:
 
-- Short and long rests
-- A story summary and active quests, so that long campaigns are remembered
-- `/ooc` mode, for talking to the Dungeon Master outside the story
-- Character avatars
 - A more polished combat HUD, with initiative order
-- Ambient sound
 
 See the [roadmap](rpg_engine_v2_architecture_roadmap_for_cline.md) for the plan and
 [ARCHITECTURE.md](ARCHITECTURE.md) for how the app is built.
@@ -84,7 +89,18 @@ For a local LLM, choose Ollama or the custom provider. The address must be reach
 the machine running the app; for Ollama on that machine it is `http://localhost:11434/v1`.
 
 Each turn sends the recent story and campaign state to your provider, which may charge
-for it.
+for it. When the story has grown long, the app also asks the same model to summarize the
+older part, after a turn. An older campaign may need several such requests to catch up.
+
+## Portraits, dice and sound
+
+- **Portraits:** open a character sheet under **Party**. **Upload** crops a picture to a
+  square in the browser. **Paint** needs an image provider and a text under **Appearance**.
+- **3D dice:** they need WebGL, are set per device, and are skipped if your system asks for
+  reduced motion. Tap to skip a roll. They only show results; the app has already rolled.
+- **Ambient sound:** the app comes without sound files. Put loops named `tavern`,
+  `harbor_night`, `dungeon` and `combat` in `static/audio/`, as `.ogg` or `.mp3`, and a
+  sound button appears in the game. Anyone who can reach the app can fetch these files.
 
 ## Scene images
 
@@ -263,11 +279,14 @@ The code is source-available under the
 - **Commercial use needs written permission.** That includes selling the app or offering it
   as a paid service. Contact clyrander first.
 
-This is a summary; the [license](LICENSE) is what applies. Two parts have licenses of their
+This is a summary; the [license](LICENSE) is what applies. Some parts have licenses of their
 own, which do allow commercial use:
 
 - **Fonts:** those in `static/fonts/` are under the SIL Open Font License. Their licenses
   are in the same folder.
+- **3D dice:** `static/vendor/dice-box-threejs/` holds
+  [dice-box-threejs](https://github.com/3d-dice/dice-box-threejs) 0.0.12, which includes
+  three.js and cannon-es. All three are under the MIT License, included in that folder.
 - **Rules data:** `app/data/srd_5e.json` is under
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It was extracted from the SRD
   and rearranged as JSON:

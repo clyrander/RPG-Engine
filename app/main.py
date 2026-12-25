@@ -38,6 +38,7 @@ from app.services import auth_service, avatar_service, campaign_service, scene_i
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings: Settings = app.state.settings
+    # Breaker on. If the lights dim, that is ambience.
     settings.ensure_directories()
     campaign_service.clear_tmp(settings)
     global_db.init_global_db(settings)

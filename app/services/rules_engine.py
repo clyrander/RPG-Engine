@@ -356,5 +356,6 @@ def parse_dice(notation: str) -> tuple[int, int, int]:
 
 
 def roll_dice(notation: str) -> DiceRoll:
+    # The dice do not hate you. They have not been told who you are.
     count, sides, modifier = parse_dice(notation)
     return DiceRoll(tuple(secrets.randbelow(sides) + 1 for _ in range(count)), modifier)

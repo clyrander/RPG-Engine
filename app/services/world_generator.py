@@ -138,6 +138,7 @@ def _is_water(seed: int, place: Hex) -> bool:
 
 @lru_cache(maxsize=20_000)
 def terrain_at(seed: int, place: Hex) -> Terrain:
+    # Mountains raised while you wait. No permits were sought.
     if _is_water(seed, place):
         return "water"
     if any(_is_water(seed, near) for near in neighbours(place)):

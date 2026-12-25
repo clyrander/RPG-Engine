@@ -1,9 +1,8 @@
 # Architecture
 
 The [roadmap](rpg_engine_v2_architecture_roadmap_for_cline.md) describes all phases.
-This file describes what is built: **Phases 0 to 4**, with Undo and Regenerate, the death
-saves and combat strip of Phase 5, Phase 6: relationships and content rating, Phase 7: the
-world, and Phase 8: the wizards. What remains of Phase 5 is planned as Phase 9.
+This file describes what is built: **Phases 0 to 9**, which make up v1.0. Of the roadmap,
+only initiative order in the combat strip is left for later.
 
 ## Principle
 
@@ -27,6 +26,8 @@ and everything about monsters, as they have no sheets.
 | `app/data/comfyui_sdxl.json` | The default ComfyUI workflow |
 | `app/data/world.json` | Names, weather and events for generated worlds |
 | `templates/`, `static/` | Page shells and plain JavaScript using the API |
+| `static/vendor/` | The 3D dice library, unchanged, with its licences |
+| `static/audio/` | Sounds added by the player; ignored by git |
 
 Playing a turn uses these services:
 
@@ -41,6 +42,9 @@ Playing a turn uses these services:
 | `party_service` | Calculates the party's checks; applies death saves, damage, spell slots and XP |
 | `settings_service` | Provider settings and API keys |
 | `log_service` | Markdown and JSON story logs |
+| `rest_service` | What a Short or Long Rest gives back |
+| `quest_service` | Stores quests and applies updates and edits |
+| `memory_service` | Condenses older turns into the rolling summary |
 
 The world uses these:
 
@@ -70,6 +74,7 @@ Characters use these:
 | `rules_engine` | Pure calculations on the SRD tables, and dice |
 | `character_service` | Stores, checks and edits sheets, and adds the calculated values |
 | `level_service` | Shows and applies a level-up |
+| `avatar_service` | Stores, paints and removes portraits |
 | `names` | `name_key`, for matching names |
 
 ## Data
@@ -77,7 +82,7 @@ Characters use these:
 ```text
 data/
 ├── global.db              registry, admin, sessions, settings
-├── campaigns/<slug>/      campaign.db and assets/, with pictures in assets/scenes/
+├── campaigns/<slug>/      campaign.db and assets/, with pictures in assets/scenes/ and assets/avatars/
 ├── backups/               copies made before migrations
 ├── trash/                 deleted campaigns with registry.json
 └── tmp/                   staging; emptied at startup
@@ -91,7 +96,8 @@ data/
   `global.db`, protected by those permissions and masked by the API.
 - `campaign.db` holds `turns`, `messages`, `campaign_state` (coins, combat, ambience),
   `inventory_items`, `npcs`, `journal_entries`, `characters`, `scene_images`,
-  `relationships`, `relationship_events`, `world` and the `world_*` tables. These tables
+  `relationships`, `relationship_events`, `quests`, `story_summaries`, `world` and the
+  `world_*` tables. These tables
   are `STRICT`.
 - Items, NPCs and characters are matched by `name_key`, folded in Python because SQLite's
   `NOCASE` ignores letters such as å, ä and ö.
@@ -112,6 +118,10 @@ data/
   on turns completing in `id` order.
 - A `pending` turn that nobody is working on was cut off by a crash or an export. It is
   reported as failed and can be retried.
+- `turns.kind` is `play`, `ooc`, `short_rest` or `long_rest`. A retried or regenerated turn
+  keeps its kind.
+- `messages.dice` holds the dice behind a line by the app. They are never read from the
+  LLM's reply.
 - `turns.state_before` and `state_after` are the state around the turn without the
   journal, kept for the latest 20.
 
@@ -132,6 +142,28 @@ data/
 - Turns are undone by `client_turn_id`, because SQLite reuses the `id` of a deleted last
   turn. A repeated request then gets a 404 instead of undoing a newer turn.
 
+### Editing
+
+- `PATCH /turns/{client_turn_id}` rewords the latest completed turn. State and dice stay as
+  they are, and `messages.edited` makes Undo and Regenerate ask before losing the new text.
+- Earlier turns cannot be edited, as they may already be in the summary.
+
+### Out of character
+
+- An `ooc` turn is an instruction or question to the Dungeon Master. It is labelled in the
+  prompt, the logs and later summaries. It makes no death saves and takes no time, unless
+  the reply reports `hours_passed`.
+
+### Rests
+
+- A rest is a turn, so it is part of the story and can be undone. `turns.rest` keeps the
+  choices and the rolled Hit Dice, so neither a retry nor Regenerate rerolls them.
+- A quiet rest calls no LLM, and has neither `model` nor `parse_status`. When the scene is
+  played, the Dungeon Master sees the sheets as they are after the rest.
+- The clock moves 1 or 8 hours, whatever the reply says, and travel is ignored.
+- The party cannot rest in combat or while someone is dying. NPCs do not rest. The SRD's
+  limit of one Long Rest per day is left to the player.
+
 ### Regenerate
 
 - Regenerate undoes the latest completed turn by the rules above and plays its text again
@@ -143,6 +175,20 @@ data/
   an ordinary failed one, retried with `POST /turns` or by resending the request.
 - Resending a finished request returns the new turn. While it is being played, it gets a
   409.
+
+## Memory
+
+- The prompt has the summary of the older story and then the turns after it, word for word.
+- After a turn, a background task checks whether the turns since the last summary pass
+  `SUMMARIZE_AT` characters or `SUMMARIZE_AT_TURNS`. It then adds the older ones to a new
+  summary. **Consequence:** these limits must stay below `MAX_HISTORY` and `HISTORY_TURNS`,
+  or turns would leave the prompt before they are in a summary.
+- A summary belongs to the last turn it covers and is deleted with it, so undoing past that
+  point brings back the one before.
+- It is dropped if its turn was undone or the player edited the old summary meanwhile. If
+  the LLM fails, the next turn tries again.
+- Quests are not part of the summary. The Dungeon Master reports `quest_updates` in each
+  reply, and they are a part of the state like any other.
 
 ## Scene images
 
@@ -283,8 +329,19 @@ data/
   Subclasses, feats and spells outside the SRD are allowed.
 - A level-up names its target level, so sending it twice returns a 409. Without enough
   XP it is a milestone, which raises XP to the new level's threshold.
-- Rests and initiative are not built yet. Until then the player restores hit points and
-  spell slots by editing the sheet. Multiclassing is not supported.
+- `uses` in `srd_5e.json` says how often a feature can be used and what a Short Rest gives
+  back. Only the used ones are stored, like spell slots. Pools such as Lay On Hands count
+  points. The Dungeon Master reports `features_used`; other features are not counted.
+- Initiative is not built yet, and multiclassing is not supported.
+
+### Portraits
+
+- `avatar_path` names a file in `assets/avatars/`. As with scene images, a crash can only
+  leave a file too many, which startup removes. An import forgets portraits without a file.
+- Undo leaves portraits alone, as the file of an earlier one is already gone.
+- The browser crops uploads to 512 pixels, which keeps them below the limit for request
+  bodies and drops the photo's metadata. The server only checks the size and signature.
+- Painting uses the image settings and the content rating, but a square size.
 
 ### Death saves
 
@@ -341,6 +398,12 @@ data/
 | `coins.js` | Coin badge and dialog |
 | `combat.js` | The strip below the header with hit points in combat and death saves |
 | `consent.js` | Asks before undoing discards the player's own edits |
+| `editturn.js` | Rewords the latest answer |
+| `rest.js` | The rest buttons and their dialog |
+| `quests.js`, `summary.js` | The quests and the summary in the journal |
+| `avatars.js` | Portraits: showing, uploading and painting them |
+| `dice3d.js` | The optional 3D dice |
+| `ambience.js` | The optional sound |
 | `drawers.js` | The drawer and the inventory |
 | `relationships.js` | The people met, what they feel and what they remember |
 | `world.js` | The map, places, realms and rumors |
@@ -373,6 +436,12 @@ data/
   without changing `100dvh`.
 - `body[data-ambience]` tints the background. A new track in
   `state_service.AMBIENCE_TRACKS` also needs a colour in `tavern.css`.
+- The 3D dice get their results from `messages.dice`, and the turn is shown once they have
+  landed. The library is fetched the first time it is needed. Without WebGL, with reduced
+  motion or after eight seconds the turn is shown anyway. It needs no exception from the
+  content security policy; `@3d-dice/dice-box` was not chosen, as it takes no results.
+- Sound starts on a click, as browsers block it before that. `GET /api/ambience` lists the
+  files that exist, so without any the button stays hidden.
 - `[data-class]` gives characters with a sheet the colour of their class. Others get a
   colour from their name.
 - Fonts are in `static/fonts/` with their licences, as the content security policy blocks
@@ -396,7 +465,7 @@ are added only when the campaign has characters.
 | `state_rejected` | Messages shown, but invalid `state_changes`, so none were applied |
 | `raw_text` | Not usable as JSON; shown as one DM message, with no changes |
 
-Relationship updates and the world's `travel`, `new_landmarks` and `hours_passed` are the
+Relationship and quest updates and the world's `travel`, `new_landmarks` and `hours_passed` are the
 exception: one that cannot be read is left out by itself, as it must not cost the turn its
 other changes.
 
@@ -451,7 +520,8 @@ rules out triggers and views. **Consequence:** changing the text of a shipped
 migration, even its whitespace, makes older exports fail to import.
 
 After migrating, every character sheet is validated, as the schema cannot check its JSON.
-One invalid sheet rejects the archive. So does an invalid world, relationship or row
+One invalid sheet rejects the archive. So does an invalid world, relationship, quest,
+summary or row
 in `scene_images`, but a row whose file is missing is only dropped, as a lost picture
 should not cost the whole story.
 
@@ -485,6 +555,8 @@ Errors look like `{"error": {"code": "...", "message": "..."}}`. Everything unde
 | `POST /api/campaigns/import` | Upload zip as the request body |
 | `GET /api/campaigns/{slug}/turns` | Latest turns; page back with `before` and `limit` |
 | `POST /api/campaigns/{slug}/turns` | Play or retry a turn; waits for the answer |
+| `POST /api/campaigns/{slug}/rest` | Take a Short or Long Rest as a turn |
+| `PATCH /api/campaigns/{slug}/turns/{client_turn_id}` | Reword the latest completed turn |
 | `POST /api/campaigns/{slug}/turns/{client_turn_id}/undo` | Undo the latest completed turn |
 | `POST /api/campaigns/{slug}/turns/{client_turn_id}/regenerate` | Replace the latest completed turn; waits for the answer |
 | `POST /api/campaigns/{slug}/turns/{client_turn_id}/image` | Make or replace a turn's picture; waits for it |
@@ -495,9 +567,14 @@ Errors look like `{"error": {"code": "...", "message": "..."}}`. Everything unde
 | `PATCH`, `DELETE /api/campaigns/{slug}/items/{id}` | Edit, remove an item |
 | `GET`, `POST /api/campaigns/{slug}/journal` | Entries, newest first and paged like turns; add a note |
 | `PATCH`, `DELETE /api/campaigns/{slug}/journal/{id}` | Edit, delete a player's note |
+| `GET`, `PATCH /api/campaigns/{slug}/summary` | The summary of the older story; correct it |
+| `POST /api/campaigns/{slug}/quests` | Add a quest |
+| `PATCH`, `DELETE /api/campaigns/{slug}/quests/{id}` | Edit, delete a quest |
 | `POST /api/campaigns/{slug}/characters` | Create a character |
 | `PATCH`, `DELETE /api/campaigns/{slug}/characters/{id}` | Edit, delete a character |
 | `GET`, `POST /api/campaigns/{slug}/characters/{id}/level-up` | Choices for the next level; apply them |
+| `PUT`, `POST`, `DELETE /api/campaigns/{slug}/characters/{id}/avatar` | Upload, paint, remove a portrait |
+| `GET /api/campaigns/{slug}/characters/avatars/{filename}` | The portrait itself |
 | `POST /api/campaigns/{slug}/relationships` | Add a relationship |
 | `PATCH`, `DELETE /api/campaigns/{slug}/relationships/{id}` | Set the score, delete |
 | `POST /api/campaigns/{slug}/relationships/{id}/events` | Add a memory |
@@ -509,6 +586,7 @@ Errors look like `{"error": {"code": "...", "message": "..."}}`. Everything unde
 | `POST /api/campaigns/{slug}/world/landmarks` | Add a place |
 | `PATCH`, `DELETE /api/campaigns/{slug}/world/landmarks/{id}` | Edit, delete a place |
 | `PATCH /api/campaigns/{slug}/world/realms/{id}` | Rename a realm or change its note |
+| `GET /api/ambience` | Sounds the player has added, by ambience |
 | `GET /api/rules/dnd5e` | Classes, skills, feats and spells from the SRD |
 | `GET /api/campaigns/{slug}/log` | Story log, `format=md` or `json` |
 | `GET`, `PATCH /api/settings` | LLM and image settings with masked keys, and `llm_ready` |

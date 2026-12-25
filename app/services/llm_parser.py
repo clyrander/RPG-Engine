@@ -78,6 +78,7 @@ def parse_reply(raw: str) -> ParsedReply:
             status, changes = "state_rejected", StateChanges()
         return ParsedReply(status=status, messages=messages, changes=changes)
 
+    # The Dungeon Master was asked for JSON and has chosen prose. Artists.
     fenced = FENCED.match(text)
     shown = (fenced[1].strip() if fenced else "") or text
     return ParsedReply(
