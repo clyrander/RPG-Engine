@@ -41,6 +41,14 @@ BaseUrl = Annotated[
     StringConstraints(strip_whitespace=True, max_length=500),
     AfterValidator(_check_base_url),
 ]
+
+
+def add_api_path(value: str) -> str:
+    """Add the /v1 that Ollama and LM Studio need, unless the address has a path already."""
+    return f"{value}/v1" if value and not urlsplit(value).path.strip("/") else value
+
+
+LlmBaseUrl = Annotated[BaseUrl, AfterValidator(add_api_path)]
 ModelName = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 # Empty lets the provider choose, as some models accept no size in pixels.
 ImageSize = Annotated[
@@ -84,7 +92,7 @@ class SettingsUpdate(StrictModel):
     prompt_translator_model: ModelName = ""
     # Empty restores the built-in text, here and for the workflow.
     prompt_translator_instructions: PromptText = ""
-    custom_base_url: BaseUrl = ""
+    custom_base_url: LlmBaseUrl = ""
     image_provider: ImageProvider = "disabled"
     image_mode: ImageMode = "manual"
     image_model: ModelName = ""
@@ -94,6 +102,7 @@ class SettingsUpdate(StrictModel):
     image_base_url: BaseUrl = ""
     comfyui_base_url: BaseUrl = ""
     comfyui_workflow: Workflow = ""
+    ollama_unload: bool = False
     openrouter_api_key: ApiKey | None = None
     custom_api_key: ApiKey | None = None
     image_api_key: ApiKey | None = None
@@ -122,6 +131,8 @@ class SettingsOut(BaseModel):
     image_base_url: str
     comfyui_base_url: str
     comfyui_workflow: str
+    # Free the graphics card for a local image server; see llm_service.unload().
+    ollama_unload: bool
     openrouter_api_key: ApiKeyStatus
     custom_api_key: ApiKeyStatus
     image_api_key: ApiKeyStatus

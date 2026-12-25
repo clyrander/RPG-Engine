@@ -112,8 +112,14 @@ function renderSheet(character) {
   if (character.spells.length > 0) sheet.append(section("Spells", ...spellLines(character.spells)));
   for (const [title, text] of [
     ["Features", character.unlocked_features.join(", ")],
-    ["Attitude", character.trust_note],
+    ["Species traits", character.species_traits.join(", ")],
+    ["Languages", character.languages],
     ["Appearance", character.visual_prompt],
+    ["Personality", character.personality],
+    ["Backstory", character.backstory],
+    ["Secrets and goals", character.secrets],
+    ["Attitude", character.trust_note],
+    ["Romance", character.role === "companion" && character.romanceable ? "Open to romance" : ""],
   ]) {
     if (text) sheet.append(section(title, element("p", "sheet-text", text)));
   }
@@ -140,7 +146,8 @@ function renderCharacter(character) {
   row.dataset.class = character.class_name;
   const title = element("p", "entry-title", character.name);
   title.append(element("span", "entry-count", `Level ${character.level}`));
-  const about = [ROLES[character.role], character.class_name, character.subclass];
+  const { role, species, class_name: className, subclass } = character;
+  const about = [ROLES[role], species, className, subclass];
   // Always possible below the highest level, as a milestone needs no XP.
   const levelUp = button(
     "Level up",

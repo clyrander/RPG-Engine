@@ -17,8 +17,8 @@
       {% call help("api-key", "API key") %}Make one at openrouter.ai under Keys. It is stored unencrypted on this server and only sent to OpenRouter.{% endcall %}
     </div>
     <div class="field" data-providers="ollama custom">
-      <label>Address <input name="custom_base_url" type="url" required maxlength="500" placeholder="http://localhost:8080/v1"></label>
-      {% call help("address", "Address") %}It must be reachable from the server running this app, not from your phone or browser. It usually ends in /v1.{% endcall %}
+      <label>Address <input name="custom_base_url" type="url" required maxlength="500" placeholder="http://192.168.x.x:11434/v1"></label>
+      {% call help("address", "Address") %}It must be reachable from the server running this app, not from your phone or browser. It usually ends in /v1, which is added if you leave it out.{% endcall %}
     </div>
     <label data-providers="custom">API key (optional) <input name="custom_api_key" type="password" maxlength="512" autocomplete="new-password"></label>
     <div class="field">

@@ -11,6 +11,7 @@ import pytest
 from app.db.campaign_db import campaign_db_path, migrate_campaign
 from app.db.connection import open_db, utc_now
 from app.db.migrations import CAMPAIGN_MIGRATIONS, migrate, schema_version
+from app.schemas.character import PROFILE_FIELDS
 from app.services import character_service, turn_service
 
 ABILITIES = {"STR": 8, "DEX": 14, "CON": 13, "INT": 10, "WIS": 12, "CHA": 18}
@@ -305,7 +306,7 @@ def v5(tmp_path, create, db):
     """A campaign from before death saves, with one character at 0 hit points."""
     create(hp_current=0)
     row = dict(db.execute("SELECT * FROM characters").fetchone())
-    newer = {*NEW_COLUMNS, "features_used"}
+    newer = {*NEW_COLUMNS, "features_used", *PROFILE_FIELDS}
     row = {name: value for name, value in row.items() if name not in newer}
     path = tmp_path / "old.db"
     migrate(path, CAMPAIGN_MIGRATIONS[:5], create=True)

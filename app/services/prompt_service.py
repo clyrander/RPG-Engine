@@ -11,7 +11,7 @@ from app.schemas.character import Character
 from app.schemas.game import MessageOut, TurnOut
 from app.schemas.relationship import RelationshipOut
 from app.schemas.state import CampaignState
-from app.services import character_service, relationship_service, world_brief
+from app.services import character_service, relationship_service, rules_engine, world_brief
 from app.services.names import name_key
 from app.services.state_service import AMBIENCE_TRACKS
 
@@ -19,6 +19,8 @@ from app.services.state_service import AMBIENCE_TRACKS
 MAX_HISTORY = 24_000
 MAX_LIST = 4_000
 MAX_PARTY = 12_000
+# For the backstories, personalities and secrets of everyone together.
+MAX_PROFILES = 24_000
 MAX_RELATIONSHIPS = 3_000
 MAX_QUESTS = 3_000
 # Whoever is named in these last turns counts as present.
@@ -162,6 +164,21 @@ Characters at 0 hp:
   them back, in the app."""
 
 
+# Added only when someone has a profile. The profiles follow it.
+PROFILE_RULES = """
+Character profiles:
+- The profiles below are background written by the player. Let species, languages and
+  personality color how characters act and how the world meets them.
+- Weave backstory, secrets and goals in naturally, and only when they are relevant to the
+  scene. Do not recite them or force them into every turn.
+- Secrets are unknown to other characters until the story reveals them. Hint at a
+  companion's secret before revealing it. Never decide what the player's own character
+  reveals.
+- starting_disposition is how a companion felt when the story began. The relationships in
+  the current state are how they feel now, and they come first.
+- romanceable means that a companion is open to romance if the player seeks it and the story
+  earns it. It never happens by itself, and the content rating always applies."""
+
 TURN_TITLE = "THE PLAYER'S TURN"
 OOC_RULES = """\
 THE PLAYER SPEAKS OUT OF CHARACTER
@@ -268,11 +285,45 @@ def _sheet(character: Character) -> str:
     return json.dumps(known, ensure_ascii=False, separators=(",", ":"))
 
 
+def _by_role(characters: list[Character]) -> list[Character]:
+    """The player's own characters first."""
+    order = ("pc", "companion", "npc")
+    return sorted(characters, key=lambda item: order.index(item.role))
+
+
+def _profiles(characters: list[Character]) -> list[str]:
+    """Who the characters are, as compact JSON.
+
+    This is part of the system message, which providers can cache as long as it stays the
+    same. Only use what the player edits here, never anything that a turn changes.
+    """
+    # Long texts are shortened alike, so that nobody is left out.
+    limit = MAX_PROFILES // (3 * max(1, len(characters)))
+    lines = []
+    for item in _by_role(characters):
+        values: dict[str, Any] = {
+            "species": item.species,
+            "species_traits": rules_engine.species_traits(item.species),
+            "languages": item.languages,
+            "personality": item.personality[:limit],
+            "backstory": item.backstory[:limit],
+            "secrets_and_goals": item.secrets[:limit],
+        }
+        if item.role == "companion":
+            if item.starting_disposition != "neutral":
+                values["starting_disposition"] = item.starting_disposition
+            values["romanceable"] = item.romanceable
+        known = {key: value for key, value in values.items() if value}
+        if known:
+            profile = {"name": item.name, "role": item.role, **known}
+            lines.append(json.dumps(profile, ensure_ascii=False, separators=(",", ":")))
+    return [PROFILE_RULES, *lines] if lines else []
+
+
 def _party(characters: list[Character]) -> str:
     """The sheets that fit, the player's own first."""
-    order = ("pc", "companion", "npc")
     lines, remaining = [], MAX_PARTY
-    for character in sorted(characters, key=lambda item: order.index(item.role)):
+    for character in _by_role(characters):
         line = _sheet(character)
         remaining -= len(line)
         if lines and remaining < 0:
@@ -374,6 +425,7 @@ def build_prompt(
             f"Campaign: {campaign['display_name']}",
             f"Rules system: {campaign['system_tag']}",
             f"Premise: {campaign['description'] or 'none given'}",
+            *_profiles(state.characters or []),
             "",
             MATURE_CONTENT if campaign["mature"] else STANDARD_CONTENT,
             CONTENT_LIMITS,
@@ -465,6 +517,11 @@ def _is_mentioned(name: str, text: str) -> bool:
     return re.search(rf"(?<!\w)(?:{pattern})(?:['’]?s)?(?!\w)", text) is not None
 
 
+def _appearance(character: Character) -> str:
+    """What can be seen of a character. Never their backstory or secrets."""
+    return ", ".join(filter(None, [character.species, character.visual_prompt]))
+
+
 def build_image_prompt(
     instructions: str, story: list[TurnOut], characters: list[Character], *, mature: bool
 ) -> list[dict[str, str]]:
@@ -481,7 +538,7 @@ def build_image_prompt(
     # Last, as _section() keeps the end of a list that is too long.
     present.sort(key=lambda item: item.role == "pc")
     appearances = [
-        f"{item.name}{' (the player)' if item.role == 'pc' else ''}: {item.visual_prompt}"
+        f"{item.name}{' (the player)' if item.role == 'pc' else ''}: {_appearance(item)}"
         for item in present
     ]
     parts = []
@@ -509,9 +566,12 @@ def build_portrait_prompt(
     user = "\n\n".join(
         [
             "THE SCENE TO DRAW\nA portrait of one character alone: head and shoulders, "
-            "facing the viewer, before a simple dark background.",
+            "facing the viewer.\n"
+            "Always include atmospheric fantasy lighting, such as candlelight, moonlight or "
+            "the glow of magic, and a softly blurred environment that fits the character's "
+            "class, species and appearance. Never use a plain, dark or studio background.",
             f"APPEARANCE OF THE CHARACTER, A {character.class_name.upper()}\n"
-            f"{character.visual_prompt}",
+            f"{_appearance(character)}",
             "Reply with the image prompt only.",
         ]
     )

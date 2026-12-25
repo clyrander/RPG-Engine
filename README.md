@@ -25,7 +25,10 @@ characters, coins, items and the journal.
   points in combat
 - Coins always in view, and a drawer with the party, the inventory, the journal and the
   people met
-- Portraits for characters, uploaded or painted by your image server
+- Species from the SRD, and a personality, backstory, secrets and goals for each character,
+  which the Dungeon Master weaves in when they fit
+- Companions with a starting disposition, who can be open to romance if you want that
+- Portraits for characters, uploaded or painted by your image server. Tap one to enlarge it
 - Quests that follow the story, and a summary of older turns, so that long campaigns are
   remembered. See and correct both under **Journal**
 - Characters who remember: feelings toward the party and each other change with the story.
@@ -88,6 +91,10 @@ Campaigns from before the map have it off until you create a world under **Map**
 
 For a local LLM, choose Ollama or the custom provider. The address must be reachable from
 the machine running the app; for Ollama on that machine it is `http://localhost:11434/v1`.
+If the address has no path, the app adds `/v1`.
+
+Each player character made before the first turn adds 15 gp to the purse, which the whole
+party shares.
 
 Each turn sends the recent story and campaign state to your provider, which may charge
 for it. When the story has grown long, the app also asks the same model to summarize the
@@ -124,6 +131,9 @@ English, so that they look the same in every picture.
    **Workflow**. Replace the prompt text with `%prompt%`. You can also use
    `%negative_prompt%`, `%seed%`, `%width%`, `%height%` and `%model%`, always in quotes.
    It needs a Save Image or Preview Image node.
+4. If Ollama shares the graphics card, turn on **Free Ollama's graphics memory before
+   painting**. Its models are then unloaded once the prompt is written, so the Dungeon
+   Master's next answer takes longer. This does not work with LM Studio.
 
 **OpenRouter** uses the same API key as the text models, and pictures may cost money. The
 **custom** provider needs a server with `/images/generations`. Neither uses the negative

@@ -15,7 +15,13 @@ from app.schemas.character import (
     LevelUpRequest,
 )
 from app.schemas.scene_image import SceneFilename
-from app.services import avatar_service, campaign_service, character_service, level_service
+from app.services import (
+    avatar_service,
+    campaign_service,
+    character_service,
+    level_service,
+    state_service,
+)
 
 router = APIRouter(
     prefix="/api/campaigns/{slug}/characters",
@@ -29,7 +35,7 @@ def create_character(
     slug: AvailableSlug, body: CharacterCreate, conn: GlobalConn, settings: SettingsDep
 ) -> CharacterOut:
     with campaign_service.editing(conn, settings, slug) as db:
-        return character_service.create(db, body.model_dump())
+        return state_service.create_character(db, body.model_dump())
 
 
 @router.patch("/{character_id}")

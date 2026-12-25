@@ -52,6 +52,8 @@
       <label data-providers="comfyui openrouter custom">Size <input name="image_size" maxlength="9" pattern="[1-9][0-9]{2,3}[xX][1-9][0-9]{2,3}" title="Width and height in pixels, such as 1216x832" placeholder="Default" autocapitalize="none"></label>
       <label data-providers="comfyui openrouter custom">Start every prompt with <textarea name="image_prompt_prefix" rows="2" maxlength="4000" placeholder="For Pony models: score_9, score_8_up, score_7_up" autocapitalize="none" spellcheck="false"></textarea></label>
       <label data-providers="comfyui">Negative prompt <textarea name="image_negative_prompt" rows="2" maxlength="4000" autocapitalize="none" spellcheck="false"></textarea></label>
+      <label class="check" data-providers="comfyui custom"><input name="ollama_unload" type="checkbox"> Free Ollama's graphics memory before painting</label>
+      <p class="muted small" data-providers="comfyui custom">For Ollama as the custom provider, on the same graphics card as the image server. The Dungeon Master's next answer takes longer, as its model is loaded again.</p>
       <details data-providers="comfyui">
         <summary>Workflow</summary>
         <div class="stack">
@@ -91,7 +93,8 @@
     <section class="card stack">
       <h2>Custom provider</h2>
       <p class="muted small">For Ollama, LM Studio, llama.cpp and similar. The address must be reachable from the server running this app.</p>
-      <label>Base URL <input name="custom_base_url" type="url" maxlength="500" placeholder="http://localhost:11434/v1"></label>
+      <label>Base URL <input name="custom_base_url" type="url" maxlength="500" placeholder="http://192.168.x.x:11434/v1"></label>
+      <p class="muted small">/v1 is added if you leave it out.</p>
       <label>API key (optional) <input name="custom_api_key" type="password" maxlength="512" autocomplete="new-password"></label>
       <div class="actions"><button type="button" class="danger" data-remove-key="custom_api_key" hidden>Remove saved key</button></div>
       <p class="muted small">Moving to a different server removes the saved key, so it is never sent to the wrong one.</p>

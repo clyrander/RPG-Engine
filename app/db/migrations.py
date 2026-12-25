@@ -335,6 +335,22 @@ CAMPAIGN_MIGRATIONS: tuple[Migration, ...] = (
     ),
     # The dice behind a message, as JSON.
     ("ALTER TABLE messages ADD COLUMN dice TEXT NOT NULL DEFAULT '[]'",),
+    # Who a character is. Only the player changes these.
+    (
+        "ALTER TABLE characters ADD COLUMN species TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE characters ADD COLUMN languages TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE characters ADD COLUMN backstory TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE characters ADD COLUMN personality TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE characters ADD COLUMN secrets TEXT NOT NULL DEFAULT ''",
+        """
+        ALTER TABLE characters ADD COLUMN starting_disposition TEXT NOT NULL DEFAULT 'neutral'
+        CHECK (starting_disposition IN ('hostile', 'wary', 'neutral', 'friendly', 'allied'))
+        """,
+        """
+        ALTER TABLE characters ADD COLUMN romanceable INTEGER NOT NULL DEFAULT 0
+        CHECK (romanceable IN (0, 1))
+        """,
+    ),
 )
 
 

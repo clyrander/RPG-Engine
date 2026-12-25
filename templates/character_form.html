@@ -14,6 +14,10 @@
   </div>
   <label>Subclass <input name="subclass" maxlength="120" list="subclass-options" placeholder="Chosen at level 3"></label>
   <datalist id="subclass-options"></datalist>
+  <label>Species <select name="species"></select></label>
+  <label hidden>Your own species <input name="own_species" required maxlength="120" disabled></label>
+  <p id="species-traits" class="muted small" hidden></p>
+  <label>Languages <input name="languages" maxlength="300" placeholder="Common, Elvish"></label>
 
   <fieldset>
     <legend>Ability scores</legend>
@@ -63,7 +67,24 @@
   <label>Spells, one per line <textarea name="spells" rows="3" placeholder="Fireball&#10;2 A spell of my own"></textarea></label>
   <p class="muted small">Start with the spell level for spells of your own. Cantrips are level 0.</p>
   <label>Appearance <textarea name="visual_prompt" rows="2" maxlength="2000" placeholder="In English, for the pictures: red hair, green cloak"></textarea></label>
+  <label>Personality <textarea name="personality" rows="2" maxlength="2000" placeholder="Dry wit, hates being late, never breaks a promise"></textarea></label>
+  <label>Backstory <textarea name="backstory" rows="4" maxlength="2000"></textarea></label>
+  <label>Secrets and goals <textarea name="secrets" rows="3" maxlength="2000" placeholder="The Dungeon Master weaves these in when they fit the scene"></textarea></label>
   <label>Attitude towards the party <textarea name="trust_note" rows="2" maxlength="2000"></textarea></label>
+  <fieldset id="companion-fields" hidden>
+    <legend>Companion</legend>
+    <label>Starting disposition
+      <select name="starting_disposition">
+        <option value="hostile">Hostile</option>
+        <option value="wary">Wary</option>
+        <option value="neutral" selected>Neutral</option>
+        <option value="friendly">Friendly</option>
+        <option value="allied">Allied</option>
+      </select>
+    </label>
+    <p class="muted small">Sets their first score under Journal → People. After the first turn, change the score there.</p>
+    <label class="check"><input name="romanceable" type="checkbox"> Open to romance</label>
+  </fieldset>
   <div class="actions">
     <button id="character-save" class="primary">Create</button>
     <button id="character-cancel" type="button">Cancel</button>

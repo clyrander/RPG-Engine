@@ -16,12 +16,12 @@ function marks(count, symbol, className) {
   return node;
 }
 
-/** The condition of someone at 0 hit points, with the saves of the dying. */
+/** The condition of someone at 0 hit points, with their death saves. NPCs make none. */
 export function renderCondition(character) {
   const { condition, death_save_successes: successes, death_save_failures: failures } = character;
   const node = element("span", `condition condition-${condition}`);
   node.append(element("span", "", CONDITIONS[condition]));
-  if (condition === "dying") {
+  if (condition !== "down") {
     const saves = element("span", "death-saves");
     saves.setAttribute("role", "img");
     saves.setAttribute(

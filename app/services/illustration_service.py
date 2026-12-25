@@ -59,6 +59,8 @@ class Painter:
     model: str
     instructions: str
     mature: bool
+    # Ollama models to remove from memory once the prompt is written.
+    unload: tuple[tuple[LlmConnection, str], ...] = ()
 
     def write_prompt(self, request: list[dict[str, str]]) -> str:
         try:
@@ -73,6 +75,8 @@ class Painter:
         return prompt
 
     def paint(self, prompt: str) -> bytes:
+        for connection, model in self.unload:
+            llm_service.unload(connection, model)
         return image_service.generate_image(self.server, self.options, prompt)
 
 
@@ -89,7 +93,8 @@ def get_painter(conn: sqlite3.Connection, slug: str, *, square: str | None = Non
         options = replace(options, negative_prompt=", ".join(filter(None, terms)))
     if square and (options.size or server.provider == "comfyui"):
         options = replace(options, size=square)
-    return Painter(server, options, translator, model, instructions, mature)
+    unload = settings_service.get_models_to_unload(conn)
+    return Painter(server, options, translator, model, instructions, mature, unload)
 
 
 def illustrate(

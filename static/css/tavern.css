@@ -321,7 +321,16 @@ h2[tabindex]:focus { outline: none; } /* focused by the script, so that it is re
   font-family: var(--serif);
   overflow: hidden;
 }
-.portrait img { width: 100%; height: 100%; object-fit: cover; }
+.portrait img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.portrait > button { width: 100%; height: 100%; min-height: 0; padding: 0; border: 0; border-radius: 50%; cursor: zoom-in; }
+/* The circle cuts off what is outside it, so it shows the focus itself. */
+.portrait:has(:focus-visible) { outline: 2px solid var(--brass); outline-offset: 2px; }
+
+/* A portrait in full size; see lightbox.js. */
+.lightbox { width: fit-content; max-width: calc(100vw - 2rem); padding: .75rem; }
+.lightbox figure { display: grid; gap: .5rem; margin: 0; }
+.lightbox img { display: block; max-width: 100%; max-height: calc(100dvh - 8rem); margin-inline: auto; border-radius: .35rem; }
+.lightbox figcaption { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
 
 .dice-check {
   justify-self: center;

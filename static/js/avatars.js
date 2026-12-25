@@ -2,6 +2,7 @@
 
 import { api, runAction } from "./api.js";
 import { actions, button, element } from "./dom.js";
+import { openLightbox } from "./lightbox.js";
 
 const SIZE = 512; // pixels, for uploads
 
@@ -25,19 +26,24 @@ export function fillPortrait(node, name, path) {
   if (node.dataset.shown === `${name}|${path ?? ""}`) return;
   node.dataset.shown = `${name}|${path ?? ""}`;
   node.textContent = initials(name);
+  node.setAttribute("aria-hidden", "true"); // the name is beside it
   if (!path) return;
+  const url = `${charactersUrl}/${path}`;
   const image = element("img", "");
   image.alt = "";
   image.addEventListener("load", () => {
     // Someone else may be shown here by now.
-    if (node.dataset.shown === `${name}|${path}`) node.replaceChildren(image);
+    if (node.dataset.shown !== `${name}|${path}`) return;
+    const open = button("", `Show the portrait of ${name}`, () => openLightbox(name, url));
+    open.append(image);
+    node.replaceChildren(open);
+    node.removeAttribute("aria-hidden");
   });
-  image.src = `${charactersUrl}/${path}`;
+  image.src = url;
 }
 
 export function createPortrait(name, path) {
   const node = element("div", "portrait");
-  node.setAttribute("aria-hidden", "true"); // the name is beside it
   fillPortrait(node, name, path);
   return node;
 }

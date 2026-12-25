@@ -1,6 +1,7 @@
 # Runtime data (root only: app/data/ is source)
 /data/
 .env
+*.db*
 
 # Sounds added by the player
 /static/audio/*

@@ -250,6 +250,16 @@
 
 {% include "level_up.html" %}
 
+<dialog id="portrait-dialog" class="lightbox" aria-labelledby="portrait-name">
+  <figure>
+    <img id="portrait-full" alt="">
+    <figcaption>
+      <h2 id="portrait-name"></h2>
+      <button id="portrait-close" type="button" aria-label="Close" title="Close">✕</button>
+    </figcaption>
+  </figure>
+</dialog>
+
 <dialog id="rest-dialog" aria-labelledby="rest-title">
   <form id="rest-form" class="stack" autocomplete="off">
     <h2 id="rest-title">Short Rest</h2>

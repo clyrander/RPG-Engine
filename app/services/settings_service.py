@@ -11,7 +11,13 @@ from urllib.parse import urlsplit
 from app.db import global_db
 from app.db.connection import transaction
 from app.errors import Conflict
-from app.schemas.settings import ApiKeyStatus, ImageServer, Provider, SettingsOut
+from app.schemas.settings import (
+    ApiKeyStatus,
+    ImageServer,
+    Provider,
+    SettingsOut,
+    add_api_path,
+)
 from app.services import comfyui_workflow
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
@@ -24,6 +30,8 @@ in English that shows its most striking moment as a single picture.
 - Describe only what can be seen. Leave out sounds, thoughts, speech and game rules.
 - Never use the names of characters. Describe what they look like instead, and use the
   appearance you are given for them unchanged.
+- For a portrait, always include fantasy lighting and a fitting environment behind the
+  character, never a plain, dark or studio background.
 - Reply with the prompt only, without quotes, headings or explanations."""
 DEFAULTS = {
     "llm_provider": "openrouter",
@@ -43,6 +51,7 @@ DEFAULTS = {
     "image_base_url": "",
     "comfyui_base_url": "",
     "comfyui_workflow": comfyui_workflow.DEFAULT_WORKFLOW,
+    "ollama_unload": False,
 }
 # Not stored while they are empty or unchanged, so a better default reaches everyone.
 BUILT_IN_TEXTS = ("prompt_translator_instructions", "comfyui_workflow")
@@ -101,7 +110,7 @@ def read(conn: sqlite3.Connection) -> SettingsOut:
     )
 
 
-def update(conn: sqlite3.Connection, changes: dict[str, str | None]) -> SettingsOut:
+def update(conn: sqlite3.Connection, changes: dict[str, str | bool | None]) -> SettingsOut:
     changes = {
         name: None if name in BUILT_IN_TEXTS and value in ("", DEFAULTS[name]) else value
         for name, value in changes.items()
@@ -129,6 +138,8 @@ def _connection(stored: dict[str, str], provider: Provider) -> LlmConnection:
         base_url = stored.get("custom_base_url", "")
         if not base_url:
             raise Conflict("Save the address of the custom provider in Settings first")
+        # Addresses saved before v1.1 may lack it.
+        base_url = add_api_path(base_url)
     return LlmConnection(provider, base_url, stored.get(f"{provider}_api_key"))
 
 
@@ -172,6 +183,22 @@ def get_prompt_translator(conn: sqlite3.Connection) -> tuple[LlmConnection, str,
     connection = get_connection(conn, settings.prompt_translator_provider)
     _require_openrouter_key(connection)
     return connection, settings.prompt_translator_model, instructions
+
+
+def get_models_to_unload(conn: sqlite3.Connection) -> tuple[tuple[LlmConnection, str], ...]:
+    """The Ollama models to remove from memory before a local server makes a picture."""
+    settings = read(conn)
+    is_local = settings.image_provider in ("comfyui", "custom")
+    if not (settings.ollama_unload and is_local and settings.custom_base_url):
+        return ()
+    connection = get_connection(conn, "custom")
+    roles = (
+        (settings.llm_provider, settings.llm_model),
+        (settings.prompt_translator_provider, settings.prompt_translator_model),
+    )
+    # Once each, as both roles may use the same model. One that is not chosen is empty.
+    models = dict.fromkeys(model for provider, model in roles if provider == "custom" and model)
+    return tuple((connection, model) for model in models)
 
 
 def get_image_connection(conn: sqlite3.Connection, provider: ImageServer) -> ImageConnection:

@@ -21,6 +21,7 @@ SRD: dict[str, Any] = json.loads(
 ABILITIES: tuple[str, ...] = tuple(SRD["abilities"])
 SKILLS: dict[str, str] = SRD["skills"]
 CLASSES: dict[str, dict[str, Any]] = SRD["classes"]
+SPECIES: dict[str, dict[str, Any]] = SRD["species"]
 
 MAX_LEVEL = 20
 MAX_DICE = 100
@@ -88,6 +89,17 @@ def save_modifier(
     ability: str, abilities: Mapping[str, int], level: int, *, proficient: bool = False
 ) -> int:
     return ability_modifier(abilities[ability]) + proficient * proficiency_bonus(level)
+
+
+# --- Species -----------------------------------------------------------------
+
+
+def species_traits(species: str) -> list[str]:
+    """Size, speed and traits, without automatic effects. A species of one's own has none."""
+    entry = SPECIES.get(species)
+    if entry is None:
+        return []
+    return [f"Size: {entry['size']}", f"Speed: {entry['speed']} ft.", *entry["traits"]]
 
 
 # --- Classes -----------------------------------------------------------------

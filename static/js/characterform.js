@@ -10,6 +10,7 @@ import {
   standardArray,
   toLines,
 } from "./rules.js";
+import { connectSpecies } from "./species.js";
 
 const $ = (selector) => document.querySelector(selector);
 const form = $("#character-form");
@@ -17,7 +18,19 @@ const fields = form.elements;
 const error = $("#drawer-error");
 const editFields = $("#character-edit-fields");
 
-const TEXTS = ["name", "role", "class_name", "subclass", "visual_prompt", "trust_note"];
+const TEXTS = [
+  "name",
+  "role",
+  "class_name",
+  "subclass",
+  "languages",
+  "visual_prompt",
+  "personality",
+  "backstory",
+  "secrets",
+  "trust_note",
+  "starting_disposition",
+];
 // The rules fill these in for a new character.
 const CURRENT = [
   "xp",
@@ -33,6 +46,7 @@ const NUMBERS = ["level", "ac", ...CURRENT];
 let url = "";
 let onChange = () => {};
 let rules = null;
+let species = null;
 let editing = null;
 let opened = null; // what the form held when it was opened
 
@@ -56,6 +70,10 @@ function showClass() {
   );
 }
 
+function showRole() {
+  $("#companion-fields").hidden = fields.role.value !== "companion";
+}
+
 async function loadRules() {
   if (rules) return;
   const loaded = await fetchRules();
@@ -63,6 +81,8 @@ async function loadRules() {
   rules = loaded;
   fields.class_name.replaceChildren(...Object.keys(rules.classes).map((name) => new Option(name)));
   $("#skill-fields").replaceChildren(...Object.keys(rules.skills).map(skillField));
+  const { species: select, own_species: own, languages } = fields;
+  species = connectSpecies({ select, own, languages, traits: $("#species-traits") }, rules);
 }
 
 function useStandardArray() {
@@ -90,6 +110,8 @@ function readForm() {
   for (const name of TEXTS) values[name] = fields[name].value.trim();
   for (const name of NUMBERS) values[name] = Number(fields[name].value);
   values.subclass ||= null;
+  values.species = species.read();
+  values.romanceable = fields.romanceable.checked;
   values.abilities = Object.fromEntries(
     ABILITIES.map((ability) => [ability, Number(fields[`ability-${ability}`].value)]),
   );
@@ -119,6 +141,7 @@ function leftField(key, name, { current, max }) {
 function fill(character) {
   for (const name of [...TEXTS, ...NUMBERS]) fields[name].value = character[name] ?? "";
   fields.hit_dice_remaining.max = character.level;
+  fields.romanceable.checked = character.romanceable;
   for (const ability of ABILITIES) {
     fields[`ability-${ability}`].value = character.abilities[ability];
     fields[`save-${ability}`].checked = character.save_proficiencies.includes(ability);
@@ -155,6 +178,8 @@ export function openCharacterForm(character = null) {
     $("#use-title").hidden = uses.length === 0;
     $("#use-fields").replaceChildren(...uses.map(([name, left]) => leftField(name, name, left)));
     if (character) fill(character);
+    species.write(character?.species ?? "");
+    showRole();
     showClass();
     opened = character && readForm();
     $("#character-save").textContent = character ? "Save" : "Create";
@@ -201,6 +226,7 @@ export function setUpCharacterForm(campaignUrl, changed) {
   url = campaignUrl;
   onChange = changed;
   fields.class_name.addEventListener("change", showClass);
+  fields.role.addEventListener("change", showRole);
   $("#standard-array").addEventListener("click", useStandardArray);
   $("#character-cancel").addEventListener("click", () => closeCharacterForm());
   handleSubmit(form, error, save);

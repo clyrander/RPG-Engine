@@ -81,8 +81,8 @@ def read_settings(conn: sqlite3.Connection) -> dict[str, str]:
     return {row["key"]: row["value"] for row in conn.execute("SELECT * FROM settings")}
 
 
-def write_settings(conn: sqlite3.Connection, changes: dict[str, str | None]) -> None:
-    """Store each value; None removes the setting."""
+def write_settings(conn: sqlite3.Connection, changes: dict[str, str | bool | None]) -> None:
+    """Store each value; None removes the setting. Booleans are kept as "0" and "1"."""
     for key, value in changes.items():
         if value is None:
             conn.execute("DELETE FROM settings WHERE key = ?", (key,))

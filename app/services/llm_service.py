@@ -5,7 +5,9 @@ Error messages never include the provider's reply, which may repeat the request.
 
 from __future__ import annotations
 
+import logging
 import time
+from dataclasses import replace
 from typing import Any
 
 import httpx
@@ -13,7 +15,10 @@ import httpx
 from app.errors import LlmError
 from app.services.settings_service import LlmConnection
 
+logger = logging.getLogger(__name__)
+
 MODEL_LIST_TIMEOUT = httpx.Timeout(15, connect=5)
+UNLOAD_TIMEOUT = httpx.Timeout(15, connect=5)
 # Local models can take minutes to answer.
 CHAT_TIMEOUT = httpx.Timeout(300, connect=5)
 # Long enough for a local server to load the model first.
@@ -129,6 +134,20 @@ def check(connection: LlmConnection, model: str) -> None:
     Listing models is not enough: that can work without a valid key or credit.
     """
     chat(connection, model, TEST_MESSAGES, timeout=TEST_TIMEOUT)
+
+
+def unload(connection: LlmConnection, model: str) -> None:
+    """Ask Ollama to remove a model from memory, once any answer it is writing is done.
+
+    This uses Ollama's own API, as older versions ignore keep_alive below /v1. A failure is
+    only logged, since the picture can often be made anyway.
+    """
+    native = replace(connection, base_url=connection.base_url.removesuffix("/v1"))
+    body = {"model": model, "keep_alive": 0, "stream": False}
+    try:
+        _request(native, "POST", "/api/generate", timeout=UNLOAD_TIMEOUT, body=body)
+    except LlmError as exc:
+        logger.warning("Could not unload the model %s: %s", model, exc.message)
 
 
 def list_models(connection: LlmConnection) -> list[str]:

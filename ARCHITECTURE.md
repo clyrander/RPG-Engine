@@ -332,6 +332,22 @@ data/
   back. Only the used ones are stored, like spell slots. Pools such as Lay On Hands count
   points. The Dungeon Master reports `features_used`; other features are not counted.
 - Initiative is not built yet, and multiclassing is not supported.
+- Before the first completed turn, each new player character adds `STARTING_CP` to the purse.
+
+### Profiles
+
+- `PROFILE_FIELDS` say who a character is: species, languages, backstory, personality,
+  secrets, starting disposition and whether a companion is open to romance.
+- They are sent in the system message, which stays the same between turns so that providers
+  can cache it. **Consequence:** `_profiles()` in `prompt_service` must never use anything
+  that a turn changes.
+- Only the player changes them, so Undo leaves them alone, like portraits.
+- Species traits are names without automatic effects, and species outside the SRD are
+  allowed. In the SRD, languages are chosen rather than given by the species, so those in
+  `srd_5e.json` are only suggestions.
+- A companion's starting disposition sets their first relationship score. Once a turn has
+  been played, it no longer changes a score that exists.
+- The prompt translator gets the species, but never the backstory or the secrets.
 
 ### Portraits
 
@@ -401,6 +417,8 @@ data/
 | `rest.js` | The rest buttons and their dialog |
 | `quests.js`, `summary.js` | The quests and the summary in the journal |
 | `avatars.js` | Portraits: showing, uploading and painting them |
+| `lightbox.js` | A portrait in full size |
+| `species.js` | The choice of species, also for the New Campaign wizard |
 | `dice3d.js` | The optional 3D dice |
 | `ambience.js` | The optional sound |
 | `drawers.js` | The drawer and the inventory |
@@ -491,6 +509,11 @@ are not retried, because the answer may already have been billed.
   playing a turn makes. Only `test-llm` shows whether it works: it sends the saved model a
   short chat request, as listing models can succeed without a valid key.
 - Provider error text is never passed on, as it may repeat the request.
+- `/v1` is added to the custom provider's address if it has no path. Image servers keep
+  theirs as it is.
+- With `ollama_unload`, the custom provider's models are unloaded between the image prompt
+  and the picture, if the image server is local. This uses Ollama's own `/api/generate`, and
+  a failure is only logged.
 - The prompt translator has its own provider and model. Without a model, the Dungeon
   Master's provider and model are used.
 - The translator's instructions and the ComfyUI workflow have built-in texts. They are not

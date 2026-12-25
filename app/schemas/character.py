@@ -27,6 +27,17 @@ MAX_ENTRIES = 500
 
 Role = Literal["pc", "companion", "npc"]
 Ability = Literal["STR", "DEX", "CON", "INT", "WIS", "CHA"]
+Disposition = Literal["hostile", "wary", "neutral", "friendly", "allied"]
+# Who a character is, which only the player changes. Undoing a turn leaves these alone.
+PROFILE_FIELDS = (
+    "species",
+    "languages",
+    "backstory",
+    "personality",
+    "secrets",
+    "starting_disposition",
+    "romanceable",
+)
 
 
 def _known_class(value: str) -> str:
@@ -71,6 +82,9 @@ AvatarPath = Annotated[
 ]
 
 
+# Species outside the SRD are allowed, like subclasses. Empty means not chosen.
+Species = Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)]
+Languages = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)]
 Saves = Annotated[list[Ability], AfterValidator(_no_duplicates)]
 ArmorClass = Annotated[int, Field(ge=0, le=99)]
 MaxHitPoints = Annotated[int, Field(ge=1, le=MAX_HP)]
@@ -136,6 +150,15 @@ class Character(BaseModel):
     death_save_failures: DeathSaves = 0
     # Missing in snapshots made before migration v9.
     features_used: UsedFeatures = Field(default_factory=dict)
+    # PROFILE_FIELDS, missing in snapshots made before migration v14.
+    species: Species = ""
+    languages: Languages = ""
+    backstory: Note = ""
+    personality: Note = ""
+    secrets: Note = ""
+    # These two only matter for companions.
+    starting_disposition: Disposition = "neutral"
+    romanceable: bool = False
 
     @model_validator(mode="after")
     def _check_together(self) -> Character:
@@ -174,6 +197,13 @@ class CharacterCreate(StrictModel):
     spells: Spells = Field(default_factory=list)
     visual_prompt: Note = ""
     trust_note: Note = ""
+    species: Species = ""
+    languages: Languages = ""
+    backstory: Note = ""
+    personality: Note = ""
+    secrets: Note = ""
+    starting_disposition: Disposition = "neutral"
+    romanceable: bool = False
 
 
 class PartyMemberCreate(CharacterCreate):
@@ -209,6 +239,13 @@ class CharacterUpdate(StrictModel):
     death_save_successes: DeathSaves = 0
     death_save_failures: DeathSaves = 0
     features_used: UsedFeatures = Field(default_factory=dict)
+    species: Species = ""
+    languages: Languages = ""
+    backstory: Note = ""
+    personality: Note = ""
+    secrets: Note = ""
+    starting_disposition: Disposition = "neutral"
+    romanceable: bool = False
 
 
 class LevelUpRequest(StrictModel):
@@ -248,6 +285,8 @@ class CharacterOut(Character):
     """A sheet together with the values the rules engine calculates from it."""
 
     condition: Condition
+    # Size, speed and traits. Empty for species outside the SRD.
+    species_traits: list[str]
     proficiency_bonus: int
     ability_modifiers: dict[str, int]
     skills: dict[str, int]

@@ -25,7 +25,7 @@ from app.db.campaign_db import (
 )
 from app.db.connection import open_db, transaction, utc_now
 from app.errors import NotFound, TurnInProgress
-from app.services import character_service, world_service
+from app.services import state_service, world_service
 
 SLUG_MAX_LENGTH = 63
 # Letters that Unicode decomposition does not reduce to ASCII.
@@ -173,7 +173,7 @@ def create(
             if world:
                 world_service.set_up(db, terrain=start_terrain, seed=seed)
             for choices in characters:
-                character_service.create(db, choices)
+                state_service.create_character(db, choices)
         return install(
             conn,
             settings,

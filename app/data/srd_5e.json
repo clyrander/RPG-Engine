@@ -28,6 +28,64 @@
     "Stealth": "DEX",
     "Survival": "WIS"
   },
+  "species": {
+    "Dragonborn": {
+      "size": "Medium",
+      "speed": 30,
+      "traits": ["Draconic Ancestry", "Breath Weapon", "Damage Resistance", "Darkvision (60 ft.)", "Draconic Flight (level 5)"],
+      "languages": ["Common", "Draconic"]
+    },
+    "Dwarf": {
+      "size": "Medium",
+      "speed": 30,
+      "traits": ["Darkvision (120 ft.)", "Dwarven Resilience", "Dwarven Toughness", "Stonecunning"],
+      "languages": ["Common", "Dwarvish"]
+    },
+    "Elf": {
+      "size": "Medium",
+      "speed": 30,
+      "traits": ["Darkvision (60 ft.)", "Elven Lineage", "Fey Ancestry", "Keen Senses", "Trance"],
+      "languages": ["Common", "Elvish"],
+      "extra_skill": ["Insight", "Perception", "Survival"]
+    },
+    "Gnome": {
+      "size": "Small",
+      "speed": 30,
+      "traits": ["Darkvision (60 ft.)", "Gnomish Cunning", "Gnomish Lineage"],
+      "languages": ["Common", "Gnomish"]
+    },
+    "Goliath": {
+      "size": "Medium",
+      "speed": 35,
+      "traits": ["Giant Ancestry", "Large Form (level 5)", "Powerful Build"],
+      "languages": ["Common", "Giant"]
+    },
+    "Halfling": {
+      "size": "Small",
+      "speed": 30,
+      "traits": ["Brave", "Halfling Nimbleness", "Luck", "Naturally Stealthy"],
+      "languages": ["Common", "Halfling"]
+    },
+    "Human": {
+      "size": "Medium or Small",
+      "speed": 30,
+      "traits": ["Resourceful", "Skillful", "Versatile"],
+      "languages": ["Common"],
+      "extra_skill": ["Acrobatics", "Animal Handling", "Arcana", "Athletics", "Deception", "History", "Insight", "Intimidation", "Investigation", "Medicine", "Nature", "Perception", "Performance", "Persuasion", "Religion", "Sleight of Hand", "Stealth", "Survival"]
+    },
+    "Orc": {
+      "size": "Medium",
+      "speed": 30,
+      "traits": ["Adrenaline Rush", "Darkvision (120 ft.)", "Relentless Endurance"],
+      "languages": ["Common", "Orc"]
+    },
+    "Tiefling": {
+      "size": "Medium or Small",
+      "speed": 30,
+      "traits": ["Darkvision (60 ft.)", "Fiendish Legacy", "Otherworldly Presence"],
+      "languages": ["Common", "Infernal"]
+    }
+  },
   "xp_thresholds": [0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000, 85000, 100000, 120000, 140000, 165000, 195000, 225000, 265000, 305000, 355000],
   "spell_slots": {
     "full": [

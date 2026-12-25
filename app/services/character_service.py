@@ -108,6 +108,7 @@ def to_out(character: Character) -> CharacterOut:
     return CharacterOut(
         **character.model_dump(),
         condition=condition(character),
+        species_traits=rules.species_traits(character.species),
         proficiency_bonus=rules.proficiency_bonus(level),
         ability_modifiers={
             ability: rules.ability_modifier(abilities[ability]) for ability in rules.ABILITIES
@@ -201,6 +202,8 @@ def create(conn: sqlite3.Connection, choices: dict[str, Any]) -> CharacterOut:
         character_id = _insert(conn, _to_row(character) | {"id": None})
     except sqlite3.IntegrityError as exc:
         raise Conflict("There is already a character with this name") from exc
+    if character.role == "companion" and character.starting_disposition != "neutral":
+        relationship_service.start(conn, character.name, character.starting_disposition)
     return to_out(get(conn, character_id))
 
 
@@ -253,6 +256,10 @@ def update(
     changed = save(conn, character)
     if changed.name != old.name:
         relationship_service.rename(conn, old.name, changed.name)
+    disposition = changed.starting_disposition
+    is_new = old.role != "companion" and disposition != "neutral"
+    if changed.role == "companion" and (is_new or disposition != old.starting_disposition):
+        relationship_service.start(conn, changed.name, disposition)
     return changed
 
 

@@ -11,6 +11,9 @@ export async function fetchRules() {
 
 export const ABILITIES = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
 const STANDARD_ARRAY = [15, 14, 13, 12, 10, 8];
+const BACKGROUND_SKILLS = 2;
+export const POINT_BUY = { points: 27, min: 8, max: 15 };
+const POINT_COSTS = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 };
 
 /** The Standard Array for a class. The highest scores go to its main abilities and then
  *  Constitution. Call fetchRules first, here and below. */
@@ -30,7 +33,33 @@ export function suggestSkills(className, abilities) {
 export function skillHint(className) {
   const { skill_count: count, skill_choices: choices } = rules.classes[className];
   const all = choices.length === Object.keys(rules.skills).length;
-  return `${className}: ${count} of ${all ? "any skills" : choices.join(", ")}, plus any from your background.`;
+  return `${className}: ${count} of ${all ? "any skills" : choices.join(", ")}, plus ${BACKGROUND_SKILLS} from your background.`;
+}
+
+/** How many of the chosen skills count as from the class, the species and the background. */
+export function skillCount(className, species, chosen) {
+  const { skill_count: count, skill_choices: choices } = rules.classes[className];
+  const extra = rules.species[species]?.extra_skill ?? [];
+  // Those the species could also give come last, so that they are the first left over.
+  const fromClass = chosen
+    .filter((skill) => choices.includes(skill))
+    .sort((a, b) => extra.includes(a) - extra.includes(b));
+  const left = [
+    ...chosen.filter((skill) => !choices.includes(skill)),
+    ...fromClass.slice(count),
+  ];
+  const fromSpecies = left.some((skill) => extra.includes(skill)) ? 1 : 0;
+  const parts = [`Class ${Math.min(fromClass.length, count)}/${count}`];
+  if (extra.length > 0) parts.push(`${species} ${fromSpecies}/1`);
+  const background = left.length - fromSpecies;
+  parts.push(`Background ${background}/${BACKGROUND_SKILLS}`);
+  const isOver = background > BACKGROUND_SKILLS;
+  return `Skills: ${parts.join(" · ")}${isOver ? " (more than the rules give)" : ""}`;
+}
+
+/** What the scores cost with Point Buy. Scores outside 8 to 15 cannot be bought. */
+export function pointsSpent(scores) {
+  return scores.reduce((sum, score) => sum + (POINT_COSTS[score] ?? 0), 0);
 }
 
 /** Read "3 Fireball". The level may be left out for spells in the rules. */

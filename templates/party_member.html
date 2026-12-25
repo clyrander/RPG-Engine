@@ -17,6 +17,16 @@
     </div>
     <label data-field="subclass-field" hidden>Subclass (optional) <input data-field="subclass" maxlength="120" list="member-subclasses"></label>
     <datalist id="member-subclasses"></datalist>
+    <div class="field">
+      <label>Species <select data-field="species"></select></label>
+      {% call help("species", "Species") %}The people your character belongs to, called race in older editions. Its traits are shown on the sheet and told to the Dungeon Master, but do not change any numbers by themselves.{% endcall %}
+    </div>
+    <label hidden>Your own species <input data-field="own-species" required maxlength="120" disabled></label>
+    <p data-field="species-traits" class="muted small" hidden></p>
+    <div class="field">
+      <label>Languages <input data-field="languages" maxlength="300" placeholder="Common, Elvish"></label>
+      {% call help("languages", "Languages") %}Filled in to suit the species. Change them as you like: in the rules, characters know Common and two more languages of their choice.{% endcall %}
+    </div>
     <fieldset>
       <legend>Ability scores</legend>
       <div class="field-grid">
@@ -28,12 +38,39 @@
         <button data-field="quick-fill" type="button" disabled>Standard Array / Quick-fill</button>
         {% call help("quick-fill", "Quick-fill") %}Gives out the scores 15, 14, 13, 12, 10 and 8 to suit the class, and picks skills that go with them. Choose a class first. You can change anything afterwards.{% endcall %}
       </div>
+      <div class="field">
+        <button data-field="point-buy" type="button" aria-pressed="false">Point Buy</button>
+        {% call help("point-buy", "Point Buy") %}Spend 27 points on scores from 8 to 15, where the highest cost the most. Press it again when you are done to add the increases from your background, which may go above 15.{% endcall %}
+      </div>
+      <p data-field="points" class="small" role="status" hidden></p>
     </fieldset>
+    <p data-field="skill-count" class="small" role="status" hidden></p>
     <details>
       <summary>Skills</summary>
       <p data-field="skill-hint" class="muted small"></p>
       <div data-field="skills" class="field-pairs"></div>
     </details>
+    <details>
+      <summary>Personality and backstory (optional)</summary>
+      <div class="stack">
+        <label>Personality <textarea data-field="personality" rows="2" maxlength="2000"></textarea></label>
+        <label>Backstory <textarea data-field="backstory" rows="4" maxlength="2000"></textarea></label>
+        <label>Secrets and goals <textarea data-field="secrets" rows="3" maxlength="2000" placeholder="The Dungeon Master weaves these in when they fit the scene"></textarea></label>
+      </div>
+    </details>
+    <fieldset data-field="companion-fields" hidden>
+      <legend>Toward the party</legend>
+      <label>Starting disposition
+        <select data-field="starting_disposition">
+          <option value="hostile">Hostile</option>
+          <option value="wary">Wary</option>
+          <option value="neutral" selected>Neutral</option>
+          <option value="friendly">Friendly</option>
+          <option value="allied">Allied</option>
+        </select>
+      </label>
+      <label class="check"><input data-field="romanceable" type="checkbox"> Open to romance</label>
+    </fieldset>
     <div class="actions"><button data-field="remove" class="danger" type="button">Remove companion</button></div>
   </fieldset>
 </template>

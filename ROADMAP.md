@@ -21,6 +21,14 @@ The LLM tells the story.**
 | 8: Onboarding | Wizards for setup and new campaigns, the logo and the license |
 | 9: Gameplay gaps | Rests, portraits, quests, a rolling story summary, out-of-character instructions, editing the latest answer, 3D dice and ambient sound |
 
+## Added in v1.1
+
+- Species, personality, backstory, secrets and goals, and companions with a starting
+  disposition who can be open to romance
+- A skill counter, Point Buy and starting gold for new characters
+- Portraits in full size, painted with fantasy light and a fitting background
+- Ollama models unloaded before a local server makes a picture
+
 ## Post-v1.0 Roadmap
 
 These are plans, not promises, and there are no dates.
@@ -32,6 +40,12 @@ These are plans, not promises, and there are no dates.
 - **Swappable UI themes:** looks with subtle textures, such as Tavern, Modern and Sci-Fi.
 - **Custom currencies:** names and values of coins chosen per campaign, instead of always
   platinum, gold, silver and copper.
+- **Hex map SVG icons:** crisp monochrome SVG markers on hexes for villages, cities, forts,
+  towers, ruins, dungeons and active quest pins.
+- **Hidden party location:** the GM can toggle `position_known` off, for example when the
+  party is captured, blindfolded or lost in fog. This hides the player marker and pauses
+  fog-of-war reveals until the party reorients itself, with optional map and compass
+  navigation rules.
 
 ### Future: major features
 

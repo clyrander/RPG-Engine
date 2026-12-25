@@ -36,6 +36,8 @@ MINOR_EVENT_TURNS = 20
 MINOR_EVENTS_KEPT = 3
 # Events remembered per relationship and turn.
 MAX_EVENTS_PER_TURN = 3
+# The first score of a companion, in the middle of what _label() calls the same.
+STARTING_SCORES = {"hostile": -8, "wary": -4, "neutral": 0, "friendly": 4, "allied": 8}
 # What a Dungeon Master may call the party instead of "party".
 PARTY_KEYS = frozenset({PARTY, "the party", "player", "the player", "player character", "pc"})
 
@@ -287,6 +289,25 @@ def create(conn: sqlite3.Connection, *, name: str, toward: str, score: int) -> R
     except sqlite3.IntegrityError as exc:
         raise Conflict("This relationship already exists") from exc
     return _get(conn, relationship_id)
+
+
+def start(conn: sqlite3.Connection, name: str, disposition: str) -> None:
+    """Give a companion their first feelings about the party.
+
+    Once the story has begun, feelings that already exist are left as they are.
+    """
+    key, score, now = name_key(name), STARTING_SCORES[disposition], turns_played(conn)
+    if not key or key in PARTY_KEYS:
+        return
+    known = conn.execute(
+        "SELECT id FROM relationships WHERE name_key = ? AND target_key = ''", (key,)
+    ).fetchone()
+    if known is None:
+        if score:
+            item = Relationship(id=0, name=name, name_key=key, bond=score, mood_turn=now)
+            _insert(conn, item, new=True)
+    elif now == 0:
+        set_score(conn, known["id"], score)
 
 
 def set_score(conn: sqlite3.Connection, relationship_id: int, score: int) -> RelationshipOut:

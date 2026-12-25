@@ -14,7 +14,7 @@ from pydantic import ValidationError
 
 from app.db.connection import utc_now
 from app.errors import Conflict, EditsWouldBeLost, Forbidden, NotFound
-from app.schemas.character import Character
+from app.schemas.character import PROFILE_FIELDS, Character, CharacterOut
 from app.schemas.game import (
     CoinsOut,
     ItemOut,
@@ -38,6 +38,8 @@ from app.services.names import name_key
 AMBIENCE_TRACKS = frozenset({"tavern", "harbor_night", "dungeon", "combat"})
 MAX_TOTAL_CP = 10**12
 MAX_QUANTITY = 10**9
+# 15 gp for each new player character.
+STARTING_CP = 1500
 # Each snapshot holds every item, person and sheet, so old ones are dropped.
 SNAPSHOTS_KEPT = 20
 # The parts of the state that are rolled back separately, as the player knows them.
@@ -248,6 +250,15 @@ def add_coins(conn: sqlite3.Connection, delta_cp: int) -> CoinsOut:
     return to_coins(total_cp)
 
 
+def create_character(conn: sqlite3.Connection, choices: dict[str, Any]) -> CharacterOut:
+    """Create a character. Before the first turn, a player character also brings coins to
+    the shared purse."""
+    character = character_service.create(conn, choices)
+    if character.role == "pc" and relationship_service.turns_played(conn) == 0:
+        add_coins(conn, STARTING_CP)
+    return character
+
+
 def _get_item(conn: sqlite3.Connection, item_id: int) -> ItemOut:
     row = conn.execute("SELECT * FROM inventory_items WHERE id = ?", (item_id,)).fetchone()
     if row is None:
@@ -381,21 +392,25 @@ def _load_snapshot(raw: str) -> CampaignState:
 
 
 def _comparable(state: CampaignState, part: str) -> Any:
-    """A part without portraits, which turns never change and undoing leaves alone."""
+    """A part without portraits and profiles, which turns never change and undoing leaves
+    alone."""
     value = getattr(state, part)
     if part != "characters" or value is None:
         return value
-    return [item.model_copy(update={"avatar_path": None}) for item in value]
+    return [item.model_dump(exclude={"avatar_path", *PROFILE_FIELDS}) for item in value]
 
 
-def _with_current_avatars(before: CampaignState, now: CampaignState) -> list[Character]:
+def _with_current_profiles(before: CampaignState, now: CampaignState) -> list[Character]:
     """The characters to restore. An earlier portrait's file no longer exists."""
     # A class cannot be edited, so another one means that SQLite reused the id.
-    avatars = {(item.id, item.class_name): item.avatar_path for item in now.characters or []}
-    return [
-        item.model_copy(update={"avatar_path": avatars.get((item.id, item.class_name))})
-        for item in before.characters or []
-    ]
+    current = {(item.id, item.class_name): item for item in now.characters or []}
+    restored = []
+    for item in before.characters or []:
+        kept: dict[str, Any] = {"avatar_path": None}
+        if found := current.get((item.id, item.class_name)):
+            kept = {name: getattr(found, name) for name in ("avatar_path", *PROFILE_FIELDS)}
+        restored.append(item.model_copy(update=kept))
+    return restored
 
 
 def plan_rollback(conn: sqlite3.Connection, turn_id: int) -> Rollback:
@@ -513,7 +528,7 @@ def roll_back(conn: sqlite3.Connection, turn_id: int, *, discard_edits: bool = F
                 [npc.model_dump() for npc in before.npcs],
             )
         if "characters" in plan.parts:
-            character_service.replace_all(conn, _with_current_avatars(before, now))
+            character_service.replace_all(conn, _with_current_profiles(before, now))
         if "relationships" in plan.parts:
             relationship_service.replace_all(conn, before.relationships or [])
         if "quests" in plan.parts:

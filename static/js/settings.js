@@ -22,6 +22,7 @@ const FIELDS = [
   "comfyui_base_url",
   "comfyui_workflow",
 ];
+const CHECKBOXES = ["ollama_unload"];
 const KEYS = ["openrouter_api_key", "custom_api_key", "image_api_key"];
 // Keys that the server removes when their address changes.
 const KEY_OWNERS = { custom_api_key: "custom provider", image_api_key: "image server" };
@@ -45,6 +46,7 @@ function renderKeys(settings) {
 
 function render(settings) {
   for (const name of FIELDS) form.elements[name].value = settings[name];
+  for (const name of CHECKBOXES) form.elements[name].checked = settings[name];
   for (const name of KEYS) form.elements[name].value = "";
   renderKeys(settings);
   showImageFields();
@@ -54,6 +56,11 @@ handleSubmit(form, form.querySelector(".error"), async (values) => {
   showMessage(status, "");
   // An empty key field means "keep the saved key".
   for (const name of KEYS) if (!values[name]) delete values[name];
+  // A form leaves out checkboxes that are not checked.
+  for (const name of CHECKBOXES) {
+    const box = form.elements[name];
+    if (!box.disabled) values[name] = box.checked;
+  }
   const before = saved;
   const settings = await api("PATCH", "/api/settings", values);
   render(settings);
