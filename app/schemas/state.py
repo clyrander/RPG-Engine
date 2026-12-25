@@ -67,6 +67,13 @@ class SlotUse(LlmModel):
     level: Annotated[int, Field(ge=0, le=9)]
 
 
+class FeatureUse(LlmModel):
+    character: Name
+    feature: Name
+    # Points, for features that are a pool of them.
+    amount: Annotated[int, Field(ge=1, le=100)] = 1
+
+
 def _item_from_string(value: Any) -> Any:
     return {"name": value} if isinstance(value, str) else value
 
@@ -95,6 +102,7 @@ class StateChanges(LlmModel):
     # Dying characters who were helped without regaining hit points.
     stabilized: CharacterNames = Field(default_factory=list)
     spell_slots_used: list[SlotUse] = Field(default_factory=list)
+    features_used: list[FeatureUse] = Field(default_factory=list)
     # For each member of the party.
     xp_award: Annotated[int, Field(ge=0, le=MAX_AMOUNT)] = 0
     # Ignored while the world is off.

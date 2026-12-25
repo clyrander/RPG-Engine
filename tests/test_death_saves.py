@@ -305,7 +305,8 @@ def v5(tmp_path, create, db):
     """A campaign from before death saves, with one character at 0 hit points."""
     create(hp_current=0)
     row = dict(db.execute("SELECT * FROM characters").fetchone())
-    row = {name: value for name, value in row.items() if name not in NEW_COLUMNS}
+    newer = {*NEW_COLUMNS, "features_used"}
+    row = {name: value for name, value in row.items() if name not in newer}
     path = tmp_path / "old.db"
     migrate(path, CAMPAIGN_MIGRATIONS[:5], create=True)
     with open_db(path) as conn:

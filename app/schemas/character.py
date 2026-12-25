@@ -80,6 +80,10 @@ DeathSaves = Annotated[int, Field(ge=0, le=DEATH_SAVES)]
 Features = Annotated[list[Name], Field(max_length=MAX_ENTRIES)]
 # Used slots per spell level. How many there are follows from class and level.
 UsedSlots = dict[Annotated[int, Field(ge=1, le=9)], Annotated[int, Field(ge=0, le=9)]]
+# Used uses per feature. The largest pool is Lay On Hands, with 100 points at level 20.
+UsedFeatures = Annotated[
+    dict[Name, Annotated[int, Field(ge=0, le=100)]], Field(max_length=MAX_ENTRIES)
+]
 
 
 class Spell(BaseModel):
@@ -130,6 +134,8 @@ class Character(BaseModel):
     # Missing in snapshots made before migration v6.
     death_save_successes: DeathSaves = 0
     death_save_failures: DeathSaves = 0
+    # Missing in snapshots made before migration v9.
+    features_used: UsedFeatures = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _check_together(self) -> Character:
@@ -202,6 +208,7 @@ class CharacterUpdate(StrictModel):
     trust_note: Note = ""
     death_save_successes: DeathSaves = 0
     death_save_failures: DeathSaves = 0
+    features_used: UsedFeatures = Field(default_factory=dict)
 
 
 class LevelUpRequest(StrictModel):
@@ -246,6 +253,8 @@ class CharacterOut(Character):
     skills: dict[str, int]
     saves: dict[str, int]
     spell_slots: dict[int, SlotsOut]
+    # Only features with limited uses.
+    feature_uses: dict[str, SlotsOut]
     # None for classes that do not cast spells.
     spell_attack: int | None
     spell_save_dc: int | None

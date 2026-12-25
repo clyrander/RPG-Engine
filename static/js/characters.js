@@ -102,6 +102,11 @@ function renderSheet(character) {
     const left = slots.map(([level, slot]) => [`Level ${level}`, `${slot.current}/${slot.max}`]);
     sheet.append(section("Spell slots left", stats(left)));
   }
+  const uses = Object.entries(character.feature_uses);
+  if (uses.length > 0) {
+    const left = uses.map(([name, use]) => [name, `${use.current}/${use.max}`]);
+    sheet.append(section("Feature uses left", stats(left, "stats stats-rows")));
+  }
   if (character.spells.length > 0) sheet.append(section("Spells", ...spellLines(character.spells)));
   for (const [title, text] of [
     ["Features", character.unlocked_features.join(", ")],

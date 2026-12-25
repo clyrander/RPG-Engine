@@ -29,6 +29,7 @@ JSON_COLUMNS = frozenset(
         "spells",
         "spell_slots_used",
         "level_choices",
+        "features_used",
     }
 )
 
@@ -94,6 +95,12 @@ def condition(character: Character) -> rules.Condition:
     )
 
 
+def feature_uses(character: Character) -> dict[str, rules.FeatureUses]:
+    return rules.feature_uses(
+        character.class_name, character.level, character.abilities, character.unlocked_features
+    )
+
+
 def to_out(character: Character) -> CharacterOut:
     """Add everything that follows from the sheet, so it is never stored twice."""
     abilities, level, class_name = character.abilities, character.level, character.class_name
@@ -124,6 +131,12 @@ def to_out(character: Character) -> CharacterOut:
         spell_slots={
             slot: SlotsOut(current=max(0, count - used.get(slot, 0)), max=count)
             for slot, count in rules.spell_slots(class_name, level).items()
+        },
+        feature_uses={
+            name: SlotsOut(
+                current=max(0, uses.max - character.features_used.get(name, 0)), max=uses.max
+            )
+            for name, uses in feature_uses(character).items()
         },
         spell_attack=rules.spell_attack_modifier(class_name, abilities, level),
         spell_save_dc=rules.spell_save_dc(class_name, abilities, level),
@@ -231,7 +244,13 @@ def update(
         if any(count > slots.get(slot, 0) for slot, count in changes["spell_slots_used"].items()):
             raise InvalidCharacter("The character does not have that many spell slots")
 
-    changed = save(conn, checked(values))
+    character = checked(values)
+    if "features_used" in changes:
+        known = feature_uses(character)
+        for name, count in character.features_used.items():
+            if name not in known or count > known[name].max:
+                raise InvalidCharacter(f"The character does not have that many uses of {name}")
+    changed = save(conn, character)
     if changed.name != old.name:
         relationship_service.rename(conn, old.name, changed.name)
     return changed

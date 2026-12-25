@@ -263,6 +263,11 @@
         "18": ["Indomitable Might"],
         "20": ["Primal Champion"]
       },
+      "uses": {
+        "Rage": {"levels": {"1": 2, "3": 3, "6": 4, "12": 5, "17": 6}, "short_rest": 1},
+        "Persistent Rage": {"levels": {"1": 1}},
+        "Intimidating Presence": {"levels": {"1": 1}}
+      },
       "subclass_levels": [3, 6, 10, 14],
       "subclasses": {
         "Path of the Berserker": {
@@ -289,6 +294,9 @@
         "10": ["Magical Secrets"],
         "18": ["Superior Inspiration"],
         "20": ["Words of Creation"]
+      },
+      "uses": {
+        "Bardic Inspiration": {"ability": "CHA", "short_rest": "all", "short_rest_level": 5}
       },
       "subclass_levels": [3, 6, 14],
       "subclasses": {
@@ -333,6 +341,10 @@
         "14": ["Improved Blessed Strikes"],
         "20": ["Greater Divine Intervention"]
       },
+      "uses": {
+        "Channel Divinity": {"levels": {"2": 2, "6": 3, "18": 4}, "short_rest": 1},
+        "Divine Intervention": {"levels": {"1": 1}}
+      },
       "subclass_levels": [3, 6, 17],
       "subclasses": {
         "Life Domain": {
@@ -375,6 +387,10 @@
         "15": ["Improved Elemental Fury"],
         "18": ["Beast Spells"],
         "20": ["Archdruid"]
+      },
+      "uses": {
+        "Wild Shape": {"levels": {"2": 2, "6": 3, "17": 4}, "short_rest": 1},
+        "Natural Recovery": {"levels": {"1": 1}}
       },
       "subclass_levels": [3, 6, 10, 14],
       "subclasses": {
@@ -421,6 +437,11 @@
         "17": ["Action Surge (two uses)", "Indomitable (three uses)"],
         "20": ["Three Extra Attacks"]
       },
+      "uses": {
+        "Second Wind": {"levels": {"1": 2, "4": 3, "10": 4}, "short_rest": 1},
+        "Action Surge": {"levels": {"2": 1, "17": 2}, "short_rest": "all"},
+        "Indomitable": {"levels": {"9": 1, "13": 2, "17": 3}}
+      },
       "subclass_levels": [3, 7, 10, 15, 18],
       "subclasses": {
         "Champion": {
@@ -455,6 +476,11 @@
         "18": ["Superior Defense"],
         "20": ["Body and Mind"]
       },
+      "uses": {
+        "Monk's Focus": {"per_level": 1, "short_rest": "all"},
+        "Uncanny Metabolism": {"levels": {"1": 1}},
+        "Wholeness of Body": {"ability": "WIS"}
+      },
       "subclass_levels": [3, 6, 11, 17],
       "subclasses": {
         "Warrior of the Open Hand": {
@@ -483,6 +509,13 @@
         "11": ["Radiant Strikes"],
         "14": ["Restoring Touch"],
         "18": ["Aura Expansion"]
+      },
+      "uses": {
+        "Lay On Hands": {"per_level": 5},
+        "Paladin's Smite": {"levels": {"1": 1}},
+        "Channel Divinity": {"levels": {"3": 2, "11": 3}, "short_rest": 1},
+        "Faithful Steed": {"levels": {"1": 1}},
+        "Holy Nimbus": {"levels": {"1": 1}}
       },
       "subclass_levels": [3, 7, 15, 20],
       "subclasses": {
@@ -528,6 +561,11 @@
         "18": ["Feral Senses"],
         "20": ["Foe Slayer"]
       },
+      "uses": {
+        "Favored Enemy": {"levels": {"1": 2, "5": 3, "9": 4, "13": 5, "17": 6}},
+        "Tireless": {"ability": "WIS"},
+        "Nature's Veil": {"ability": "WIS"}
+      },
       "subclass_levels": [3, 7, 11, 15],
       "subclasses": {
         "Hunter": {
@@ -572,6 +610,9 @@
         "18": ["Elusive"],
         "20": ["Stroke of Luck"]
       },
+      "uses": {
+        "Stroke of Luck": {"levels": {"20": 1}, "short_rest": "all"}
+      },
       "subclass_levels": [3, 9, 13, 17],
       "subclasses": {
         "Thief": {
@@ -597,6 +638,13 @@
         "10": ["Metamagic"],
         "17": ["Metamagic"],
         "20": ["Arcane Apotheosis"]
+      },
+      "uses": {
+        "Innate Sorcery": {"levels": {"1": 2}},
+        "Font of Magic": {"per_level": 1},
+        "Sorcerous Restoration": {"levels": {"1": 1}},
+        "Dragon Wings": {"levels": {"1": 1}},
+        "Dragon Companion": {"levels": {"1": 1}}
       },
       "subclass_levels": [3, 6, 14, 18],
       "subclasses": {
@@ -643,6 +691,16 @@
         "17": ["Mystic Arcanum (level 9 spell)"],
         "20": ["Eldritch Master"]
       },
+      "uses": {
+        "Magical Cunning": {"levels": {"1": 1}},
+        "Contact Patron": {"levels": {"1": 1}},
+        "Mystic Arcanum (level 6 spell)": {"levels": {"1": 1}},
+        "Mystic Arcanum (level 7 spell)": {"levels": {"1": 1}},
+        "Mystic Arcanum (level 8 spell)": {"levels": {"1": 1}},
+        "Mystic Arcanum (level 9 spell)": {"levels": {"1": 1}},
+        "Dark One's Own Luck": {"ability": "CHA"},
+        "Hurl Through Hell": {"levels": {"1": 1}}
+      },
       "subclass_levels": [3, 6, 10, 14],
       "subclasses": {
         "Fiend Patron": {
@@ -684,6 +742,10 @@
         "5": ["Memorize Spell"],
         "18": ["Spell Mastery"],
         "20": ["Signature Spells"]
+      },
+      "uses": {
+        "Arcane Recovery": {"levels": {"1": 1}},
+        "Signature Spells": {"levels": {"20": 2}, "short_rest": "all"}
       },
       "subclass_levels": [3, 6, 10, 14],
       "subclasses": {

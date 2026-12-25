@@ -75,6 +75,16 @@ function useStandardArray() {
 
 const oneLine = (text) => text.replace(/\s+/g, " ");
 
+/** What is used of each kind, from fields that show what is left. */
+function readUsed(container) {
+  const used = {};
+  for (const input of container.querySelectorAll("input")) {
+    const count = Number(input.max) - Number(input.value);
+    if (count > 0) used[input.dataset.key] = count;
+  }
+  return used;
+}
+
 function readForm() {
   const values = {};
   for (const name of TEXTS) values[name] = fields[name].value.trim();
@@ -90,21 +100,18 @@ function readForm() {
   values.save_proficiencies = ABILITIES.filter((ability) => fields[`save-${ability}`].checked);
   values.unlocked_features = toLines(fields.unlocked_features.value);
   values.spells = parseSpells(fields.spells.value);
-  values.spell_slots_used = {};
-  for (const input of $("#slot-fields").querySelectorAll("input")) {
-    const used = Number(input.max) - Number(input.value);
-    if (used > 0) values.spell_slots_used[input.dataset.level] = used;
-  }
+  values.spell_slots_used = readUsed($("#slot-fields"));
+  values.features_used = readUsed($("#use-fields"));
   return values;
 }
 
-function slotField([level, slots]) {
-  const label = element("label", "", `Level ${level} (of ${slots.max})`);
+function leftField(key, name, { current, max }) {
+  const label = element("label", "", `${name} (of ${max})`);
   const input = element("input", "");
-  Object.assign(input, { type: "number", min: 0, max: slots.max, required: true });
+  Object.assign(input, { type: "number", min: 0, max, required: true });
   input.inputMode = "numeric";
-  input.value = slots.current;
-  input.dataset.level = level;
+  input.value = current;
+  input.dataset.key = key;
   label.append(input);
   return label;
 }
@@ -141,7 +148,12 @@ export function openCharacterForm(character = null) {
     editFields.disabled = !character;
     const slots = Object.entries(character?.spell_slots ?? {});
     $("#slot-title").hidden = slots.length === 0;
-    $("#slot-fields").replaceChildren(...slots.map(slotField));
+    $("#slot-fields").replaceChildren(
+      ...slots.map(([level, left]) => leftField(level, `Level ${level}`, left)),
+    );
+    const uses = Object.entries(character?.feature_uses ?? {});
+    $("#use-title").hidden = uses.length === 0;
+    $("#use-fields").replaceChildren(...uses.map(([name, left]) => leftField(name, name, left)));
     if (character) fill(character);
     showClass();
     opened = character && readForm();
@@ -177,6 +189,7 @@ async function save() {
     delete values.save_proficiencies;
     delete values.unlocked_features;
     delete values.spell_slots_used;
+    delete values.features_used;
     await api("POST", `${url}/characters`, values);
   }
   if (editing === character) closeCharacterForm();

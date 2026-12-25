@@ -133,11 +133,15 @@ Party:
 state_changes can also hold these, only for characters in the party list:
   "hp_changes": [{"character": "Name", "type": "damage", "amount": "2d6+3"}],
   "spell_slots_used": [{"character": "Name", "level": 1}],
+  "features_used": [{"character": "Name", "feature": "Rage", "amount": 1}],
   "xp_award": 0
 - The type of an hp_change is damage, healing or temp_hp. The amount is dice or a number.
   The app rolls and shows it, so describe the wound but never the number.
 - Report each spell slot used, with the level of the slot. Characters cannot cast with
   slots they do not have.
+- Report each use of a feature listed in feature_uses, by the same name. Without uses left
+  it cannot be used. For pools of points, such as Lay On Hands, amount is the points spent.
+- The app handles rests. Never restore hit points, spell slots or uses because of one.
 - xp_award is the XP for each party member, only for overcoming a real challenge.
 - Never level a character up. The player does that in the app.
 
@@ -225,6 +229,9 @@ def _sheet(character: Character) -> str:
         },
         "spells": [spell.name for spell in sheet.spells[:MAX_SHEET_ENTRIES]],
         "features": sheet.unlocked_features[:MAX_SHEET_ENTRIES],
+        "feature_uses": {
+            name: f"{uses.current}/{uses.max}" for name, uses in sheet.feature_uses.items()
+        },
         "attitude": sheet.trust_note,
     }
     known = {key: value for key, value in values.items() if value not in (None, "", [], {})}
@@ -241,7 +248,7 @@ def _party(characters: list[Character]) -> str:
         if lines and remaining < 0:
             break
         lines.append(line)
-    return "\n".join(["Party (hp and spell slots are remaining/maximum):", *lines])
+    return "\n".join(["Party (hp, spell slots and feature uses are remaining/maximum):", *lines])
 
 
 def _relationship(item: RelationshipOut) -> str:

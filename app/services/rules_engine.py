@@ -126,6 +126,41 @@ def class_features(class_name: str, level: int, subclass: str | None = None) -> 
 
 
 @dataclass(frozen=True)
+class FeatureUses:
+    """How often a feature can be used, and how many uses a Short Rest gives back."""
+
+    max: int
+    short_rest: int
+
+
+def feature_uses(
+    class_name: str, level: int, abilities: Mapping[str, int], features: Collection[str]
+) -> dict[str, FeatureUses]:
+    """The features among these with limited uses. A Long Rest gives back all of them.
+
+    Pools of points, such as Lay On Hands, count each point as a use.
+    """
+    _check_level(level)
+    held = {_USES.sub("", feature) for feature in features}
+    found = {}
+    for name, entry in CLASSES[class_name].get("uses", {}).items():
+        if name not in held:
+            continue
+        if "ability" in entry:
+            count = max(1, ability_modifier(abilities[entry["ability"]]))
+        elif "per_level" in entry:
+            count = entry["per_level"] * level
+        else:
+            reached = [uses for start, uses in entry["levels"].items() if level >= int(start)]
+            count = max(reached, default=0)
+        if count:
+            reached_level = level >= entry.get("short_rest_level", 1)
+            regained = entry.get("short_rest", 0) if reached_level else 0
+            found[name] = FeatureUses(count, count if regained == "all" else regained)
+    return found
+
+
+@dataclass(frozen=True)
 class FeatOption:
     """The abilities a feat can still raise, by how much in total and up to which score."""
 

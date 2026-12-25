@@ -115,7 +115,7 @@ def test_character_form_has_every_field(client):
     names = set(re.findall(r'\sname="([\w-]+)"', html))
     # These are split over several fields, some of which are made by the script.
     split = {"abilities", "skill_proficiencies", "expertise", "save_proficiencies"}
-    split |= {"spell_slots_used"}
+    split |= {"spell_slots_used", "features_used"}
     fields = {*CharacterCreate.model_fields, *CharacterUpdate.model_fields} - split
     assert fields <= names
     for ability in ABILITIES:

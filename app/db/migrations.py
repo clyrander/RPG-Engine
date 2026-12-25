@@ -297,6 +297,15 @@ CAMPAIGN_MIGRATIONS: tuple[Migration, ...] = (
         ) STRICT
         """,
     ),
+    # Rests are turns, with the choices and Hit Dice rolls kept as JSON in rest.
+    (
+        """
+        ALTER TABLE turns ADD COLUMN kind TEXT NOT NULL DEFAULT 'play'
+        CHECK (kind IN ('play', 'short_rest', 'long_rest', 'ooc'))
+        """,
+        "ALTER TABLE turns ADD COLUMN rest TEXT",
+        "ALTER TABLE characters ADD COLUMN features_used TEXT NOT NULL DEFAULT '{}'",
+    ),
 )
 
 

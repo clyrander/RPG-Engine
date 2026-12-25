@@ -11,7 +11,7 @@ from collections.abc import Iterable, Mapping, Sequence
 
 from app.schemas.character import MAX_HP, MAX_XP, Character
 from app.schemas.llm import DiceCheck, LlmMessage
-from app.schemas.state import HpChange, SlotUse, StateChanges
+from app.schemas.state import FeatureUse, HpChange, SlotUse, StateChanges
 from app.services import character_service
 from app.services import rules_engine as rules
 from app.services.names import name_key
@@ -228,6 +228,25 @@ def _use_slot(character: Character, use: SlotUse) -> tuple[Character, str | None
     return character.model_copy(update={"spell_slots_used": counts}), None
 
 
+def _feature_key(name: str) -> str:
+    """Models often write a curly apostrophe, as in Monk’s Focus."""
+    return name_key(name.replace("’", "'"))
+
+
+def _use_feature(character: Character, use: FeatureUse) -> tuple[Character, str | None]:
+    """Features without limited uses are ignored, as there is nothing to count."""
+    for name, uses in character_service.feature_uses(character).items():
+        if _feature_key(name) != _feature_key(use.feature):
+            continue
+        used = character.features_used.get(name, 0)
+        left = max(0, uses.max - used)
+        if use.amount > left:
+            return character, f"{character.name} has {left or 'no'} {name} left"
+        counts = {**character.features_used, name: used + use.amount}
+        return character.model_copy(update={"features_used": counts}), None
+    return character, None
+
+
 def _award_xp(character: Character, award: int) -> tuple[Character, int]:
     gained = min(award, rules.max_xp_award(character.level), MAX_XP - character.xp)
     return character.model_copy(update={"xp": character.xp + gained}), gained
@@ -239,6 +258,7 @@ def apply_changes(conn: sqlite3.Connection, changes: StateChanges) -> list[str]:
     party, notes = dict(before), []
     steps = [(change, _change_hp) for change in changes.hp_changes]
     steps += [(use, _use_slot) for use in changes.spell_slots_used]
+    steps += [(use, _use_feature) for use in changes.features_used]
     for change, step in steps:
         key = name_key(change.character)
         if key in party:
