@@ -23,6 +23,7 @@ from app.schemas.world import (
     LandmarkOut,
     MapOut,
     Position,
+    PreviewHex,
     Realm,
     RealmOut,
     Realms,
@@ -33,6 +34,7 @@ from app.schemas.world import (
     Source,
     World,
     WorldOut,
+    WorldPreview,
 )
 from app.services import relationship_service
 from app.services import world_generator as generator
@@ -46,6 +48,7 @@ START_MINUTES = 8 * 60
 START_ZONE = 8
 # Seeds tried for a start with the terrain the player wants.
 MAX_SEEDS = 60
+PREVIEW_RADIUS = 5
 # Put before a name that is already in use.
 NAME_WORDS = ("New", "Far", "Lesser", "Upper", "Lower")
 
@@ -284,20 +287,60 @@ def _new_seed() -> int:
     return secrets.randbelow(generator.MAX_SEED + 1)
 
 
-def set_up(conn: sqlite3.Connection, *, terrain: str | None = None, replace: bool = False) -> None:
+def _start_in(seed: int, terrain: str | None) -> Hex:
+    """Where a campaign starts in the world of a seed the player chose."""
+    start = generator.find_start(seed, terrain)
+    if start is None:
+        wanted = terrain or "good starting place"
+        raise Conflict(f"This seed has no {wanted} near its middle. Try another seed or terrain")
+    return start
+
+
+def _find_world(seed: int, terrain: str | None) -> tuple[int, Hex]:
+    """A seed with the wanted start, trying this one first. Not every world has every
+    terrain near its origin."""
+    for _ in range(MAX_SEEDS):
+        start = generator.find_start(seed, terrain)
+        if start is not None:
+            return seed, start
+        seed = _new_seed()
+    raise Conflict("No world with that starting terrain was found; try again")
+
+
+def preview(*, terrain: str | None = None, seed: int | None = None) -> WorldPreview:
+    """The land around the start of a world, which set_up() makes from the same seed and
+    terrain. Nothing is stored, and what there is to find is not revealed."""
+    if seed is None:
+        seed, start = _find_world(_new_seed(), terrain)
+    else:
+        start = _start_in(seed, terrain)
+    return WorldPreview(
+        seed=seed,
+        position=Position(q=start[0], r=start[1]),
+        terrain=generator.terrain_at(seed, start),
+        hexes=[
+            PreviewHex(q=place[0], r=place[1], terrain=generator.terrain_at(seed, place))
+            for place in in_range(start, PREVIEW_RADIUS)
+        ],
+    )
+
+
+def set_up(
+    conn: sqlite3.Connection,
+    *,
+    terrain: str | None = None,
+    seed: int | None = None,
+    replace: bool = False,
+) -> None:
     """Start a new world, with the party in a settlement and the area around it known."""
     old, was_set_up = read_world(conn), _is_set_up(conn)
     if was_set_up and not replace:
         raise Conflict("This campaign already has a world")
-    # Not every world has every terrain near its origin.
-    seed = _new_seed() if old is None or was_set_up else old.seed
-    for _ in range(MAX_SEEDS):
-        start = generator.find_start(seed, terrain)
-        if start is not None:
-            break
-        seed = _new_seed()
+    if seed is None:
+        first = _new_seed() if old is None or was_set_up else old.seed
+        seed, start = _find_world(first, terrain)
     else:
-        raise Conflict("No world with that starting terrain was found; try again")
+        start = _start_in(seed, terrain)
 
     for table in ("world_hexes", "world_landmarks", "world_realms", "world_events", "world"):
         conn.execute(f"DELETE FROM {table}")

@@ -25,7 +25,7 @@ from app.db.campaign_db import (
 )
 from app.db.connection import open_db, transaction, utc_now
 from app.errors import NotFound, TurnInProgress
-from app.services import world_service
+from app.services import character_service, world_service
 
 SLUG_MAX_LENGTH = 63
 # Letters that Unicode decomposition does not reduce to ASCII.
@@ -162,13 +162,18 @@ def create(
     mature: bool,
     world: bool,
     start_terrain: str | None,
+    seed: int | None,
+    characters: list[dict[str, Any]],
 ) -> dict[str, Any]:
+    """Make a campaign with its world and party, or nothing if any of it is invalid."""
     with staging_dir(settings) as staging:
         staged = staging / "campaign"
         create_campaign_files(staged)
-        if world:
-            with open_db(staged / DB_FILENAME) as db, transaction(db):
-                world_service.set_up(db, terrain=start_terrain)
+        with open_db(staged / DB_FILENAME) as db, transaction(db):
+            if world:
+                world_service.set_up(db, terrain=start_terrain, seed=seed)
+            for choices in characters:
+                character_service.create(db, choices)
         return install(
             conn,
             settings,

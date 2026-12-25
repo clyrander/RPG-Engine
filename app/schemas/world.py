@@ -20,6 +20,7 @@ MAX_VIEW_RADIUS = 20
 Coordinate = Annotated[int, Field(ge=-MAX_COORDINATE, le=MAX_COORDINATE)]
 Minutes = Annotated[int, Field(ge=0, le=MAX_MINUTES)]
 Counter = Annotated[int, Field(ge=0, le=2**53)]
+Seed = Annotated[int, Field(ge=0, le=MAX_SEED)]
 Tension = Annotated[int, Field(ge=0, le=10)]
 StartTerrain = Literal[
     "coast", "grassland", "forest", "hills", "mountains", "swamp", "desert", "tundra"
@@ -95,7 +96,7 @@ class Rumor(BaseModel):
 class World(BaseModel):
     """The one row of the world table."""
 
-    seed: Annotated[int, Field(ge=0, le=MAX_SEED)]
+    seed: Seed
     generator_version: Literal[1]
     enabled: bool
     q: Coordinate
@@ -219,3 +220,18 @@ class WorldOut(BaseModel):
     is_set_up: bool
     # None while the world is off.
     map: MapOut | None
+
+
+class PreviewHex(BaseModel):
+    q: int
+    r: int
+    terrain: Terrain
+
+
+class WorldPreview(BaseModel):
+    """The land around the start of a world that has not been made."""
+
+    seed: int
+    position: Position
+    terrain: Terrain
+    hexes: list[PreviewHex]

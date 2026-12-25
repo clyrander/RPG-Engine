@@ -170,6 +170,12 @@ class CharacterCreate(StrictModel):
     trust_note: Note = ""
 
 
+class PartyMemberCreate(CharacterCreate):
+    """Someone who is in the party when a campaign is created."""
+
+    role: Literal["pc", "companion"] = "pc"
+
+
 class CharacterUpdate(StrictModel):
     """Partial update; read with exclude_unset, so the defaults are never stored.
 

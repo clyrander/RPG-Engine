@@ -16,7 +16,10 @@ from app.schemas.world import (
     PositionUpdate,
     RealmOut,
     RealmUpdate,
+    Seed,
+    StartTerrain,
     WorldOut,
+    WorldPreview,
     WorldSetup,
     WorldUpdate,
 )
@@ -27,6 +30,18 @@ router = APIRouter(
     tags=["world"],
     dependencies=[Depends(require_session)],
 )
+# Not below a campaign, as it is used before there is one.
+preview_router = APIRouter(
+    prefix="/api/world-preview", tags=["world"], dependencies=[Depends(require_session)]
+)
+
+
+@preview_router.get("")
+def preview_world(
+    terrain: StartTerrain | None = None, seed: Annotated[Seed | None, Query()] = None
+) -> WorldPreview:
+    """The land around the start of a world. Without a seed, a new one is chosen."""
+    return world_service.preview(terrain=terrain, seed=seed)
 
 
 @router.get("")

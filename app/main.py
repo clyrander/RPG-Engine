@@ -106,6 +106,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(characters.router)
     app.include_router(relationships.router)
     app.include_router(world.router)
+    app.include_router(world.preview_router)
     app.include_router(rules.router)
     app.include_router(settings_router.router)
     app.include_router(pages.router)

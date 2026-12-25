@@ -2,10 +2,14 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints
 
+from app.schemas.character import PartyMemberCreate
 from app.schemas.common import StrictModel
-from app.schemas.world import StartTerrain
+from app.schemas.world import Seed, StartTerrain
+
+# When a campaign is created. More characters can be added later.
+MAX_PARTY = 12
 
 DisplayName = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)
@@ -23,6 +27,11 @@ class CampaignCreate(StrictModel):
     # Whether to make a world, and where in it to start. None lets the app choose.
     world: bool = True
     start_terrain: StartTerrain | None = None
+    # From the preview. None lets the app choose here too.
+    seed: Seed | None = None
+    characters: Annotated[list[PartyMemberCreate], Field(max_length=MAX_PARTY)] = Field(
+        default_factory=list
+    )
 
 
 class CampaignUpdate(StrictModel):
