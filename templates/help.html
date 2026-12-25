@@ -1,0 +1,7 @@
+{# A ? button that explains a field; see help.js. Put it after the label, not inside it, as a
+   tap on a label goes to its field. Both go in an element with the class "field":
+   {% call help("seed", "Seed") %}The same seed always makes the same world.{% endcall %} #}
+{% macro help(id, title) -%}
+<button type="button" class="help" popovertarget="help-{{ id }}" aria-label="Help: {{ title }}">?</button>
+<div id="help-{{ id }}" class="help-text" popover>{{ caller() }}</div>
+{%- endmacro %}

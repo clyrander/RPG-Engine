@@ -5,6 +5,7 @@ from typing import get_args
 
 import pytest
 
+from app.routers.pages import templates
 from app.schemas.character import CharacterCreate, CharacterUpdate
 from app.schemas.settings import ImageProvider, SettingsUpdate
 from app.services.rules_engine import ABILITIES, CLASSES
@@ -43,7 +44,7 @@ def test_game_page_needs_a_session_and_a_campaign(client):
     # These must include every module that app.js loads.
     scripts = ("app", "api", "bubbles", "characterform", "characters", "coins", "dom")
     scripts += ("combat", "consent", "drawers", "images", "journal", "levelup", "relationships")
-    scripts += ("rules", "world")
+    scripts += ("hexmap", "rules", "world")
     for script in (f"{name}.js" for name in scripts):
         response = client.get(f"/static/js/{script}")
         assert response.status_code == 200
@@ -52,6 +53,46 @@ def test_game_page_needs_a_session_and_a_campaign(client):
             assert f'id="{element_id}"' in html, f"{script} needs #{element_id}"
     client.cookies.clear()
     assert location(client, "/play/veleria") == "/login"
+
+
+def load_modules(client, name, found):
+    """Collect a script and everything it imports, checking that the imports exist."""
+    if name in found:
+        return
+    response = client.get(f"/static/js/{name}")
+    assert response.status_code == 200, name
+    found[name] = response.text
+    for names, module in re.findall(r'import \{([^}]+)\} from "\./([\w.]+)"', response.text):
+        load_modules(client, module, found)
+        for item in filter(None, (part.strip() for part in names.split(","))):
+            exported = rf"export (?:async )?(?:function|const|class) {item}\b"
+            assert re.search(exported, found[module]), f"{name} needs {item} from {module}"
+
+
+@pytest.mark.parametrize(
+    ("path", "script"),
+    [("/", "campaigns.js"), ("/settings", "settings.js"), ("/play/veleria", "app.js")],
+)
+def test_scripts_find_their_imports_and_elements(client, path, script):
+    client.post("/api/campaigns", json={"display_name": "Veleria"})
+    html = client.get(path).text
+    assert f'src="/static/js/{script}"' in html
+    modules = {}
+    load_modules(client, script, modules)
+    for name, text in modules.items():
+        for element_id in re.findall(r'\$\("#([\w-]+)"\)', text):
+            assert f'id="{element_id}"' in html, f"{name} needs #{element_id}"
+
+
+def test_help_buttons_open_their_explanation():
+    source = (
+        '{% from "help.html" import help %}'
+        '{% call help("seed", "Seed") %}The same seed makes the same world.{% endcall %}'
+    )
+    html = templates.env.from_string(source).render()
+    assert 'type="button"' in html and 'aria-label="Help: Seed"' in html
+    assert 'popovertarget="help-seed"' in html
+    assert re.search(r'<div id="help-seed"[^>]* popover>The same seed makes', html)
 
 
 def test_character_form_has_every_field(client):

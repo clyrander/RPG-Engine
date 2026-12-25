@@ -141,6 +141,25 @@ button:disabled { opacity: .55; cursor: wait; }
 .danger { color: var(--danger); }
 :focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
 
+/* A field with a ? button beside it; see help.js, which sets the place of the text. */
+.field { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .5rem; }
+.help { width: 2.75rem; padding: 0; border-radius: 50%; color: var(--brass); font-weight: 600; }
+.help-text {
+  inset: auto;
+  width: max-content;
+  max-width: min(20rem, calc(100vw - 1rem));
+  max-height: calc(100dvh - 1rem);
+  margin: 0;
+  padding: .75rem 1rem;
+  overflow-y: auto;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--brass-soft);
+  border-radius: .5rem;
+  box-shadow: var(--shadow);
+  font-size: .875rem;
+}
+
 /* Game page: only the story scrolls, so the input bar is always visible. */
 .game {
   display: grid;

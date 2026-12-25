@@ -1,4 +1,5 @@
 import { api, handleSubmit, runAction, showMessage } from "./api.js";
+import { loadModels, showSavedKey, whileBusy } from "./providers.js";
 
 const status = document.querySelector("#status");
 const form = document.querySelector("#settings-form");
@@ -43,14 +44,12 @@ function showImageFields() {
   }
 }
 
-/** Show which keys are stored. The server never sends the keys themselves. */
+/** Show which keys are stored. */
 function renderKeys(settings) {
   saved = settings;
   for (const name of KEYS) {
-    const { configured, last_four: lastFour } = settings[name];
-    const ending = lastFour ? `, ends in ${lastFour}` : "";
-    form.elements[name].placeholder = configured ? `Saved${ending}` : "Not set";
-    form.querySelector(`[data-remove-key="${name}"]`).hidden = !configured;
+    showSavedKey(form.elements[name], settings[name]);
+    form.querySelector(`[data-remove-key="${name}"]`).hidden = !settings[name].configured;
   }
 }
 
@@ -87,25 +86,16 @@ for (const button of form.querySelectorAll("[data-remove-key]")) {
 }
 
 for (const button of form.querySelectorAll("[data-models]")) {
-  button.addEventListener("click", async () => {
+  button.addEventListener("click", () => {
     const role = button.dataset.models;
     const provider = form.elements[`${role}_provider`].value;
-    const label = button.textContent;
-    button.disabled = true;
-    button.textContent = "Loading…";
-    await run(async () => {
-      const list = role === "image" ? "image-models" : "models";
-      const { models } = await api("GET", `/api/settings/${list}?provider=${provider}`);
-      const options = models.map((model) => {
-        const option = document.createElement("option");
-        option.value = model;
-        return option;
-      });
-      form.querySelector(DATALISTS[role]).replaceChildren(...options);
-      showMessage(status, `Found ${models.length} models. Type in the model field to search them.`);
-    });
-    button.textContent = label;
-    button.disabled = false;
+    const datalist = form.querySelector(DATALISTS[role]);
+    run(() =>
+      whileBusy(button, "Loading…", async () => {
+        const count = await loadModels(datalist, provider, { images: role === "image" });
+        showMessage(status, `Found ${count} models. Type in the model field to search them.`);
+      }),
+    );
   });
 }
 

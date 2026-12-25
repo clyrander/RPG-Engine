@@ -74,23 +74,8 @@
 <dialog id="security-dialog">
   <div class="stack">
     <h2>Two-factor authentication</h2>
-    <form id="totp-start" class="stack" hidden>
-      <p>Two-factor authentication is off.</p>
-      <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
-      <button class="primary">Set up</button>
-    </form>
-    <form id="totp-confirm" class="stack" hidden>
-      <p>Scan this with your authenticator app, then enter the code it shows.</p>
-      <img id="totp-qr" alt="QR code for your authenticator app">
-      <p class="small">Manual key: <code id="totp-secret"></code></p>
-      <label>Code <input name="code" required inputmode="numeric" autocomplete="one-time-code"></label>
-      <button class="primary">Turn on</button>
-    </form>
-    <div id="totp-codes" class="stack" hidden>
-      <p>Two-factor authentication is on. Save these single-use recovery codes now. They are not shown again.</p>
-      <pre></pre>
-    </div>
-    <form id="totp-disable" class="stack" hidden>
+    {% include "totp_steps.html" %}
+    <form id="totp-disable" class="stack" data-totp hidden>
       <p>Two-factor authentication is on.</p>
       <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
       <label>Two-factor or recovery code <input name="code" required autocomplete="one-time-code"></label>

@@ -1,4 +1,6 @@
 import { api, handleSubmit, runAction, showMessage } from "./api.js";
+import { setUpImport } from "./importer.js";
+import { clearTotp, setUpTotp, showTotpStep } from "./totp.js";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const list = $("#campaign-list");
@@ -84,41 +86,17 @@ $("#new-button").addEventListener("click", () => openCampaignDialog());
 
 // --- Import -----------------------------------------------------------------
 
-$("#import-button").addEventListener("click", () => $("#import-file").click());
-$("#import-file").addEventListener("change", (event) => {
-  const [file] = event.target.files;
-  event.target.value = "";
-  if (!file) return;
-  run(async () => {
-    const button = $("#import-button");
-    button.disabled = true;
-    showMessage(status, `Importing ${file.name}…`);
-    try {
-      const campaign = await api("POST", "/api/campaigns/import", file);
-      await refresh();
-      const notice = campaign.mature_turned_off
-        ? " It had mature content on, which is now off. Turn it on again under Edit."
-        : "";
-      showMessage(status, `Imported "${campaign.display_name}" as ${campaign.slug}.${notice}`);
-    } finally {
-      button.disabled = false;
-    }
-  });
+setUpImport({
+  button: $("#import-button"),
+  input: $("#import-file"),
+  status,
+  onImported: refresh,
 });
 
 // --- Two-factor authentication ----------------------------------------------
 
-function showSecurityStep(id) {
-  for (const step of ["totp-start", "totp-confirm", "totp-codes", "totp-disable"]) {
-    $(`#${step}`).hidden = step !== id;
-  }
-}
-
 function clearSecurityDialog() {
-  for (const form of securityDialog.querySelectorAll("form")) form.reset();
-  $("#totp-qr").removeAttribute("src");
-  $("#totp-secret").textContent = "";
-  $("#totp-codes pre").textContent = "";
+  clearTotp();
   showMessage(securityError, "");
 }
 
@@ -126,24 +104,13 @@ $("#security-button").addEventListener("click", () =>
   run(async () => {
     const { totp_enabled: enabled } = await api("GET", "/api/auth/status");
     clearSecurityDialog();
-    showSecurityStep(enabled ? "totp-disable" : "totp-start");
+    showTotpStep(enabled ? "totp-disable" : "totp-start");
     securityDialog.showModal();
   }),
 );
 securityDialog.addEventListener("close", clearSecurityDialog);
 
-handleSubmit($("#totp-start"), securityError, async (values) => {
-  const { secret, qr_svg: qr } = await api("POST", "/api/auth/totp/setup", values);
-  $("#totp-qr").src = qr;
-  $("#totp-secret").textContent = secret;
-  showSecurityStep("totp-confirm");
-});
-
-handleSubmit($("#totp-confirm"), securityError, async (values) => {
-  const { recovery_codes: codes } = await api("POST", "/api/auth/totp/confirm", values);
-  $("#totp-codes pre").textContent = codes.join("\n");
-  showSecurityStep("totp-codes");
-});
+setUpTotp(securityError);
 
 handleSubmit($("#totp-disable"), securityError, async (values) => {
   await api("POST", "/api/auth/totp/disable", values);

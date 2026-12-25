@@ -1,0 +1,16 @@
+<form id="totp-start" class="stack" data-totp hidden>
+  <p>Two-factor authentication is off.</p>
+  <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
+  <button class="primary">Set up</button>
+</form>
+<form id="totp-confirm" class="stack" data-totp hidden>
+  <p>Scan this with your authenticator app, then enter the code it shows.</p>
+  <img id="totp-qr" alt="QR code for your authenticator app">
+  <p class="small">Manual key: <code id="totp-secret"></code></p>
+  <label>Code <input name="code" required inputmode="numeric" autocomplete="one-time-code"></label>
+  <button class="primary">Turn on</button>
+</form>
+<div id="totp-codes" class="stack" data-totp hidden>
+  <p>Two-factor authentication is on. Save these single-use recovery codes now. They are not shown again.</p>
+  <pre id="totp-code-list"></pre>
+</div>

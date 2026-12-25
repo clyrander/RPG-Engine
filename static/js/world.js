@@ -2,6 +2,7 @@
 
 import { api, handleSubmit, runAction, showMessage } from "./api.js";
 import { actions, button, element } from "./dom.js";
+import { fitMap, hexShape, keyOf, middle, svg } from "./hexmap.js";
 
 const $ = (selector) => document.querySelector(selector);
 const error = $("#drawer-error");
@@ -12,9 +13,6 @@ const realmForm = $("#realm-form");
 const setupForm = $("#world-setup");
 const run = (action) => runAction(error, action);
 
-const SVG = "http://www.w3.org/2000/svg";
-const SIZE = 22; // from the middle of a hex to a corner, in pixels
-const WIDTH = Math.sqrt(3) * SIZE;
 const MARKS = {
   town: "■", village: "▪", harbor: "⚓\uFE0E", castle: "♜", tower: "♖",
   temple: "✚", ruin: "∩", cave: "◖", camp: "▲", other: "●",
@@ -30,7 +28,6 @@ let editing = null; // the place in the form, or null for a new one
 let editingRealm = null;
 let shownPosition = ""; // where the party was when the map was last scrolled to it
 
-const keyOf = ({ q, r }) => `${q},${r}`;
 const capitalize = (text) => text[0].toUpperCase() + text.slice(1);
 
 function away({ distance, direction }) {
@@ -40,25 +37,6 @@ function away({ distance, direction }) {
 
 // --- The map ----------------------------------------------------------------
 
-function svg(tag, attributes = {}, text) {
-  const node = document.createElementNS(SVG, tag);
-  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-const middle = ({ q, r }) => [WIDTH * (q + r / 2), 1.5 * SIZE * r];
-
-function outline(x, y, size) {
-  const points = [];
-  for (let corner = 0; corner < 6; corner += 1) {
-    const angle = (Math.PI / 180) * (60 * corner - 30);
-    const [dx, dy] = [size * Math.cos(angle), size * Math.sin(angle)];
-    points.push(`${(x + dx).toFixed(1)},${(y + dy).toFixed(1)}`);
-  }
-  return points.join(" ");
-}
-
 function drawHex(hex, places) {
   const [x, y] = middle(hex);
   const here = keyOf(hex) === keyOf(world.map.position);
@@ -67,12 +45,11 @@ function drawHex(hex, places) {
   const node = svg("g", { "data-key": keyOf(hex), class: "hex" });
   node.classList.toggle("hex-seen", !hex.visited);
   node.append(svg("title", {}, label.filter(Boolean).join(" · ")));
-  const shape = svg("polygon", { points: outline(x, y, SIZE), "data-terrain": hex.terrain });
-  node.append(shape);
+  node.append(hexShape(hex, { "data-terrain": hex.terrain }));
   if (places.length > 0) {
     node.append(svg("text", { x, y: y + 5, class: "hex-mark" }, MARKS[places[0].kind]));
   }
-  if (here) node.append(svg("polygon", { points: outline(x, y, SIZE - 3), class: "hex-party" }));
+  if (here) node.append(hexShape(hex, { class: "hex-party" }, 3));
   return node;
 }
 
@@ -84,15 +61,7 @@ function drawMap() {
   }
   // Places heard of beyond the known hexes are only in the list.
   map.replaceChildren(...hexes.map((hex) => drawHex(hex, places.get(keyOf(hex)) ?? [])));
-
-  const spots = hexes.map(middle);
-  const [xs, ys] = [spots.map(([x]) => x), spots.map(([, y]) => y)];
-  const [left, top] = [Math.min(...xs) - WIDTH, Math.min(...ys) - 1.5 * SIZE];
-  const width = Math.max(...xs) + WIDTH - left;
-  const height = Math.max(...ys) + 1.5 * SIZE - top;
-  map.setAttribute("viewBox", `${left} ${top} ${width} ${height}`);
-  map.setAttribute("width", width);
-  map.setAttribute("height", height);
+  const { left, top } = fitMap(map, hexes);
 
   selected ??= position;
   // While hidden, the map has no size and cannot be scrolled.
