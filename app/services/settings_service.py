@@ -4,7 +4,7 @@ except in the connections made for the LLM and image clients."""
 from __future__ import annotations
 
 import sqlite3
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -36,6 +36,7 @@ in English that shows its most striking moment as a single picture.
 DEFAULTS = {
     "llm_provider": "openrouter",
     "llm_model": "",
+    "context_tokens": None,
     "prompt_translator_provider": "openrouter",
     "prompt_translator_model": "",
     "prompt_translator_instructions": TRANSLATOR_INSTRUCTIONS,
@@ -69,6 +70,8 @@ class LlmConnection:
     api_key: str | None = field(repr=False)
     # Whether a custom server is asked for JSON. OpenRouter always is.
     json_mode: bool = False
+    # Tokens the Dungeon Master's model has room for. None if the player has not said.
+    context: int | None = None
 
 
 @dataclass(frozen=True)
@@ -113,7 +116,9 @@ def read(conn: sqlite3.Connection) -> SettingsOut:
     )
 
 
-def update(conn: sqlite3.Connection, changes: dict[str, str | bool | None]) -> SettingsOut:
+def update(
+    conn: sqlite3.Connection, changes: dict[str, str | bool | int | None]
+) -> SettingsOut:
     changes = {
         name: None if name in BUILT_IN_TEXTS and value in ("", DEFAULTS[name]) else value
         for name, value in changes.items()
@@ -167,7 +172,8 @@ def _dungeon_master(stored: dict[str, str]) -> tuple[LlmConnection, str]:
         raise Conflict("Choose a Dungeon Master model in Settings first")
     connection = _connection(stored, stored.get("llm_provider", DEFAULTS["llm_provider"]))
     _require_openrouter_key(connection)
-    return connection, model
+    context = stored.get("context_tokens")
+    return replace(connection, context=int(context) if context else None), model
 
 
 def _llm_ready(stored: dict[str, str]) -> bool:

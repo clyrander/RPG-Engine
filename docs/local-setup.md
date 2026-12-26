@@ -53,6 +53,10 @@ For Docker, follow [Setup](setup.md#install). The included `docker-compose.yml` 
    summary and more. As a rough estimate, start with 16,384 tokens and use 32,768 for long
    campaigns or large parties. More context needs more memory.
 
+   Then enter the same number under **Settings → Dungeon Master → Context size**, so that the
+   app [fits its prompts](configuration.md#context-size) to it. That number does not change the
+   server: Ollama's `/v1` API has no way to set the context size.
+
    If you start Ollama yourself:
 
    ```sh
@@ -199,7 +203,8 @@ turn with the network disconnected. The pages load no fonts or scripts from othe
   Small models may break the format, and the turn's state changes are then
   [not saved](troubleshooting.md#the-llm-returns-broken-json).
 - **Generation options cannot be set in the app.** It sends no temperature, context size or
-  token limit. Set them in the LLM server.
+  token limit. Set them in the LLM server. **Context size** in Settings only tells the app
+  what the server is set to.
 - **Fixed timeouts.** The app waits 300 seconds for an LLM answer, and as long for ComfyUI.
 - **Answers are not streamed.** The text appears when the whole answer is ready.
 - **One custom LLM address.** The Dungeon Master and the prompt translator can use different

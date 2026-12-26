@@ -34,6 +34,7 @@ Playing a turn uses these services:
 |---|---|
 | `turn_service` | Runs the turn and stores the result |
 | `prompt_service` | Builds the prompts; no database or network access |
+| `context_budget` | Estimates tokens and fits prompts into the model's context |
 | `llm_service` | HTTP client for OpenAI-compatible APIs |
 | `llm_parser` | Turns the raw reply into messages and state changes |
 | `state_service` | Reads state, applies changes and player edits, takes and restores snapshots |
@@ -182,6 +183,14 @@ data/
   `SUMMARIZE_AT` characters or `SUMMARIZE_AT_TURNS`. It then adds the older ones to a new
   summary. **Consequence:** these limits must stay below `MAX_HISTORY` and `HISTORY_TURNS`,
   or turns would leave the prompt before they are in a summary.
+- With `context_tokens` set, `history_limit()` gives that history a quarter of the prompt, and
+  the limits in characters shrink with it, as does the `has_gap` check before planning.
+- `context_budget.fit()` then shrinks the parts of a prompt in a fixed order until it fits.
+  Rules are not parts, so they always stay, except that the secret notebook and its rules are
+  one part. **Consequence:** the notebook must stay ahead of the story in that order, or the
+  warning that a prompt is too large would tell its size.
+- If the notebook was left out, the turn does not move it on either.
+- A summary or plan that was cut off is thrown away, as its end is missing.
 - A summary belongs to the last turn it covers and is deleted with it, so undoing past that
   point brings back the one before.
 - It is dropped if its turn was undone or the player edited the old summary meanwhile. If
@@ -534,6 +543,11 @@ For a check by the party, the LLM names the character, the kind of check and the
 Python writes the text. There is one LLM call per turn, so the story is written before
 the result is calculated. (The secret plan and summaries are requests of their own.) If they disagree, the text says how the story told it. A check
 that cannot be read shows its own text or a placeholder, and still uses up a roll.
+
+A reply with the `finish_reason` `length` was cut off, which the player is told. Such warnings
+are kept in `turns.error` of the completed turn, and the API returns them as `note`. Only the
+estimated and counted total of a prompt is logged, never the size of a part or of a reply, as
+those would tell how much is in the secret notebook.
 
 A request is retried once after a failed connection or a 429, 500, 502 or 503. Timeouts
 are not retried, because the answer may already have been billed.

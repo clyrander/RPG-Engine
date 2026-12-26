@@ -11,6 +11,7 @@ from app.db.campaign_db import campaign_db_path
 from app.db.connection import open_db
 from app.errors import LlmError
 from app.services import (
+    context_budget,
     memory_service,
     notebook_service,
     plot_service,
@@ -174,6 +175,13 @@ def test_the_plan_waits_for_a_story_with_gaps(game, table, db, monkeypatch):
     assert len(game.plans) == 1
 
 
+def test_a_plan_that_is_cut_off_is_not_kept(game, table, db):
+    choice = {"message": {"content": json.dumps(PLAN)}, "finish_reason": "length"}
+    game.plan = httpx.Response(200, json={"choices": [choice]})
+    assert table()["note"] is None
+    assert len(game.plans) == 1 and notebook_service.read(db).main is None
+
+
 def test_plans_are_read_leniently():
     plan = json.loads(json.dumps(PLAN))
     plan["side_plots"].append("nonsense")
@@ -321,7 +329,8 @@ def test_snapshots_from_before_the_notebook_leave_it_alone(table, call, db):
 # --- Leaks -------------------------------------------------------------------
 
 
-def test_nothing_secret_reaches_the_player(game, table, call, db, monkeypatch):
+def test_nothing_secret_reaches_the_player(game, table, call, db, monkeypatch, caplog):
+    caplog.set_level("INFO")
     monkeypatch.setattr(memory_service, "SUMMARIZE_AT_TURNS", 4)
     monkeypatch.setattr(memory_service, "KEEP_RECENT_TURNS", 2)
     # A local server that is asked for JSON.
@@ -371,6 +380,35 @@ def test_nothing_secret_reaches_the_player(game, table, call, db, monkeypatch):
     assert SECRET not in json.dumps(image)
     # The test would prove nothing if the secrets were not there.
     assert SECRET in game.prompts[-1]
+
+    # The new log line has the total for the whole prompt and nothing else.
+    caplog.clear()
+    table()
+    (line,) = [m for m in caplog.messages if m.startswith("Prompt for")]
+    total = -(-len(game.prompts[-1].encode()) // context_budget.BYTES_PER_TOKEN)
+    assert line == (
+        f"Prompt for {game.slug}: about {total} tokens, and unknown by the provider's count"
+    )
+
+    # A reply that is cut off in the middle of the notebook.
+    text = '{"messages": [{"text": "Mist."}], "dm_notebook": {"x": "' + SECRET
+    choice = {"message": {"content": text}, "finish_reason": "length"}
+    late = [table(raw=httpx.Response(200, json={"choices": [choice]}))]
+    assert late[0]["note"] == turn_service.CUT_OFF
+
+    # A context too small for the notebook, which is then left alone too.
+    settings = game.client.patch("/api/settings", json={"context_tokens": 2048})
+    before = notebook_service.read(db)
+    next_day(db)
+    late.append(table(facts=[{"text": f"{SECRET} unseen"}]))
+    prompt = game.prompts[-1]
+    assert SECRET not in prompt and prompt_service.NOTEBOOK_RULES not in prompt
+    assert notebook_service.read(db) == before
+    assert "too small" in late[1]["note"]
+    for path in ("/state", "/turns", "/summary", "/log", "/log?format=json"):
+        late.append(game.client.get(f"/api/campaigns/{game.slug}{path}").text)
+    shown = json.dumps(late) + settings.text + caplog.text
+    assert SECRET not in shown and "notebook" not in shown.lower()
 
 
 @pytest.mark.parametrize("secrets", [None, [], "x", {"threat": 5, "facts": "x", "revealed": [-1]}])

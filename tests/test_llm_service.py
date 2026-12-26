@@ -123,6 +123,31 @@ def test_unexpected_replies_are_clean_errors(provider, reply):
     assert len(provider.requests) == 1
 
 
+@pytest.mark.parametrize(
+    ("reason", "usage", "expected"),
+    [
+        ("length", {"prompt_tokens": 12}, (True, 12)),
+        ("stop", {"prompt_tokens": 0}, (False, 0)),
+        (None, None, (False, None)),
+        (["length"], [12], (False, None)),
+        ("stop", {"prompt_tokens": "12"}, (False, None)),
+        ("stop", {"prompt_tokens": True}, (False, None)),
+    ],
+)
+def test_the_end_and_the_token_count_are_read(provider, reason, usage, expected):
+    choice = {"message": {"content": "Hi"}, "finish_reason": reason}
+    provider.reply = httpx.Response(200, json={"choices": [choice], "usage": usage})
+    reply = llm_service.chat(LOCAL, "m", MESSAGES)
+    assert (reply, reply.cut_off, reply.prompt_tokens) == ("Hi", *expected)
+
+
+def test_running_out_of_tokens_while_thinking_says_so(provider):
+    choice = {"message": {"content": ""}, "finish_reason": "length"}
+    provider.reply = httpx.Response(200, json={"choices": [choice]})
+    with pytest.raises(LlmError, match="ran out of tokens"):
+        llm_service.chat(LOCAL, "m", MESSAGES)
+
+
 def test_text_that_sqlite_cannot_store_is_replaced(provider):
     content = b'{"choices": [{"message": {"content": "a\\ud800b"}}]}'
     provider.reply = httpx.Response(200, content=content)

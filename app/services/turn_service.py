@@ -7,6 +7,7 @@ changes are saved together, so a failed turn leaves the campaign as it was.
 from __future__ import annotations
 
 import json
+import logging
 import secrets
 import sqlite3
 from collections.abc import Collection, Mapping
@@ -18,7 +19,7 @@ from app.config import Settings
 from app.db import global_db
 from app.db.campaign_db import campaign_db_path
 from app.db.connection import open_db, transaction, utc_now
-from app.errors import AppError, Conflict, NotFound
+from app.errors import AppError, Conflict, LlmError, NotFound
 from app.schemas.game import TurnOut, TurnPage
 from app.schemas.llm import AppMessage, ParsedReply
 from app.schemas.rest import Rest, RestRequest
@@ -26,6 +27,7 @@ from app.schemas.state import StateChanges
 from app.schemas.world import Position
 from app.services import (
     campaign_service,
+    context_budget,
     llm_service,
     notebook_service,
     party_service,
@@ -38,11 +40,22 @@ from app.services import (
     state_service,
 )
 from app.services.llm_parser import parse_reply
+from app.services.settings_service import LlmConnection
 
 DICE_POOL_SIZE = 10
 HISTORY_TURNS = 50
 INTERRUPTED = "This turn was interrupted before the Dungeon Master answered"
 UNEXPECTED = "Something went wrong while playing this turn; see the server log"
+CUT_OFF = (
+    "The model ran out of tokens, so this reply was cut off and may be incomplete. Check the "
+    "context size and any token limit in the LLM server, or try Regenerate."
+)
+CUT_OFF_UNREADABLE = (
+    "The model ran out of tokens, and what it had written could not be read. Check the "
+    "context size and any token limit in the LLM server"
+)
+
+logger = logging.getLogger(__name__)
 
 _dice_pool = TypeAdapter(
     Annotated[list[Annotated[int, Field(ge=1, le=20)]], Field(min_length=DICE_POOL_SIZE)]
@@ -89,6 +102,9 @@ def _to_turns(
         }
         if row["status"] == "pending" and not working:
             values |= {"status": "failed", "error": INTERRUPTED}
+        elif row["status"] == "complete":
+            # A completed turn has no error, so the column holds its note.
+            values |= {"note": row["error"], "error": None}
         turns.append(TurnOut(**values))
     return turns
 
@@ -253,7 +269,8 @@ def _complete(
     *,
     lead_id: int | None,
     was_in_combat: bool,
-    ooc: bool,
+    moves_notebook: bool,
+    note: str | None,
 ) -> None:
     with transaction(db):
         state_service.save_snapshot(db, turn_id)
@@ -262,7 +279,7 @@ def _complete(
         if rest is not None:
             results += rest_service.apply(db, rest)
         notes = state_service.apply_changes(db, turn_id, reply.changes, position)
-        if not ooc:
+        if moves_notebook:
             # Before the outcome is saved, or it would look like an edit by the player.
             notebook_service.advance(
                 db, turn_id, reply.notebook, lead_id=lead_id, was_in_combat=was_in_combat
@@ -294,11 +311,35 @@ def _complete(
         db.execute(
             """
             UPDATE turns
-            SET status = 'complete', parse_status = ?, raw_reply = ?, completed_at = ?
+            SET status = 'complete', parse_status = ?, raw_reply = ?, completed_at = ?, error = ?
             WHERE id = ?
             """,
-            (reply.status, raw, utc_now(), turn_id),
+            (reply.status, raw, utc_now(), note, turn_id),
         )
+
+
+def _ask(
+    connection: LlmConnection, model: str, slug: str, prompt: prompt_service.TurnPrompt
+) -> tuple[str, ParsedReply, str | None]:
+    """The raw reply, what it says, and a note for the player if something is wrong."""
+    raw = llm_service.chat(connection, model, prompt.messages)
+    # Only totals: a size for each part would tell how much is in the secret notebook.
+    logger.info(
+        "Prompt for %s: about %d tokens, and %s by the provider's count",
+        slug,
+        context_budget.estimate_tokens(prompt.messages),
+        "unknown" if raw.prompt_tokens is None else raw.prompt_tokens,
+    )
+    if prompt.warning:
+        logger.warning("%s: %s", slug, prompt.warning)
+    try:
+        reply = parse_reply(raw)
+    except LlmError as exc:
+        if raw.cut_off:
+            raise LlmError(CUT_OFF_UNREADABLE) from exc
+        raise
+    notes = [prompt.warning, CUT_OFF if raw.cut_off else None]
+    return raw, reply, " ".join(filter(None, notes)) or None
 
 
 def _play(
@@ -340,6 +381,9 @@ def _play(
         )
         lead = None
         rest_notes: list[str] = []
+        note = None
+        # Talking to the Dungeon Master leaves the plot alone.
+        moves_notebook = not ooc
         if rest is not None:
             state.characters, rest_notes = rest_service.rest_party(state.characters, rest)
         if is_quiet:
@@ -353,7 +397,8 @@ def _play(
                 # Asked about its plans, the Dungeon Master has nothing to give away.
                 state.notebook = None
             else:
-                size = sum(map(prompt_service.transcript_size, history))
+                context = connection.context
+                size = sum(prompt_service.transcript_size(turn, context) for turn in history)
                 state.notebook = plot_service.prepare(
                     db,
                     connection,
@@ -362,7 +407,8 @@ def _play(
                     state,
                     summary=summary["text"] if summary else None,
                     history=history,
-                    has_gap=len(history) == HISTORY_TURNS or size > prompt_service.MAX_HISTORY,
+                    has_gap=len(history) == HISTORY_TURNS
+                    or size > prompt_service.history_limit(context),
                     turns_played=played,
                 )
             if rest is None:
@@ -381,9 +427,11 @@ def _play(
                 turns_played=played,
                 rest=rest_notes,
                 ooc=ooc,
+                context=connection.context,
             )
-            raw = llm_service.chat(connection, model, prompt)
-            reply = parse_reply(raw)
+            # If it had to be left out, a threat must not move on unseen either.
+            moves_notebook = prompt.has_notebook
+            raw, reply, note = _ask(connection, model, campaign["slug"], prompt)
         # From the sheets the Dungeon Master saw, even if they were edited meanwhile.
         reply.messages = party_service.resolve_checks(reply.messages, state.characters, dice)
         if rest is not None:
@@ -402,7 +450,8 @@ def _play(
             rest,
             lead_id=lead.id if lead else None,
             was_in_combat=state.in_combat,
-            ooc=ooc,
+            moves_notebook=moves_notebook,
+            note=note,
         )
     except BaseException as exc:
         db.execute(

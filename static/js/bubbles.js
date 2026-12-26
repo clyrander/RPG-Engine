@@ -89,6 +89,7 @@ export function renderTurn(turn, onRetry) {
   section.append(...turn.messages.map((message) => RENDERERS[message.type](message)));
   const note = PARSE_NOTES[turn.parse_status];
   if (note) section.append(element("p", "muted small", note));
+  if (turn.note) section.append(element("p", "muted small", turn.note));
   if (turn.status === "pending") section.append(element("p", "loading", LOADING_TEXT));
   if (turn.status === "failed") section.append(renderFailure(turn, onRetry));
   return section;

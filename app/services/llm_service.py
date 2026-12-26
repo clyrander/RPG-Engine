@@ -31,6 +31,25 @@ RETRY_DELAY = 1
 MAX_RETRY_DELAY = 5
 
 
+class Reply(str):
+    """The text of a reply, and what the provider says about it.
+
+    The size of the reply itself is left out on purpose: that of a plan would tell how much
+    is in the secret notebook.
+    """
+
+    # The model ran out of tokens before it was done.
+    cut_off: bool = False
+    # The provider's own count for the whole prompt, if it gives one.
+    prompt_tokens: int | None = None
+
+
+def _prompt_tokens(data: dict[str, Any]) -> int | None:
+    usage = data.get("usage")
+    count = usage.get("prompt_tokens") if isinstance(usage, dict) else None
+    return count if type(count) is int and count >= 0 else None
+
+
 def _client(timeout: httpx.Timeout) -> httpx.Client:
     # Redirects stay off, so prompts and keys only go to the configured server.
     return httpx.Client(timeout=timeout, follow_redirects=False)
@@ -109,7 +128,7 @@ def chat(
     *,
     json_mode: bool = True,
     timeout: httpx.Timeout = CHAT_TIMEOUT,
-) -> str:
+) -> Reply:
     """Return the raw text of the model's reply."""
     body: dict[str, Any] = {"model": model, "messages": messages, "stream": False}
     if json_mode and (connection.provider == "openrouter" or connection.json_mode):
@@ -120,13 +139,22 @@ def chat(
         connection, "POST", "/chat/completions", timeout=timeout, body=body, retry=True
     )
     try:
-        content = response.json()["choices"][0]["message"]["content"]
-    except (ValueError, LookupError, TypeError) as exc:
+        data = response.json()
+        choice = data["choices"][0]
+        content = choice["message"]["content"]
+        cut_off = choice.get("finish_reason") == "length"
+    except (ValueError, LookupError, TypeError, AttributeError) as exc:
         raise LlmError("The LLM provider sent an unexpected reply") from exc
+    if cut_off:
+        logger.warning("A reply from the model %s was cut off, as it ran out of tokens", model)
     if not isinstance(content, str) or not content.strip():
+        if cut_off:
+            raise LlmError("The LLM ran out of tokens before it had written an answer")
         raise LlmError("The LLM sent an empty reply")
     # JSON can smuggle in lone surrogates, which SQLite cannot store.
-    return content.encode("utf-8", "replace").decode()
+    reply = Reply(content.encode("utf-8", "replace").decode())
+    reply.cut_off, reply.prompt_tokens = cut_off, _prompt_tokens(data)
+    return reply
 
 
 def check(connection: LlmConnection, model: str) -> None:

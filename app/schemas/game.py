@@ -85,6 +85,8 @@ class TurnOut(BaseModel):
     # None until answered, and for a rest without the Dungeon Master.
     parse_status: str | None
     error: str | None
+    # A warning about a completed turn, such as a reply that was cut off.
+    note: str | None = None
     created_at: str
     messages: list[MessageOut]
     image: TurnImageOut | None

@@ -48,8 +48,13 @@ def prepare(
     if notebook.main is not None or has_gap or turns_played < notebook.retry_at:
         return notebook
     try:
-        request = prompt_service.build_plan_prompt(campaign, state, history, summary=summary)
-        plan = parse_plan(llm_service.chat(connection, model, request))
+        request = prompt_service.build_plan_prompt(
+            campaign, state, history, summary=summary, context=connection.context
+        )
+        raw = llm_service.chat(connection, model, request)
+        if raw.cut_off:
+            raise LlmError("The plan was cut off")
+        plan = parse_plan(raw)
         if turns_played >= STORY_TURNS and not plan.established:
             raise LlmError("The plan did not build on the story")
         notebook = notebook_service.from_plan(plan, turns_played + 1)

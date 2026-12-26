@@ -42,21 +42,29 @@ _working: set[str] = set()
 _lock = threading.Lock()
 
 
-def _next_batch(db: sqlite3.Connection) -> tuple[str | None, list]:
+def _scaled(limit: int, context: int | None) -> int:
+    """A limit for the usual history, made smaller if the context has less room for it."""
+    return limit * prompt_service.history_limit(context) // prompt_service.MAX_HISTORY
+
+
+def _next_batch(
+    db: sqlite3.Connection, context: int | None = None
+) -> tuple[str | None, list]:
     """The current summary, and the turns to add to it. No turns if it is not time yet."""
     summary = turn_service.latest_summary(db)
     turns = turn_service.completed_turns(db, after=summary["turn_id"] if summary else 0)
-    sizes = [prompt_service.transcript_size(turn) for turn in turns]
-    if sum(sizes) < SUMMARIZE_AT and len(turns) < SUMMARIZE_AT_TURNS:
+    sizes = [prompt_service.transcript_size(turn, context) for turn in turns]
+    if sum(sizes) < _scaled(SUMMARIZE_AT, context) and len(turns) < SUMMARIZE_AT_TURNS:
         return None, []
     # The latest turns are kept word for word.
     recent, end = 0, len(turns)
-    while end > 0 and len(turns) - end < KEEP_RECENT_TURNS and recent < KEEP_RECENT:
+    keep, most = _scaled(KEEP_RECENT, context), _scaled(MAX_BATCH, context)
+    while end > 0 and len(turns) - end < KEEP_RECENT_TURNS and recent < keep:
         end -= 1
         recent += sizes[end]
     batch, used = [], 0
     for turn, size in zip(turns[:end], sizes[:end], strict=True):
-        if batch and used + size > MAX_BATCH:
+        if batch and used + size > most:
             break
         batch.append(turn)
         used += size
@@ -65,14 +73,19 @@ def _next_batch(db: sqlite3.Connection) -> tuple[str | None, list]:
 
 def _summarize_once(conn: sqlite3.Connection, settings: Settings, slug: str) -> bool:
     """Add one batch to the summary. Whether there was anything to add."""
+    connection, model = settings_service.get_dungeon_master(conn)
     with open_db(campaign_db_path(settings, slug)) as db:
-        earlier, batch = _next_batch(db)
+        earlier, batch = _next_batch(db, connection.context)
     if not batch:
         return False
-    connection, model = settings_service.get_dungeon_master(conn)
     campaign = campaign_service.require_campaign(conn, slug)
-    request = prompt_service.build_summary_prompt(campaign, earlier, batch)
+    request = prompt_service.build_summary_prompt(
+        campaign, earlier, batch, context=connection.context
+    )
     raw = llm_service.chat(connection, model, request, json_mode=False)
+    if raw.cut_off:
+        # The end is missing, which has the latest events.
+        raise LlmError("The summary was cut off")
     text = raw.rpartition("</think>")[2].strip()[:MAX_SUMMARY]
     if not text:
         raise LlmError("The LLM sent an empty summary")

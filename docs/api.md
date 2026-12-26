@@ -99,6 +99,9 @@ The paths in this section and the next two are below `/api/campaigns/{slug}`.
 id again never plays a completed turn twice, so a request can be repeated safely after a lost
 connection.
 
+A completed turn can have a `note`, a warning such as that the reply was cut off. `error` is only
+for failed turns.
+
 ### State
 
 | Method and path | Purpose |

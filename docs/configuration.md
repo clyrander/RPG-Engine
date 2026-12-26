@@ -90,6 +90,7 @@ work without the field.
 |---|---|---|---|
 | `llm_provider` | `openrouter` | `openrouter`, `custom` | Who runs the Dungeon Master. Ollama is `custom` |
 | `llm_model` | empty | Up to 200 characters | Needed for playing |
+| `context_tokens` | not set | 2,048 to 10,000,000, or `null` | [Context size](#context-size) of the Dungeon Master's model |
 | `openrouter_api_key` | none | Up to 512 visible ASCII characters | Needed for OpenRouter |
 | `custom_base_url` | empty | `http(s)` address without username or query | Needed for `custom`. `/v1` is added if there is no path |
 | `custom_api_key` | none | As above | Optional |
@@ -99,6 +100,24 @@ work without the field.
 | `prompt_translator_instructions` | built-in text | Up to 4,000 characters | How scenes become image prompts. Empty restores the default |
 
 The Dungeon Master's model also writes the summaries and the secret plan.
+
+### Context size
+
+`context_tokens` tells the app how much the model has room for. **It does not change the
+server**, as Ollama's `/v1` API has no way to set the context size, so it must match what the
+[server is set to](local-setup.md#2-set-up-the-llm). Without it, prompts are only held back by
+the [fixed limits](#fixed-limits), and a server with less room may cut off the rules unseen.
+
+With it, a quarter of the context, at most 4,096 tokens, is kept free for the reply. Tokens are
+estimated carefully, at three bytes each. If a turn does not fit, parts are left out in this
+order: the journal, places and rumors, character profiles, people met, relationships, the
+Dungeon Master's private preparations, quests, items, sheets other than the first, the summary
+and last the recent story. The format rules, the dice and your text always stay. If even they
+do not fit, the turn says so.
+
+Older turns are also summarized sooner, so that they are in the summary before they leave the
+prompt. Below about 8,192 tokens the rules take most of the room, and recent turns can be lost
+all the same. 16,384 or more is recommended.
 
 ### Images
 
@@ -147,6 +166,6 @@ These are constants in the code and cannot be configured.
 | Picture from ComfyUI, including its queue | 300 s | `app/services/image_service.py` |
 | Picture size | 32 MiB | `app/services/image_service.py` |
 | Wait for a database lock | 10 s | `app/db/connection.py` |
-| Recent story in the prompt | 50 turns or 24,000 characters | `turn_service.py`, `prompt_service.py` |
-| Summary starts at | 40 turns or 18,000 characters | `app/services/memory_service.py` |
+| Recent story in the prompt | 50 turns or 24,000 characters, less in a small [context](#context-size) | `turn_service.py`, `prompt_service.py` |
+| Summary starts at | 40 turns or 18,000 characters, less in a small context | `app/services/memory_service.py` |
 | Snapshots kept for Undo | 20 turns | `app/services/state_service.py` |

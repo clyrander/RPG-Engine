@@ -22,6 +22,8 @@ const FIELDS = [
   "comfyui_base_url",
   "comfyui_workflow",
 ];
+// Empty means not set.
+const NUMBERS = ["context_tokens"];
 const CHECKBOXES = ["ollama_unload", "custom_json_mode"];
 const KEYS = ["openrouter_api_key", "custom_api_key", "image_api_key"];
 // What the connection test depends on.
@@ -49,6 +51,7 @@ function renderKeys(settings) {
 
 function render(settings) {
   for (const name of FIELDS) form.elements[name].value = settings[name];
+  for (const name of NUMBERS) form.elements[name].value = settings[name] ?? "";
   for (const name of CHECKBOXES) form.elements[name].checked = settings[name];
   for (const name of KEYS) form.elements[name].value = "";
   renderKeys(settings);
@@ -59,6 +62,7 @@ handleSubmit(form, form.querySelector(".error"), async (values) => {
   showMessage(status, "");
   // An empty key field means "keep the saved key".
   for (const name of KEYS) if (!values[name]) delete values[name];
+  for (const name of NUMBERS) values[name] = values[name] ? Number(values[name]) : null;
   // A form leaves out checkboxes that are not checked.
   for (const name of CHECKBOXES) {
     const box = form.elements[name];

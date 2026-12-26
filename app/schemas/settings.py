@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
-from pydantic import AfterValidator, BaseModel, StringConstraints
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
 from app.schemas.common import StrictModel
 from app.services import comfyui_workflow
@@ -80,6 +80,9 @@ ApiKey = Annotated[
 ]
 
 
+ContextTokens = Annotated[int, Field(ge=2_048, le=10_000_000)]
+
+
 class SettingsUpdate(StrictModel):
     """Partial update; read with exclude_unset, so the defaults are never stored.
 
@@ -88,6 +91,8 @@ class SettingsUpdate(StrictModel):
 
     llm_provider: Provider = "openrouter"
     llm_model: ModelName = ""
+    # Null means unknown, and then prompts are not fitted to it.
+    context_tokens: ContextTokens | None = None
     prompt_translator_provider: Provider = "openrouter"
     prompt_translator_model: ModelName = ""
     # Empty restores the built-in text, here and for the workflow.
@@ -119,6 +124,8 @@ class ApiKeyStatus(BaseModel):
 class SettingsOut(BaseModel):
     llm_provider: Provider
     llm_model: str
+    # What the server is set to. The app cannot change it; see context_budget.
+    context_tokens: int | None
     prompt_translator_provider: Provider
     prompt_translator_model: str
     prompt_translator_instructions: str

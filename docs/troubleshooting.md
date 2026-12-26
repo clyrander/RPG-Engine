@@ -48,6 +48,8 @@ server's log.
 | "This reply was not in the expected format, so no changes were saved." | No usable JSON. The text is shown, but the reply changed nothing |
 | "The changes in this reply could not be read, so none were saved." | The messages were fine, but the state changes were not |
 | A failed turn: "a reply that could not be read" | Nothing in the reply could be shown safely |
+| "The model ran out of tokens" | The reply was cut off. Raise the context length or token limit in the LLM server |
+| "The context size in Settings was too small for this turn" | The rules did not fit. Raise the context length in the server, and then [in Settings](configuration.md#context-size) |
 
 What to do:
 
