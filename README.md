@@ -78,7 +78,7 @@ Developed and tested on Python 3.14. Needs SQLite 3.37 or newer, which normally 
 with Python.
 
 ```sh
-git clone <repository-url> rpg-engine
+git clone https://github.com/clyrander/RPG-Engine.git rpg-engine
 cd rpg-engine
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt

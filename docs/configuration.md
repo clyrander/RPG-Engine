@@ -6,7 +6,8 @@ There are two kinds of configuration:
 
 - **Environment variables** control the server. They are read once, at startup.
 - **Settings** control the LLM and images. They are changed in the app and stored in
-  `global.db`. There are no environment variables for them.
+  `global.db`, **including API keys, which are not encrypted**. There are no environment
+  variables for them.
 
 ## Environment variables
 
@@ -28,6 +29,7 @@ An invalid value stops the app from starting.
 
 The `Dockerfile` also sets `RPG_HOST=0.0.0.0`, `RPG_PORT=8000` and `RPG_DATA_DIR=/app/data`.
 Values in the Compose column that are not fixed can be changed in the shell or `.env`.
+The names say `MB`, as in the code, but the values are in MiB.
 
 ### `RPG_DATA_DIR`
 

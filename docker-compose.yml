@@ -4,6 +4,8 @@ name: rpg-engine
 
 services:
   rpg-engine:
+    # To use the prebuilt image, remove "build: ." and set image to
+    # ghcr.io/clyrander/rpg-engine:latest. See "Prebuilt images" in docs/setup.md.
     build: .
     image: rpg-engine:local
     restart: unless-stopped

@@ -151,6 +151,11 @@ connection.
 
 `llm_ready` only says that the needed settings are saved. Use `test-llm` to see if they work.
 
+`disabled` is a value of the setting `image_provider`, not a server with models, so
+`image-models?provider=disabled` answers `422 validation_error`. While the saved
+`image_provider` is `disabled`, making a picture or painting a portrait answers `409 conflict`,
+but models can still be listed for the other providers.
+
 ## How the frontend uses it
 
 FastAPI serves page shells without data: `/`, `/setup`, `/login`, `/settings`, `/campaigns/new`

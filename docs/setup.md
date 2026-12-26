@@ -7,14 +7,31 @@ To run from source instead, see the [quick start](../README.md#quick-start).
 
 ## Install
 
-You need Git and Docker with the Compose plugin.
+Build from source, or use the prebuilt image. The rest of this page assumes the first way.
+
+**Build from source.** You need Git and Docker with the Compose plugin.
 
 ```sh
-git clone <repository-url> rpg-engine
+git clone https://github.com/clyrander/RPG-Engine.git rpg-engine
 cd rpg-engine
 docker compose up -d --build
 docker compose logs rpg-engine
 ```
+
+**Or use the prebuilt image.** You need only Docker, and no copy of the repository:
+
+```sh
+docker run -d --name rpg-engine --restart unless-stopped \
+  -p 127.0.0.1:8000:8000 --add-host host.docker.internal:host-gateway \
+  -e RPG_COOKIE_SECURE=false -v rpg-engine-data:/app/data \
+  ghcr.io/clyrander/rpg-engine:latest
+docker logs rpg-engine
+```
+
+Both ways use the same volume, so never run them at the same time. See
+[Prebuilt images](#prebuilt-images) for versions and upgrades.
+
+Then:
 
 1. Find the line `Setup token:` in the log. The token changes at every start until the
    account exists, so use the latest one.
@@ -97,7 +114,8 @@ tmp/                 temporary files, emptied at startup
 ```
 
 Keep the whole folder on one local filesystem: campaigns are moved between `tmp/`,
-`campaigns/` and `trash/` by renaming.
+`campaigns/` and `trash/` by renaming. Everything in `tmp/` is deleted each time the app
+starts, so never keep files of your own there.
 
 `docker compose down` keeps the volume. **`docker compose down -v` deletes it**, and every
 campaign with it.
@@ -181,7 +199,24 @@ newer database, so going back requires the older data as well. See
 
 ## Prebuilt images
 
-The release workflow publishes images to GitHub Container Registry for each `v*` tag. To use
-one, remove `build: .` from `docker-compose.yml` and set `image:` to the published image with
-a fixed version. These pages describe the source tree they are in, which may be newer than
-the latest release.
+The release workflow publishes `ghcr.io/clyrander/rpg-engine` to GitHub Container Registry for
+each `v*` tag. `latest` is the newest release. Use a fixed version, such as `:1.1.2`, to choose
+yourself when to upgrade.
+
+These pages describe the source tree they are in, which may be newer than the latest release.
+An older image refuses data that a newer app has used, so do not switch from a source build to
+an image of an older version.
+
+To upgrade a container started with `docker run`, make a full backup, but use
+`docker stop rpg-engine` and `docker start rpg-engine` in place of the Compose commands. Then
+run the lines below, and the `docker run` command from [Install](#install) again. The data
+stays in the volume.
+
+```sh
+docker pull ghcr.io/clyrander/rpg-engine:latest
+docker rm -f rpg-engine
+```
+
+To use the image with Compose instead, remove `build: .` from `docker-compose.yml` and set
+`image:` to the published image. Start and upgrade it with `docker compose pull` and
+`docker compose up -d`, without `--build`.

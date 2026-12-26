@@ -58,7 +58,12 @@ What to do:
 3. Try a larger model, or one that is better at following instructions.
 4. Correct coins, items and sheets by hand if you want to keep the answer.
 
-This lists the latest results without showing any secrets. From source:
+The commands below list the latest results without showing any secrets.
+
+> The column `raw_reply` has the full reply, **which can include secret plot details**. The
+> example does not read it. Leave it out if you want to be surprised.
+
+From source:
 
 ```sh
 .venv/bin/python - data/campaigns/<slug>/campaign.db <<'EOF'
@@ -72,8 +77,7 @@ EOF
 
 With Docker, replace the first line with
 `docker compose exec -T rpg-engine python - data/campaigns/<slug>/campaign.db <<'EOF'`.
-[Statuses](architecture.md#reading-the-reply) are explained under Architecture. The column
-`raw_reply` has the full reply, **which can include secret plot details**.
+[Statuses](architecture.md#reading-the-reply) are explained under Architecture.
 
 ## The story forgets things, or has no secret plot
 

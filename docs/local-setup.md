@@ -179,7 +179,7 @@ model, set its provider to **Custom**, as OpenRouter is preselected.
 |---|---|
 | `curl http://localhost:8000/healthz` | `{"status":"ok"}` |
 | **Load model list** under Dungeon Master | Your Ollama models |
-| **Test connection** in the wizard | "It works. The model answered." |
+| **Test connection** (setup wizard only, not in Settings) | "It works. The model answered." |
 | **Load model list** under Scene images | Your checkpoints |
 | Play a turn | An answer without a note about its format |
 | **Illustrate** below the turn | A picture |
