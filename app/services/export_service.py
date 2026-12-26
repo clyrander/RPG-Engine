@@ -31,6 +31,7 @@ from app.services import (
     campaign_service,
     character_service,
     memory_service,
+    notebook_service,
     quest_service,
     relationship_service,
     scene_image_service,
@@ -272,8 +273,11 @@ def _check_story(path: Path) -> None:
         with open_db(path) as conn:
             quest_service.check_all(conn)
             memory_service.check_all(conn)
+            notebook_service.check_all(conn)
     except (ValueError, sqlite3.Error) as exc:
-        raise InvalidArchive("The campaign contains an invalid quest or summary") from exc
+        raise InvalidArchive(
+            "The campaign contains an invalid quest, summary or notebook"
+        ) from exc
 
 
 def _check_world(path: Path) -> None:

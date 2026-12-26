@@ -27,7 +27,9 @@ from app.schemas.world import Position
 from app.services import (
     campaign_service,
     llm_service,
+    notebook_service,
     party_service,
+    plot_service,
     prompt_service,
     relationship_service,
     rest_service,
@@ -248,6 +250,10 @@ def _complete(
     death_rolls: Mapping[int, int],
     position: Position | None,
     rest: Rest | None,
+    *,
+    lead_id: int | None,
+    was_in_combat: bool,
+    ooc: bool,
 ) -> None:
     with transaction(db):
         state_service.save_snapshot(db, turn_id)
@@ -256,6 +262,11 @@ def _complete(
         if rest is not None:
             results += rest_service.apply(db, rest)
         notes = state_service.apply_changes(db, turn_id, reply.changes, position)
+        if not ooc:
+            # Before the outcome is saved, or it would look like an edit by the player.
+            notebook_service.advance(
+                db, turn_id, reply.notebook, lead_id=lead_id, was_in_combat=was_in_combat
+            )
         state_service.save_outcome(db, turn_id)
         messages = [
             *map(_app_message, results),
@@ -327,6 +338,7 @@ def _play(
         state.characters, death_saves = party_service.make_death_saves(
             state.characters or [], death_rolls
         )
+        lead = None
         rest_notes: list[str] = []
         if rest is not None:
             state.characters, rest_notes = rest_service.rest_party(state.characters, rest)
@@ -335,15 +347,38 @@ def _play(
         else:
             summary = latest_summary(db)
             after = summary["turn_id"] if summary else 0
+            history = completed_turns(db, limit=HISTORY_TURNS, after=after)
+            played = relationship_service.turns_played(db)
+            if ooc:
+                # Asked about its plans, the Dungeon Master has nothing to give away.
+                state.notebook = None
+            else:
+                size = sum(map(prompt_service.transcript_size, history))
+                state.notebook = plot_service.prepare(
+                    db,
+                    connection,
+                    model,
+                    campaign,
+                    state,
+                    summary=summary["text"] if summary else None,
+                    history=history,
+                    has_gap=len(history) == HISTORY_TURNS or size > prompt_service.MAX_HISTORY,
+                    turns_played=played,
+                )
+            if rest is None:
+                lead = notebook_service.choose_lead(
+                    state.notebook, played + 1, in_combat=state.in_combat
+                )
             prompt = prompt_service.build_prompt(
                 campaign,
                 state,
-                completed_turns(db, limit=HISTORY_TURNS, after=after),
+                history,
+                lead=lead,
                 summary=summary["text"] if summary else None,
                 player_text=text,
                 dice_pool=dice,
                 death_saves=death_saves,
-                turns_played=relationship_service.turns_played(db),
+                turns_played=played,
                 rest=rest_notes,
                 ooc=ooc,
             )
@@ -357,7 +392,18 @@ def _play(
             reply.changes.travel = None
         if ooc and reply.changes.hours_passed is None:
             reply.changes.hours_passed = 0
-        _complete(db, turn_id, raw, reply, death_rolls, state.position, rest)
+        _complete(
+            db,
+            turn_id,
+            raw,
+            reply,
+            death_rolls,
+            state.position,
+            rest,
+            lead_id=lead.id if lead else None,
+            was_in_combat=state.in_combat,
+            ooc=ooc,
+        )
     except BaseException as exc:
         db.execute(
             "UPDATE turns SET status = 'failed', error = ? WHERE id = ?",

@@ -27,6 +27,7 @@ from app.schemas.state import CampaignState, ItemChange, NpcUpdate, StateChanges
 from app.schemas.world import Position
 from app.services import (
     character_service,
+    notebook_service,
     party_service,
     quest_service,
     relationship_service,
@@ -42,6 +43,8 @@ MAX_QUANTITY = 10**9
 STARTING_CP = 1500
 # Each snapshot holds every item, person and sheet, so old ones are dropped.
 SNAPSHOTS_KEPT = 20
+# Rolled back like any part, but never named to the player, who cannot edit it.
+NOTEBOOK = "notebook"
 # The parts of the state that are rolled back separately, as the player knows them.
 PART_NAMES = {
     "total_cp": "coins",
@@ -52,6 +55,7 @@ PART_NAMES = {
     "characters": "characters",
     "relationships": "relationships",
     "quests": "quests",
+    NOTEBOOK: "secrets",
     "position": "where the party is",
     "clock": "time",
     "landmarks": "places",
@@ -80,6 +84,7 @@ def _read_without_journal(conn: sqlite3.Connection) -> CampaignState:
         characters=character_service.read_all(conn),
         relationships=relationship_service.read_all(conn),
         quests=quest_service.read_all(conn),
+        notebook=notebook_service.read(conn),
         **world_service.read_parts(conn),
     )
 
@@ -428,9 +433,10 @@ def plan_rollback(conn: sqlite3.Connection, turn_id: int) -> Rollback:
 
     before = _load_snapshot(latest["state_before"])
     now = _read_without_journal(conn)
-    # A snapshot from before characters or quests existed says nothing about them, and one from
-    # another world, or from when there was none, says nothing about this one.
-    unknown = {part for part in ("characters", "quests") if getattr(before, part) is None}
+    # A snapshot from before characters, quests or the notebook existed says nothing about
+    # them, and one from another world, or from when there was none, nothing about this one.
+    added = ("characters", "quests", NOTEBOOK)
+    unknown = {part for part in added if getattr(before, part) is None}
     if before.world_seed is None or before.world_seed != now.world_seed:
         unknown |= WORLD_PARTS
     known = [part for part in PART_NAMES if part not in unknown]
@@ -438,7 +444,11 @@ def plan_rollback(conn: sqlite3.Connection, turn_id: int) -> Rollback:
         return Rollback(before, tuple(known), None)
     after = _load_snapshot(latest["state_after"])
     parts = [part for part in known if _comparable(before, part) != _comparable(after, part)]
-    edited = [part for part in parts if _comparable(after, part) != _comparable(now, part)]
+    edited = [
+        part
+        for part in parts
+        if part != NOTEBOOK and _comparable(after, part) != _comparable(now, part)
+    ]
     reworded = "SELECT 1 FROM messages WHERE turn_id = ? AND edited = 1"
     if conn.execute(reworded, (turn_id,)).fetchone():
         edited.append(EDITED_ANSWER)
@@ -533,6 +543,8 @@ def roll_back(conn: sqlite3.Connection, turn_id: int, *, discard_edits: bool = F
             relationship_service.replace_all(conn, before.relationships or [])
         if "quests" in plan.parts:
             quest_service.replace_all(conn, before.quests or [])
+        if NOTEBOOK in plan.parts:
+            notebook_service.write(conn, before.notebook)
         world_parts = WORLD_PARTS.intersection(plan.parts)
         world_service.restore(conn, world_parts, {p: getattr(before, p) for p in world_parts})
         _follow_renames(conn, plan, now)

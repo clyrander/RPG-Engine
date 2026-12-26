@@ -1,0 +1,149 @@
+# Configuration
+
+[Documentation](index.md) · [Setup](setup.md) · [Local setup](local-setup.md)
+
+There are two kinds of configuration:
+
+- **Environment variables** control the server. They are read once, at startup.
+- **Settings** control the LLM and images. They are changed in the app and stored in
+  `global.db`. There are no environment variables for them.
+
+## Environment variables
+
+Every variable is optional. An empty value counts as unset. The app reads `.env` in the project
+folder (beside the executable in a bundled build), and variables in the environment win.
+An invalid value stops the app from starting.
+
+| Variable | App default | `.env.example` | `docker-compose.yml` |
+|---|---|---|---|
+| `RPG_DATA_DIR` | `data` | `./data` | `/app/data`, fixed |
+| `RPG_HOST` | `127.0.0.1` | `127.0.0.1` | `0.0.0.0`, fixed |
+| `RPG_PORT` | `8000` | `8000` | `8000`, fixed |
+| `RPG_PUBLIC_ORIGIN` | `http://localhost:<RPG_PORT>` | `http://localhost:8000` | `http://localhost:8000` |
+| `RPG_COOKIE_SECURE` | `true` | `false` | `false` |
+| `RPG_TRUSTED_PROXIES` | empty | empty | empty |
+| `RPG_MAX_UPLOAD_MB` | `500` | `500` | `500` |
+| `RPG_MAX_UNCOMPRESSED_MB` | `2048` | `2048` | `2048` |
+| `RPG_MAX_IMPORT_FILES` | `5000` | `5000` | `5000` |
+
+The `Dockerfile` also sets `RPG_HOST=0.0.0.0`, `RPG_PORT=8000` and `RPG_DATA_DIR=/app/data`.
+Values in the Compose column that are not fixed can be changed in the shell or `.env`.
+
+### `RPG_DATA_DIR`
+
+Folder for databases, pictures, backups, trash and temporary files. A relative path starts at
+the project folder, or beside the executable in a bundled build. `~` is expanded. The app
+creates the folder and makes it readable by its owner only.
+
+### `RPG_HOST`
+
+Address to listen on. `127.0.0.1` accepts connections from the same computer only, and
+`0.0.0.0` from every IPv4 interface. Inside a container it must be `0.0.0.0`, unless the
+container uses host networking.
+
+### `RPG_PORT`
+
+Port to listen on, a positive integer. It also changes the default of `RPG_PUBLIC_ORIGIN`.
+
+### `RPG_PUBLIC_ORIGIN`
+
+The exact scheme, host and port in the browser's address bar, starting with `http://` or
+`https://` and without a path. Every request that changes something must have this `Origin`, or
+it is rejected with `403 bad_origin`. Only one origin is accepted, so `localhost` and
+`127.0.0.1` cannot both work.
+
+### `RPG_COOKIE_SECURE`
+
+`true`, `1`, `yes` or `on`; or `false`, `0`, `no` or `off`. With `true`, browsers keep the
+session cookie over HTTPS only. Use `false` for plain HTTP. Some browsers make an exception for
+`localhost`, but do not rely on it.
+
+### `RPG_TRUSTED_PROXIES`
+
+Comma-separated IP addresses or CIDR ranges, such as `172.18.0.2` or `172.18.0.0/16`.
+`X-Forwarded-For` is believed only from these. It decides which address failed sign-ins are
+counted for. If it is empty behind a proxy, all visitors share one limit. If it is too broad,
+visitors can avoid the limit.
+
+### `RPG_MAX_UPLOAD_MB`
+
+Largest campaign import, in MiB. A reverse proxy may have a lower limit of its own.
+
+### `RPG_MAX_UNCOMPRESSED_MB`
+
+Largest total size of an import once unpacked, in MiB.
+
+### `RPG_MAX_IMPORT_FILES`
+
+Most entries allowed in an imported zip, folders included.
+
+## Settings in the app
+
+These are the field names in [`/api/settings`](api.md#settings). "Needed for" says what does not
+work without the field.
+
+### Language models
+
+| Field | Default | Options | Effect and requirement |
+|---|---|---|---|
+| `llm_provider` | `openrouter` | `openrouter`, `custom` | Who runs the Dungeon Master. Ollama is `custom` |
+| `llm_model` | empty | Up to 200 characters | Needed for playing |
+| `openrouter_api_key` | none | Up to 512 visible ASCII characters | Needed for OpenRouter |
+| `custom_base_url` | empty | `http(s)` address without username or query | Needed for `custom`. `/v1` is added if there is no path |
+| `custom_api_key` | none | As above | Optional |
+| `prompt_translator_provider` | `openrouter` | `openrouter`, `custom` | Used only if the translator has a model |
+| `prompt_translator_model` | empty | Up to 200 characters | Empty uses the Dungeon Master's provider and model |
+| `prompt_translator_instructions` | built-in text | Up to 4,000 characters | How scenes become image prompts. Empty restores the default |
+
+The Dungeon Master's model also writes the summaries and the secret plan.
+
+### Images
+
+| Field | Default | Options | Effect and requirement |
+|---|---|---|---|
+| `image_provider` | `disabled` | `disabled`, `comfyui`, `openrouter`, `custom` | Who makes pictures |
+| `image_mode` | `manual` | `manual`, `automatic` | On request, or after every turn |
+| `image_model` | empty | Up to 200 characters | Needed, unless a ComfyUI workflow has no `%model%` |
+| `image_size` | empty | `<width>x<height>`, 3 or 4 digits each | Empty is `1216x832` for ComfyUI, and the server's choice for others |
+| `image_prompt_prefix` | empty | Up to 4,000 characters | Put before every prompt |
+| `image_negative_prompt` | built-in list | Up to 4,000 characters | ComfyUI only |
+| `comfyui_base_url` | empty | `http(s)` address | Needed for `comfyui` |
+| `comfyui_workflow` | built-in SDXL workflow | JSON in API format, up to 200,000 characters | Empty restores the default |
+| `image_base_url` | empty | `http(s)` address, with any `/v1` | Needed for `custom`. **`/v1` is not added** |
+| `image_api_key` | none | As above | Optional, for `custom` |
+| `ollama_unload` | `false` | `true`, `false` | Unload the custom provider's models before a picture is made by `comfyui` or `custom` |
+
+Portraits use the same settings but are square: 1024x1024, unless a non-ComfyUI provider has
+no size set.
+
+API keys are stored unencrypted in `global.db`. The API shows at most their last four
+characters. Changing the scheme, host or port of a custom address removes its key unless you
+send a new one.
+
+### ComfyUI workflow
+
+Export your workflow from ComfyUI with **Export (API)** and paste it under
+**Settings → Scene images → Workflow**. It must have `%prompt%` in a node's inputs, and a Save
+Image or Preview Image node. These placeholders are also filled in: `%negative_prompt%`,
+`%seed%`, `%width%`, `%height%` and `%model%`. Write them in quotes; numbers are inserted as
+numbers.
+
+## Fixed limits
+
+These are constants in the code and cannot be configured.
+
+| Limit | Value | Defined in |
+|---|---|---|
+| Request body, except imports | 1 MiB | `app/config.py` |
+| Import compression ratio, above 10 MiB | 200:1 | `app/config.py` |
+| Session length | 30 days | `app/config.py` |
+| Failed sign-ins | 5 per address in 15 minutes | `app/services/auth_service.py` |
+| LLM answer | 300 s | `app/services/llm_service.py` |
+| LLM connection test | 90 s | `app/services/llm_service.py` |
+| Connecting to an LLM or image server | 5 s | `llm_service.py`, `image_service.py` |
+| Picture from ComfyUI, including its queue | 300 s | `app/services/image_service.py` |
+| Picture size | 32 MiB | `app/services/image_service.py` |
+| Wait for a database lock | 10 s | `app/db/connection.py` |
+| Recent story in the prompt | 50 turns or 24,000 characters | `turn_service.py`, `prompt_service.py` |
+| Summary starts at | 40 turns or 18,000 characters | `app/services/memory_service.py` |
+| Snapshots kept for Undo | 20 turns | `app/services/state_service.py` |

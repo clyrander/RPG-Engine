@@ -95,7 +95,7 @@ data/
   `global.db`, protected by those permissions and masked by the API.
 - `campaign.db` holds `turns`, `messages`, `campaign_state` (coins, combat, ambience),
   `inventory_items`, `npcs`, `journal_entries`, `characters`, `scene_images`,
-  `relationships`, `relationship_events`, `quests`, `story_summaries`, `world` and the
+  `relationships`, `relationship_events`, `quests`, `story_summaries`, `dm_notebook`, `world` and the
   `world_*` tables. These tables
   are `STRICT`.
 - Items, NPCs and characters are matched by `name_key`, folded in Python because SQLite's
@@ -188,6 +188,41 @@ data/
   the LLM fails, the next turn tries again.
 - Quests are not part of the summary. The Dungeon Master reports `quest_updates` in each
   reply, and they are a part of the state like any other.
+
+## The secret notebook
+
+`dm_notebook` holds one JSON document with the main plot, side plots, threats and facts that
+the player does not know.
+
+| File | Responsibility |
+|---|---|
+| `schemas/notebook.py` | The notebook as stored, planned and updated by a reply |
+| `plot_service` | Asks the LLM for the plan, once per campaign |
+| `notebook_service` | Stores it, chooses leads and moves threats on |
+| `notebook_brief` | Describes what one turn may need of it |
+
+- The plan is made before the first turn in character, with a request of its own. It is saved
+  before that turn's snapshot, so undoing the turn keeps it. If it fails, the turn is played
+  without one, and the next try comes after `RETRY_TURNS` more turns.
+- In a campaign under way, the plan is made from the summary, the turns after it, quests, the
+  journal, people and relationships. What the story has settled becomes `established` facts.
+  After `STORY_TURNS` turns, a plan without any is refused. While turns are missing from both
+  the summary and the history, planning waits for the summary to catch up.
+- The main plot has no clock. A discovery only counts in order, one each turn.
+- The prompt has the truth, the next discovery, side plots taken on or offered, the active
+  threat's signs so far and facts about those in the scene. It never has the whole plan.
+- A lead is offered at most every `HOOK_PAUSE` turns, and each one `MAX_OFFERS` times. None is
+  offered in combat, during a rest or with `MAX_OPEN` side plots open.
+- One threat is active at a time. It takes at most one step a turn, by days of the world, or
+  by turns without a world. It stands still in combat.
+- Turns out of character neither see nor change the notebook.
+- **Consequence:** the notebook must never be added to a response model, a log or the prompts
+  for summaries and pictures. `tests/test_notebook.py` looks for a secret in all of them.
+- `dm_notebook` is the last key of a reply. If the reply cannot be read, everything from that
+  key on is cut before the rest is shown, and the turn fails if nothing is left.
+- It is a part of the state like any other for Undo, but never causes a warning, as the
+  player cannot have edited it.
+- That the story does not give secrets away is only an instruction to the Dungeon Master.
 
 ## Scene images
 
@@ -492,7 +527,7 @@ Unknown ambience, missing items and changes to characters without a sheet are ig
 
 For a check by the party, the LLM names the character, the kind of check and the DC, and
 Python writes the text. There is one LLM call per turn, so the story is written before
-the result is calculated. If they disagree, the text says how the story told it. A check
+the result is calculated. (The secret plan and summaries are requests of their own.) If they disagree, the text says how the story told it. A check
 that cannot be read shows its own text or a placeholder, and still uses up a roll.
 
 A request is retried once after a failed connection or a 429, 500, 502 or 503. Timeouts

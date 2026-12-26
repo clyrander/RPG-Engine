@@ -36,6 +36,8 @@ characters, coins, items and the journal.
   **Journal → People**
 - A world of its own for each campaign: a hex map that grows as you travel, realms with
   their quarrels, weather, and rumors that change as days pass. See it under **Map**
+- A secret notebook for the Dungeon Master, with a main plot, side plots, threats and hidden
+  facts. The main plot waits for you, while threats move on as days pass
 - An optional mature content setting per campaign, off by default
 - Edit coins and items yourself, and keep private notes the Dungeon Master never sees
 - A tavern look for phones and desktops, tinted by where the story takes place
@@ -59,7 +61,18 @@ Still to come:
 See the [roadmap](ROADMAP.md) for the plan and
 [ARCHITECTURE.md](ARCHITECTURE.md) for how the app is built.
 
+## Documentation
+
+- [Overview](docs/index.md): start here for all pages
+- [Setup with Docker](docs/setup.md): install, volumes, backups and upgrades
+- [Local setup](docs/local-setup.md): everything on one computer with Ollama and ComfyUI
+- [Configuration](docs/configuration.md): every environment variable and setting
+- [Troubleshooting](docs/troubleshooting.md): common problems and what to check first
+
 ## Quick start
+
+With Docker, run `docker compose up -d --build` and follow [Setup](docs/setup.md). To run from
+source:
 
 Developed and tested on Python 3.14. Needs SQLite 3.37 or newer, which normally comes
 with Python.
@@ -99,6 +112,11 @@ party shares.
 Each turn sends the recent story and campaign state to your provider, which may charge
 for it. When the story has grown long, the app also asks the same model to summarize the
 older part, after a turn. An older campaign may need several such requests to catch up.
+
+Before the first turn, or the next one in an older campaign, the app also asks the model for
+a secret plot, so that turn takes longer. If that fails, you play on without one and the app
+tries again a few turns later. The secrets are never shown in the app, but they are in
+`campaign.db` and in exports: do not look there if you want to be surprised.
 
 ## Portraits, dice and sound
 

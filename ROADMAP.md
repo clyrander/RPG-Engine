@@ -29,6 +29,11 @@ The LLM tells the story.**
 - Portraits in full size, painted with fantasy light and a fitting background
 - Ollama models unloaded before a local server makes a picture
 
+## Added since v1.1
+
+- A secret notebook for the Dungeon Master: a main plot that waits for the player, side
+  plots, threats that move on by themselves, and hidden facts
+
 ## Post-v1.0 Roadmap
 
 These are plans, not promises, and there are no dates.
@@ -46,6 +51,8 @@ These are plans, not promises, and there are no dates.
   party is captured, blindfolded or lost in fog. This hides the player marker and pauses
   fog-of-war reveals until the party reorients itself, with optional map and compass
   navigation rules.
+
+- **Behind the screen:** read the plots and threats that are over, once a campaign has ended.
 
 ### Future: major features
 

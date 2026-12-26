@@ -351,6 +351,15 @@ CAMPAIGN_MIGRATIONS: tuple[Migration, ...] = (
         CHECK (romanceable IN (0, 1))
         """,
     ),
+    # The Dungeon Master's secrets, as JSON. The row is missing until a plan is tried.
+    (
+        """
+        CREATE TABLE dm_notebook (
+            id   INTEGER PRIMARY KEY CHECK (id = 1),
+            data TEXT NOT NULL
+        ) STRICT
+        """,
+    ),
 )
 
 

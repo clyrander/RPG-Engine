@@ -8,6 +8,7 @@ from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringCo
 
 from app.schemas.character import MAX_HP, Character
 from app.schemas.common import LlmModel, Name, Note
+from app.schemas.notebook import Notebook
 from app.schemas.quest import Quest, QuestUpdates
 from app.schemas.relationship import Relationship, RelationshipUpdates
 from app.schemas.world import Clock, Landmark, Position, Realms, Rumor
@@ -156,6 +157,8 @@ class CampaignState(BaseModel):
     relationships: list[Relationship] | None = None
     # None only in snapshots made before migration v10.
     quests: list[Quest] | None = None
+    # Secret: never shown to the player. None only in snapshots made before migration v15.
+    notebook: Notebook | None = None
     # The world. All None while it is off, and in snapshots made before migration v8. The
     # seed never changes, except when the player starts another world.
     world_seed: int | None = None

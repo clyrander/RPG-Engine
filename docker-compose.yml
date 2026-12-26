@@ -1,0 +1,47 @@
+# Runs the app on http://localhost:8000, reachable from this computer only.
+# See docs/setup.md, and docs/local-setup.md for Ollama and ComfyUI on the same computer.
+name: rpg-engine
+
+services:
+  rpg-engine:
+    build: .
+    image: rpg-engine:local
+    restart: unless-stopped
+    ports:
+      # Without 127.0.0.1, the whole network can reach the app.
+      - "127.0.0.1:8000:8000"
+    environment:
+      # Fixed, so that values for running without Docker in .env cannot break the container.
+      # 0.0.0.0 is inside the container; the port mapping above limits who can connect.
+      RPG_HOST: "0.0.0.0"
+      RPG_PORT: "8000"
+      RPG_DATA_DIR: /app/data
+      # Taken from the shell or .env if set there.
+      RPG_PUBLIC_ORIGIN: "${RPG_PUBLIC_ORIGIN:-http://localhost:8000}"
+      # false is for plain HTTP. Set it to true behind HTTPS.
+      RPG_COOKIE_SECURE: "${RPG_COOKIE_SECURE:-false}"
+      RPG_TRUSTED_PROXIES: "${RPG_TRUSTED_PROXIES:-}"
+      RPG_MAX_UPLOAD_MB: "${RPG_MAX_UPLOAD_MB:-500}"
+      RPG_MAX_UNCOMPRESSED_MB: "${RPG_MAX_UNCOMPRESSED_MB:-2048}"
+      RPG_MAX_IMPORT_FILES: "${RPG_MAX_IMPORT_FILES:-5000}"
+    extra_hosts:
+      # Lets the app reach Ollama and ComfyUI on this computer, also on Linux.
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - rpg-data:/app/data
+      # Your own ambient sounds, without rebuilding the image when they change.
+      # - ./static/audio:/app/static/audio:ro
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  rpg-data:
+    name: rpg-engine-data

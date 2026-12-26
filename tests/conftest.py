@@ -9,7 +9,8 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import create_app
-from app.services import image_service, llm_service
+from app.schemas.notebook import Notebook
+from app.services import image_service, llm_service, plot_service
 
 USERNAME = "calle"
 PASSWORD = "correct horse battery"
@@ -125,7 +126,14 @@ class Game:
 
 
 @pytest.fixture
-def game(client, provider):
+def planning(monkeypatch):
+    """Play without a secret plan, which takes a request of its own. Tests of the plan
+    override this fixture."""
+    monkeypatch.setattr(plot_service, "prepare", lambda *_, **__: Notebook())
+
+
+@pytest.fixture
+def game(client, provider, planning):
     body = {"display_name": "Veleria", "description": "A foggy harbour"}
     slug = client.post("/api/campaigns", json=body).json()["slug"]
     settings = {"llm_model": "some/model", "openrouter_api_key": "sk-test-key-12345"}

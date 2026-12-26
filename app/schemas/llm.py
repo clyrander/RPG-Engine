@@ -16,6 +16,7 @@ from pydantic import (
 from app.schemas.character import Ability
 from app.schemas.common import LlmModel, Name
 from app.schemas.dice import Dice
+from app.schemas.notebook import NotebookUpdate
 from app.schemas.state import StateChanges
 from app.services.names import name_key
 from app.services.rules_engine import SKILLS, RollMode
@@ -118,3 +119,4 @@ class ParsedReply(BaseModel):
     status: ParseStatus | None
     messages: list[LlmMessage]
     changes: StateChanges
+    notebook: NotebookUpdate = Field(default_factory=NotebookUpdate)

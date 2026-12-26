@@ -16,6 +16,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from app.errors import LlmError
 from app.schemas.llm import LlmMessage, ParsedReply
+from app.schemas.notebook import NotebookUpdate, StoryPlan
 from app.schemas.state import StateChanges
 
 # Bounds the work on long replies full of braces.
@@ -24,6 +25,10 @@ MAX_OBJECT_STARTS = 50
 # Matching whole strings first means commas inside them are left alone.
 STRING_OR_TRAILING_COMMA = re.compile(r'("(?:\\.|[^"\\])*")|,(?=\s*[}\]])', re.DOTALL)
 FENCED = re.compile(r"\A```[\w-]*[ \t]*\n(.*?)\n?```\Z", re.DOTALL)
+
+# A name that no story would use, so that it can be found in a reply that is not JSON.
+NOTEBOOK_KEY = "dm_notebook"
+SECRET_START = re.compile(rf"{NOTEBOOK_KEY}|<think>", re.IGNORECASE)
 
 # strict=False accepts line breaks inside strings, a common LLM mistake.
 _decoder = json.JSONDecoder(strict=False)
@@ -34,8 +39,8 @@ def _remove_trailing_commas(text: str) -> str:
     return STRING_OR_TRAILING_COMMA.sub(lambda match: match[1] or "", text)
 
 
-def _find_replies(text: str) -> Iterator[tuple[dict[str, Any], bool]]:
-    """Yield each object holding messages, and whether it had to be repaired."""
+def _find_objects(text: str, key: str) -> Iterator[tuple[dict[str, Any], bool]]:
+    """Yield each object holding a key, and whether it had to be repaired."""
     for start in islice(re.finditer(r"\{", text), MAX_OBJECT_STARTS):
         candidate = text[start.start() :]
         for repaired in (False, True):
@@ -45,7 +50,7 @@ def _find_replies(text: str) -> Iterator[tuple[dict[str, Any], bool]]:
                 value, _ = _decoder.raw_decode(candidate)
             except (ValueError, RecursionError):
                 continue
-            if "messages" in value:
+            if key in value:
                 yield value, repaired
             break
 
@@ -59,13 +64,33 @@ def _parse_messages(value: Any) -> list[LlmMessage]:
     return [message for message in messages if message.text or message.action or message.check]
 
 
+def _without_secrets(text: str) -> str:
+    """An unreadable reply up to the notebook or unfinished thoughts, as the player sees it."""
+    if not (secret := SECRET_START.search(text)):
+        return text
+    # What is left of the syntax around it, such as an opening brace, says nothing.
+    shown = text[: secret.start()].rstrip("{,\"'`\\ \t\r\n")
+    return re.sub(r"\A```[\w-]*\s*", "", shown)
+
+
+def parse_plan(raw: str) -> StoryPlan:
+    """Read the plan of a campaign. Errors never repeat any of it."""
+    text = raw.rpartition("</think>")[2]
+    for value, _ in _find_objects(text, "main"):
+        try:
+            return StoryPlan.model_validate(value)
+        except ValidationError:
+            continue
+    raise LlmError("The plan could not be read")
+
+
 def parse_reply(raw: str) -> ParsedReply:
     # Reasoning models may think out loud first, sometimes with draft JSON.
     text = raw.rpartition("</think>")[2].strip()
     if not text:
         raise LlmError("The LLM sent an empty reply")
 
-    for reply, repaired in _find_replies(text):
+    for reply, repaired in _find_objects(text, "messages"):
         messages = _parse_messages(reply["messages"])
         if not messages:
             continue
@@ -76,9 +101,14 @@ def parse_reply(raw: str) -> ParsedReply:
         except ValidationError:
             # Applying only the valid part could, say, take payment but give no item.
             status, changes = "state_rejected", StateChanges()
-        return ParsedReply(status=status, messages=messages, changes=changes)
+        secrets = reply.get(NOTEBOOK_KEY)
+        notebook = NotebookUpdate.model_validate(secrets if isinstance(secrets, dict) else {})
+        return ParsedReply(status=status, messages=messages, changes=changes, notebook=notebook)
 
     # The Dungeon Master was asked for JSON and has chosen prose. Artists.
+    text = _without_secrets(text)
+    if not text:
+        raise LlmError("The LLM sent a reply that could not be read")
     fenced = FENCED.match(text)
     shown = (fenced[1].strip() if fenced else "") or text
     return ParsedReply(
