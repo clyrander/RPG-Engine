@@ -15,11 +15,13 @@ from app.config import Settings
 from app.db.campaign_db import campaign_db_path
 from app.db.connection import open_db, utc_now
 from app.errors import AppError, LlmError, NotFound
+from app.schemas.game import TurnOut
 from app.schemas.memory import MAX_SUMMARY, SummaryOut
 from app.services import (
     campaign_service,
     llm_service,
     prompt_service,
+    relationship_service,
     settings_service,
     turn_service,
 )
@@ -71,16 +73,42 @@ def _next_batch(
     return summary["text"] if summary else None, batch
 
 
+def _moments(db: sqlite3.Connection, batch: list[TurnOut]) -> list[str]:
+    """The journal entries and lasting memories from these turns, oldest first.
+
+    Only what the player can see. Their private notes have no turn, so they are left out.
+    """
+    if not batch:
+        return []
+    # Turns in a batch follow each other, so their numbers do too.
+    first = relationship_service.number_of_turn(db, batch[0].id)
+    found: dict[int, list[str]] = {first + index: [] for index in range(len(batch))}
+    numbers = {turn.id: first + index for index, turn in enumerate(batch)}
+    for row in db.execute(
+        "SELECT turn_id, text FROM journal_entries WHERE turn_id BETWEEN ? AND ? ORDER BY id",
+        (batch[0].id, batch[-1].id),
+    ):
+        if row["turn_id"] in numbers:
+            found[numbers[row["turn_id"]]].append(row["text"])
+    for item in relationship_service.read_all(db):
+        for event in item.events:
+            if event.kind == "major" and event.turn_number in found:
+                toward = item.target or "the party"
+                found[event.turn_number].append(f"{item.name} toward {toward}: {event.text}")
+    return [text for texts in found.values() for text in texts]
+
+
 def _summarize_once(conn: sqlite3.Connection, settings: Settings, slug: str) -> bool:
     """Add one batch to the summary. Whether there was anything to add."""
     connection, model = settings_service.get_dungeon_master(conn)
     with open_db(campaign_db_path(settings, slug)) as db:
         earlier, batch = _next_batch(db, connection.context)
+        moments = _moments(db, batch)
     if not batch:
         return False
     campaign = campaign_service.require_campaign(conn, slug)
     request = prompt_service.build_summary_prompt(
-        campaign, earlier, batch, context=connection.context
+        campaign, earlier, batch, moments=moments, context=connection.context
     )
     options = settings_service.get_generation(conn, "summary")
     raw = llm_service.chat(connection, model, request, json_mode=False, options=options)

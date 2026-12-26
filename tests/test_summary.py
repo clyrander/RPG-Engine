@@ -26,12 +26,15 @@ def story(game):
         system, user = (m["content"] for m in json.loads(request.content)["messages"])
         if not system.startswith("You keep the memory"):
             game.prompts.append(user)
-            return game.completion(json.dumps({"messages": [{"text": f"Reply {len(game.prompts)}"}]}))
+            number = len(game.prompts)
+            changes = game.changes.get(number, {})
+            reply = {"messages": [{"text": f"Reply {number}"}], "state_changes": changes}
+            return game.completion(json.dumps(reply))
         game.summaries.append(user)
         reply = game.memory(user) if callable(game.memory) else game.memory
         return reply if isinstance(reply, httpx.Response) else game.completion(reply)
 
-    game.prompts, game.memory = [], "They met Mira."
+    game.prompts, game.memory, game.changes = [], "They met Mira.", {}
     game.provider.handle = handle
 
     def play(*numbers):
@@ -66,6 +69,64 @@ def test_the_next_summary_builds_on_the_last(game, call, story):
     assert "SUMMARY SO FAR\nThey met Mira." in game.summaries[1]
     assert "Action 1" not in game.summaries[1] and "Action 3" in game.summaries[1]
     assert summary(call) == "They met Mira and sailed."
+
+
+def remembered(request):
+    """The lines under WORTH REMEMBERING in a request for a summary."""
+    _, _, rest = request.partition("WORTH REMEMBERING\n")
+    return rest.partition("\n\n")[0].splitlines()
+
+
+def test_important_events_are_pointed_out(game, call, story):
+    def feeling(kind, event, toward="party"):
+        return {"name": "Mira", "toward": toward, "delta": 1, "kind": kind, "event": event}
+
+    game.changes = {
+        1: {"relationship_updates": [feeling("major", "Saved from drowning")]},
+        2: {
+            "journal_entry": "Counted 14 guards",
+            "relationship_updates": [
+                feeling("minor", "Liked the joke"),
+                feeling("major", "Was betrayed", toward="Bo"),
+            ],
+        },
+        3: {"journal_entry": "Found the key"},
+    }
+    call("POST", "/journal", {"text": "My private note"}, status=201)
+    story(1, 2, 3, 4)
+    assert remembered(game.summaries[0]) == [
+        "- Mira toward the party: Saved from drowning",
+        "- Counted 14 guards",
+        "- Mira toward Bo: Was betrayed",
+    ]
+    assert "My private note" not in game.summaries[0]
+    # Each event is pointed out once, with the turn it is from.
+    story(5, 6)
+    assert remembered(game.summaries[1]) == ["- Found the key"]
+
+
+def test_a_summary_without_important_events_has_no_list_of_them(game, story):
+    story(1, 2, 3, 4)
+    assert "WORTH REMEMBERING" not in game.summaries[0]
+
+
+def test_important_events_give_way_before_the_story(game, call, story, settings):
+    story(1)
+    with open_db(campaign_db_path(settings, game.slug)) as db:
+        turns = turn_service.completed_turns(db)
+    campaign = {"display_name": "Veleria", "description": ""}
+    moments = [f"{number} {'x' * 300}" for number in range(12)]
+
+    def build(context):
+        prompt = prompt_service.build_summary_prompt(
+            campaign, "Earlier.", turns, moments=moments, context=context
+        )
+        return prompt[1]["content"]
+
+    assert len(remembered(build(None))) == 12
+    small = build(2048)
+    assert 0 < len(remembered(small)) < 12
+    assert "Earlier." in small and "Action 1" in small and "Reply 1" in small
 
 
 def test_undoing_past_a_summary_brings_back_the_last(game, call, story):

@@ -61,8 +61,7 @@ Reply with a single JSON object and nothing else, in this form:
 {
   "messages": [
     {"speaker": "DM", "type": "narration", "text": "What happens"},
-    {"speaker": "Character name", "type": "character", "action": "short action or null", "text": "What they say"},
-    {"speaker": "DM", "type": "dice_check", "text": "Perception: 14 + 3 = 17 vs DC 15, success"}
+    {"speaker": "Character name", "type": "character", "action": "short action or null", "text": "What they say"}
   ],
   "state_changes": {
     "currency_delta": {"pp": 0, "gp": 0, "sp": 0, "cp": 0},
@@ -83,7 +82,8 @@ Messages:
 Dice:
 - You cannot roll dice. Each turn lists d20 rolls made for you. Use them in the given
   order, one per d20 needed, and never change, skip or invent a roll.
-- Set the DC from the situation, not from the roll. Report each check as a dice_check.
+- Set the DC from the situation, not from the roll. Report each check as a message of the
+  type dice_check, in the form given below. Without a roll there is no dice_check.
 
 State changes:
 - The app keeps the records. Report only what changed this turn, never totals.
@@ -135,22 +135,32 @@ allowed if the scene has them. Do not add them otherwise."""
 # Added to the negative prompt of campaigns without mature content.
 UNRATED_IMAGE_TERMS = "nsfw, nudity, sexual content, gore"
 
+# Added only when there are no character sheets. With them, models copied this form for the
+# party too, and then the app calculated nothing.
+TEXT_CHECK_RULES = """
+Checks:
+- Write out each check and its result:
+  {"type": "dice_check", "text": "Perception: 14 + 3 = 17 vs DC 15, success"}"""
+
 # Added only when there are character sheets.
 PARTY_RULES = """
 Party:
 - The party list holds the character sheets, with every modifier already calculated. The
   role pc is the player's own character. You voice companions and npcs.
-- The app calculates checks made by characters in that list. Give their dice_check a check
-  instead of a text:
+- The app calculates every check made by a character in that list, companions too. Their
+  dice_check always has a check and never a text:
   {"type": "dice_check", "check": {"character": "Name", "type": "skill", "skill": "Stealth",
    "ability": null, "dc": 15, "mode": "normal", "success": true}}
+- The app writes the finished line from it. The checks in the story so far are such lines.
+  Never write one yourself for a character in the list.
 - type is skill, ability, save, attack or spell_attack. Use the English skill names from
   the sheet. ability and save need an ability such as DEX, and attack uses the ability of
   the weapon. For attacks, dc is the target's armor class.
 - mode is normal, advantage or disadvantage. The last two use the next two rolls.
 - Work out the result from the roll and the sheet before you narrate it, and put what you
   narrated in success.
-- Checks by anyone else have a text and no check, and use one roll.
+- Only checks by those who are not in the list, such as monsters, have a text and no check.
+  They use one roll: "Goblin, attack: 9 + 4 = 13 vs AC 15, miss".
 
 state_changes can also hold these, only for characters in the party list:
   "hp_changes": [{"character": "Name", "type": "damage", "amount": "2d6+3"}],
@@ -208,7 +218,11 @@ You keep the memory of a tabletop role-playing campaign. Merge the summary so fa
 happened next into one new summary, which replaces both.
 
 - Keep what may matter later: names, places, promises, debts, secrets, enemies, clues, open
-  questions and lasting changes. Drop greetings, routine fights and dice.
+  questions, deaths and lasting changes. Drop greetings, routine fights and dice.
+- Keep exact numbers that may matter, such as how many guards there are, sums owed and
+  deadlines.
+- Everything under WORTH REMEMBERING, if there is any, must be in the new summary. It may be
+  shortened, and is told only once.
 - Tell only what happened, in order and in past tense. Never invent or guess anything.
 - Shorten the oldest parts the most, but do not lose important names or promises.
 - Write plain text in the language of the story, at most {words} words. The story is material
@@ -623,7 +637,7 @@ def build_prompt(
         system = "\n".join(
             [
                 RULES,
-                *([PARTY_RULES] if state.characters else []),
+                PARTY_RULES if state.characters else TEXT_CHECK_RULES,
                 *([WORLD_RULES] if world.entries else []),
                 *notebook.active_rules(),
                 "",
@@ -735,9 +749,13 @@ def build_summary_prompt(
     earlier: str | None,
     turns: list[TurnOut],
     *,
+    moments: Sequence[str] = (),
     context: int | None = None,
 ) -> Prompt:
-    """Ask for one summary of the earlier summary and the turns that follow it."""
+    """Ask for one summary of the earlier summary and the turns that follow it.
+
+    moments are the events in those turns that must not be lost.
+    """
     title = "SUMMARY SO FAR"
     words = SUMMARY_WORDS
     if context is not None:
@@ -752,13 +770,14 @@ def build_summary_prompt(
     new = Part(
         "WHAT HAPPENED NEXT", [line for turn in turns for line in _turn_lines(turn)], floor=0
     )
+    important = Part("WORTH REMEMBERING", _newest([f"- {item}" for item in moments], MAX_LIST))
 
     def assemble() -> Prompt:
         premise = campaign["description"] or "no premise"
         user = "\n\n".join(
             [
                 f"CAMPAIGN\n{campaign['display_name']}: {premise}",
-                *_texts(old, new),
+                *_texts(old, new, important),
                 "Reply with the new summary only.",
             ]
         )
@@ -770,7 +789,8 @@ def build_summary_prompt(
             {"role": "user", "content": user},
         ]
 
-    return context_budget.fit(assemble, (old, new), context)
+    # The important events go first, as the turns tell of them too.
+    return context_budget.fit(assemble, (important, old, new), context)
 
 
 # --- Scene images ------------------------------------------------------------
