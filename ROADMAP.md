@@ -38,7 +38,7 @@ The LLM tells the story.**
 
 These are plans, not promises, and there are no dates.
 
-### Near-term: v1.1
+### Next up
 
 - **Combat HUD polish:** initiative order, whose turn it is, and marking the *Bloodied*.
   This includes tracking monsters, which have no sheets or hit points in the app yet.
