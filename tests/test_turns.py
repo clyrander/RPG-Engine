@@ -55,6 +55,25 @@ def test_turn_is_saved_with_messages_and_state(game, db):
     assert (before.total_cp, before.items, before.journal) == (0, [], [])
 
 
+def test_an_unaffordable_purchase_is_told_and_can_be_undone(game, db, call):
+    game.answer("A purse.", currency_delta={"gp": 2})
+    game.play()
+    before = state_service.read_state(db)
+    game.answer("Sold!", currency_delta={"gp": -5}, add_items=["Sword"])
+    turn = game.play("turn-0002").json()
+    note = "The party could not afford 5g: it only had 2g"
+    assert [message["text"] for message in turn["messages"]] == ["Sold!", note]
+    assert state_service.read_state(db).total_cp == 0
+
+    # The Dungeon Master sees it in the next turn.
+    game.answer("Fog.")
+    game.play("turn-0003")
+    assert note in game.prompt()
+    for turn_id in ("turn-0003", "turn-0002"):
+        call("POST", f"/turns/{turn_id}/undo", {}, status=204)
+    assert state_service.read_state(db) == before
+
+
 def test_resending_a_turn_applies_it_only_once(game, db):
     game.answer("Paid.", currency_delta={"gp": 5})
     first, second = game.play(), game.play()

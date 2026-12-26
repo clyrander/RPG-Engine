@@ -185,9 +185,14 @@ def _add_item(conn: sqlite3.Connection, item: ItemChange) -> None:
     )
 
 
-def _remove_item(conn: sqlite3.Connection, item: ItemChange) -> None:
-    """Remove up to the quantity held. Items the party lacks are ignored."""
+def _remove_item(conn: sqlite3.Connection, item: ItemChange) -> str | None:
+    """Remove up to the quantity held. Returns a line for the player if that is too little."""
     key = name_key(item.name)
+    held = conn.execute(
+        "SELECT name, quantity FROM inventory_items WHERE name_key = ?", (key,)
+    ).fetchone()
+    if held is None:
+        return f"The party has no {item.name}"
     conn.execute(
         "DELETE FROM inventory_items WHERE name_key = ? AND quantity <= ?",
         (key, item.quantity),
@@ -196,6 +201,9 @@ def _remove_item(conn: sqlite3.Connection, item: ItemChange) -> None:
         "UPDATE inventory_items SET quantity = quantity - ? WHERE name_key = ?",
         (item.quantity, key),
     )
+    if held["quantity"] < item.quantity:
+        return f"The party only had {held['quantity']} x {held['name']}, not {item.quantity}"
+    return None
 
 
 def _update_npc(conn: sqlite3.Connection, update: NpcUpdate) -> None:
@@ -220,9 +228,14 @@ def apply_changes(
     lines for the player, such as the damage rolled or the way travelled.
     """
     state = read_state(conn)
+    notes = []
+    delta_cp = changes.currency_delta.total_cp
+    if state.total_cp + delta_cp < 0:
+        cost, held = to_coins(-delta_cp).label, to_coins(state.total_cp).label
+        notes.append(f"The party could not afford {cost}: it only had {held}")
     _write_scalars(
         conn,
-        _clamp(state.total_cp + changes.currency_delta.total_cp, 0, MAX_TOTAL_CP),
+        _clamp(state.total_cp + delta_cp, 0, MAX_TOTAL_CP),
         state.in_combat if changes.in_combat is None else changes.in_combat,
         changes.ambience if changes.ambience in AMBIENCE_TRACKS else state.ambience,
     )
@@ -230,7 +243,8 @@ def apply_changes(
     for item in changes.add_items:
         _add_item(conn, item)
     for item in changes.remove_items:
-        _remove_item(conn, item)
+        if note := _remove_item(conn, item):
+            notes.append(note)
     for update in changes.npc_updates:
         _update_npc(conn, update)
     relationship_service.apply_updates(conn, turn_id, changes.relationship_updates)
@@ -239,7 +253,7 @@ def apply_changes(
             "INSERT INTO journal_entries (turn_id, text, created_at) VALUES (?, ?, ?)",
             (turn_id, changes.journal_entry, utc_now()),
         )
-    notes = party_service.apply_changes(conn, changes)
+    notes += party_service.apply_changes(conn, changes)
     notes += quest_service.apply_updates(conn, changes.quest_updates)
     return notes + world_travel.apply_changes(conn, turn_id, changes, seen_position)
 

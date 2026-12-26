@@ -100,6 +100,45 @@ def test_items_stack_and_are_removed(conn):
     assert held(conn) == {"Ångbåt": 3}
 
 
+@pytest.mark.parametrize(
+    ("changes", "expected"),
+    [
+        (
+            {"currency_delta": {"gp": -5}},
+            ["The party could not afford 5g: it only had 2g"],
+        ),
+        ({"remove_items": ["Lantern"]}, ["The party has no Lantern"]),
+        (
+            {"remove_items": [{"name": "arrow", "quantity": 5}]},
+            ["The party only had 3 x Arrow, not 5"],
+        ),
+        # The second one asks for what the first has used up.
+        (
+            {"remove_items": [{"name": "Arrow", "quantity": 3}, "Arrow"]},
+            ["The party has no Arrow"],
+        ),
+        # Exactly enough, and something gained and used in the same turn.
+        (
+            {
+                "currency_delta": {"gp": -2},
+                "add_items": ["Potion"],
+                "remove_items": ["Potion", {"name": "Arrow", "quantity": 3}],
+            },
+            [],
+        ),
+    ],
+)
+def test_the_player_is_told_what_the_party_lacked(conn, changes, expected):
+    turn_id = play(
+        conn, currency_delta={"gp": 2}, add_items=[{"name": "Arrow", "quantity": 3}]
+    )
+    with transaction(conn):
+        notes = state_service.apply_changes(
+            conn, turn_id, StateChanges.model_validate(changes)
+        )
+    assert notes == expected
+
+
 def test_names_match_across_unicode_forms():
     assert state_service.name_key("A\u030angbåt") == state_service.name_key("ångbåt")
 

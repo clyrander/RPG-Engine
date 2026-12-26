@@ -1,6 +1,6 @@
 # Architecture
 
-This file describes what is built: **Phases 0 to 9**, which make up v1.0. The
+This file describes what is built: **Phases 0 to 9** and what was added after them. The
 [roadmap](ROADMAP.md) sums up the phases and lists what is planned next.
 
 ## Principle
@@ -183,6 +183,10 @@ data/
   `SUMMARIZE_AT` characters or `SUMMARIZE_AT_TURNS`. It then adds the older ones to a new
   summary. **Consequence:** these limits must stay below `MAX_HISTORY` and `HISTORY_TURNS`,
   or turns would leave the prompt before they are in a summary.
+- The request for a summary also lists the Dungeon Master's journal entries and the major
+  relationship events from the turns it adds, so that they are not lost. In a small context
+  this list is cut first, as the turns tell of the same events. Notes by the player are never
+  in it. That the summary keeps them is only an instruction to the model.
 - With `context_tokens` set, `history_limit()` gives that history a quarter of the prompt, and
   the limits in characters shrink with it, as does the `has_gap` check before planning.
 - `context_budget.fit()` then shrinks the parts of a prompt in a fixed order until it fits.
@@ -520,7 +524,7 @@ the player does not know.
 
 The JSON format is defined by `app/schemas/llm.py` and `app/schemas/state.py`, and shown
 to the LLM in `prompt_service.RULES`. Change them together. `PARTY_RULES` and the sheets
-are added only when the campaign has characters.
+are added only when the campaign has characters, and `TEXT_CHECK_RULES` only when it has none.
 
 `turns.parse_status` records how the reply was read, and `raw_reply` keeps the original:
 
@@ -537,12 +541,19 @@ other changes.
 
 Values that are valid but impossible are limited: coins stop at 0, relationships at ±10,
 hit points between 0 and the maximum, and XP at half of what the level takes per turn.
-Unknown ambience, missing items and changes to characters without a sheet are ignored.
+Unknown ambience and changes to characters without a sheet are ignored. If the party lacks the
+coins or items a reply takes, a line in the turn says so, which the next prompt has too. The
+reply's other changes still apply, so an item that was not paid for is kept.
 
 For a check by the party, the LLM names the character, the kind of check and the DC, and
 Python writes the text. There is one LLM call per turn, so the story is written before
 the result is calculated. (The secret plan and summaries are requests of their own.) If they disagree, the text says how the story told it. A check
 that cannot be read shows its own text or a placeholder, and still uses up a roll.
+
+Some models write a party member's check as a finished text instead. It is shown as it is, and
+the app calculates nothing. The log then has a line starting with `unstructured_check`, with the
+number of such checks and the model. Only texts that start with a character's full name, or have
+them as the speaker, are found.
 
 A reply with the `finish_reason` `length` was cut off, which the player is told. Such warnings
 are kept in `turns.error` of the completed turn, and the API returns them as `note`. Only the

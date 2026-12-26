@@ -107,7 +107,8 @@ Never edit one that has shipped: imports compare the schema text exactly.
 7. Parse the reply and calculate the party's checks.
 8. In **one transaction**: save the state before, apply death saves and changes, move the
    notebook on, save the state after, store the messages and mark the turn `complete`.
-9. In the background, summarize older turns if there are enough of them.
+9. In the background, summarize older turns if there are enough of them. Journal entries and
+   major relationship events from those turns are pointed out to the LLM.
 
 If steps 4 to 8 fail, the turn becomes `failed` and its changes are not applied. A plan saved
 in step 5 is kept. A retry uses the same dice.
@@ -126,6 +127,8 @@ quiet rest calls no LLM. Only `POST /turns` starts step 9.
 - Damage and healing given as dice, such as `2d6+3`, are rolled by Python.
 - Death saves use rolls from the end of the pool, which are left out of the LLM's list.
 - Checks for anyone without a sheet, such as monsters, are the LLM's own text.
+- If the LLM writes a party member's check as text too, the app cannot calculate it. The server
+  log then has a line starting with `unstructured_check`.
 
 ### Reading the reply
 
@@ -140,7 +143,7 @@ is saved in `turns.parse_status`:
 | `raw_text` | The text as one message, with a note | None applied |
 
 An invalid relationship, quest or world update is left out by itself. Valid values are limited:
-coins stop at 0, for example.
+coins stop at 0, for example. The turn then says that the party lacked the coins or items.
 
 ## Undo and snapshots
 
