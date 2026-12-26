@@ -32,7 +32,7 @@ After changing `.env`, run `docker compose up -d`. `docker compose restart` does
 |---|---|
 | "could not be reached" | Is the server running? With Docker, use `host.docker.internal` instead of `localhost`. On Linux, Ollama must also listen beyond `127.0.0.1`, and the firewall must allow Docker's networks |
 | "did not find the model or address" | The model name must match the list exactly. The address should end in `/v1` |
-| "did not accept the request" | The server refused it. Turn off **Ask for JSON replies** in Settings if it is on, and read the LLM server's log |
+| "did not accept the request" | The server refused it. Turn off **Ask for JSON replies** in Settings if it is on, empty the [generation settings](configuration.md#generation-settings), and read the LLM server's log |
 | "took too long to answer" | The limit is 300 seconds. Use a smaller model, and check in `ollama ps` that it fits on the graphics card |
 | "sent an empty reply" | The model may have used all its tokens on reasoning. Try another model or more context |
 | "Choose a Dungeon Master model in Settings first" | The model is not saved |
@@ -48,7 +48,7 @@ server's log.
 | "This reply was not in the expected format, so no changes were saved." | No usable JSON. The text is shown, but the reply changed nothing |
 | "The changes in this reply could not be read, so none were saved." | The messages were fine, but the state changes were not |
 | A failed turn: "a reply that could not be read" | Nothing in the reply could be shown safely |
-| "The model ran out of tokens" | The reply was cut off. Raise the context length or token limit in the LLM server |
+| "The model ran out of tokens" | The reply was cut off. Raise **Max tokens** in the [generation settings](configuration.md#generation-settings) if it is set, or the context length or token limit in the LLM server |
 | "The context size in Settings was too small for this turn" | The rules did not fit. Raise the context length in the server, and then [in Settings](configuration.md#context-size) |
 
 What to do:

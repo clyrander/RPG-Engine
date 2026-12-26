@@ -101,6 +101,27 @@ work without the field.
 
 The Dungeon Master's model also writes the summaries and the secret plan.
 
+### Generation settings
+
+Each use of a language model can have its own settings, under **Settings → Dungeon Master →
+Generation settings**. The field names start with the use: `turn`, `plan`, `summary` or
+`image_prompt`, as in `turn_temperature`. `image_prompt` applies to the prompt translator,
+for scenes and portraits, whichever model it uses.
+
+| Field | Default | Options |
+|---|---|---|
+| `<use>_temperature` | not set | 0 to 2, or `null` |
+| `<use>_top_p` | not set | 0.01 to 1, or `null` |
+| `<use>_max_tokens` | not set | Whole number from 64 to 200,000, or `null` |
+
+What is not set is not sent, so the server's default applies. **Test connection** never sends
+them, so a server that rejects one only does so when it is used.
+
+`max_tokens` is the actual limit for a reply. [Context size](#context-size) only keeps room for
+one in the prompt, and neither changes the other. Set too low, turns are cut off, and plans and
+summaries are thrown away and tried again later, which may cost money. Reasoning often counts
+toward the limit too.
+
 ### Context size
 
 `context_tokens` tells the app how much the model has room for. **It does not change the

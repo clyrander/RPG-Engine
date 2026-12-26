@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass, field, replace
-from typing import Any
+from typing import Any, get_args
 from urllib.parse import urlsplit
 
 from app.db import global_db
@@ -13,6 +13,7 @@ from app.db.connection import transaction
 from app.errors import Conflict
 from app.schemas.settings import (
     ApiKeyStatus,
+    GenerationUse,
     ImageServer,
     Provider,
     SettingsOut,
@@ -33,10 +34,13 @@ in English that shows its most striking moment as a single picture.
 - For a portrait, always include fantasy lighting and a fitting environment behind the
   character, never a plain, dark or studio background.
 - Reply with the prompt only, without quotes, headings or explanations."""
+# Named as in the API of the LLM server. The settings have the use before the name.
+GENERATION_OPTIONS = ("temperature", "top_p", "max_tokens")
 DEFAULTS = {
     "llm_provider": "openrouter",
     "llm_model": "",
     "context_tokens": None,
+    **{f"{use}_{name}": None for use in get_args(GenerationUse) for name in GENERATION_OPTIONS},
     "prompt_translator_provider": "openrouter",
     "prompt_translator_model": "",
     "prompt_translator_instructions": TRANSLATOR_INSTRUCTIONS,
@@ -117,7 +121,7 @@ def read(conn: sqlite3.Connection) -> SettingsOut:
 
 
 def update(
-    conn: sqlite3.Connection, changes: dict[str, str | bool | int | None]
+    conn: sqlite3.Connection, changes: dict[str, str | bool | int | float | None]
 ) -> SettingsOut:
     changes = {
         name: None if name in BUILT_IN_TEXTS and value in ("", DEFAULTS[name]) else value
@@ -197,6 +201,14 @@ def get_prompt_translator(conn: sqlite3.Connection) -> tuple[LlmConnection, str,
     connection = get_connection(conn, settings.prompt_translator_provider)
     _require_openrouter_key(connection)
     return connection, settings.prompt_translator_model, instructions
+
+
+def get_generation(conn: sqlite3.Connection, use: GenerationUse) -> dict[str, float | int]:
+    """The generation settings the player has chosen for one use, by their names in the API."""
+    settings = read(conn)
+    values = {name: getattr(settings, f"{use}_{name}") for name in GENERATION_OPTIONS}
+    # Zero is a choice too.
+    return {name: value for name, value in values.items() if value is not None}
 
 
 def get_models_to_unload(conn: sqlite3.Connection) -> tuple[tuple[LlmConnection, str], ...]:

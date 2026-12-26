@@ -23,7 +23,21 @@ const FIELDS = [
   "comfyui_workflow",
 ];
 // Empty means not set.
-const NUMBERS = ["context_tokens"];
+const NUMBERS = [
+  "context_tokens",
+  "turn_temperature",
+  "turn_top_p",
+  "turn_max_tokens",
+  "plan_temperature",
+  "plan_top_p",
+  "plan_max_tokens",
+  "summary_temperature",
+  "summary_top_p",
+  "summary_max_tokens",
+  "image_prompt_temperature",
+  "image_prompt_top_p",
+  "image_prompt_max_tokens",
+];
 const CHECKBOXES = ["ollama_unload", "custom_json_mode"];
 const KEYS = ["openrouter_api_key", "custom_api_key", "image_api_key"];
 // What the connection test depends on.
@@ -77,6 +91,17 @@ handleSubmit(form, form.querySelector(".error"), async (values) => {
   showMessage(status, `Settings saved.${removed.join("")}`);
   status.scrollIntoView({ block: "nearest" });
 });
+
+// A browser cannot point at an invalid field in a closed section, so Save would seem dead.
+// The event does not bubble, so it is caught on its way down.
+form.addEventListener(
+  "invalid",
+  ({ target }) => {
+    const section = target.closest("details");
+    if (section) section.open = true;
+  },
+  true,
+);
 
 for (const button of form.querySelectorAll("[data-remove-key]")) {
   button.addEventListener("click", () => {

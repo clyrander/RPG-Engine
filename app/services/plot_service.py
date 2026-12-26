@@ -38,6 +38,7 @@ def prepare(
     history: list[TurnOut],
     has_gap: bool,
     turns_played: int,
+    options: dict[str, float | int],
 ) -> Notebook:
     """The notebook to play with, planned now if needed and possible.
 
@@ -51,7 +52,7 @@ def prepare(
         request = prompt_service.build_plan_prompt(
             campaign, state, history, summary=summary, context=connection.context
         )
-        raw = llm_service.chat(connection, model, request)
+        raw = llm_service.chat(connection, model, request, options=options)
         if raw.cut_off:
             raise LlmError("The plan was cut off")
         plan = parse_plan(raw)

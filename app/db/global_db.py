@@ -82,7 +82,7 @@ def read_settings(conn: sqlite3.Connection) -> dict[str, str]:
 
 
 def write_settings(
-    conn: sqlite3.Connection, changes: dict[str, str | bool | int | None]
+    conn: sqlite3.Connection, changes: dict[str, str | bool | int | float | None]
 ) -> None:
     """Store each value; None removes the setting. Numbers are kept as text, and booleans
     as "0" and "1"."""

@@ -202,9 +202,10 @@ turn with the network disconnected. The pages load no fonts or scripts from othe
   sends `response_format`, if your server accepts it.
   Small models may break the format, and the turn's state changes are then
   [not saved](troubleshooting.md#the-llm-returns-broken-json).
-- **Generation options cannot be set in the app.** It sends no temperature, context size or
-  token limit. Set them in the LLM server. **Context size** in Settings only tells the app
-  what the server is set to.
+- **The context size cannot be set in the app.** Set it in the LLM server. **Context size** in
+  Settings only tells the app what the server is set to. Temperature, Top P and a limit for
+  replies are sent if you fill in the
+  [generation settings](configuration.md#generation-settings).
 - **Fixed timeouts.** The app waits 300 seconds for an LLM answer, and as long for ComfyUI.
 - **Answers are not streamed.** The text appears when the whole answer is ready.
 - **One custom LLM address.** The Dungeon Master and the prompt translator can use different

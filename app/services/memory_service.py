@@ -82,7 +82,8 @@ def _summarize_once(conn: sqlite3.Connection, settings: Settings, slug: str) -> 
     request = prompt_service.build_summary_prompt(
         campaign, earlier, batch, context=connection.context
     )
-    raw = llm_service.chat(connection, model, request, json_mode=False)
+    options = settings_service.get_generation(conn, "summary")
+    raw = llm_service.chat(connection, model, request, json_mode=False, options=options)
     if raw.cut_off:
         # The end is missing, which has the latest events.
         raise LlmError("The summary was cut off")

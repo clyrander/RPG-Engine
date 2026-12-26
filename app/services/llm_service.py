@@ -128,9 +128,19 @@ def chat(
     *,
     json_mode: bool = True,
     timeout: httpx.Timeout = CHAT_TIMEOUT,
+    options: dict[str, float | int] | None = None,
 ) -> Reply:
-    """Return the raw text of the model's reply."""
-    body: dict[str, Any] = {"model": model, "messages": messages, "stream": False}
+    """Return the raw text of the model's reply.
+
+    options are from settings_service.get_generation(). What is not in them is not sent, so
+    the server's own defaults apply.
+    """
+    body: dict[str, Any] = {
+        "model": model,
+        "messages": messages,
+        "stream": False,
+        **(options or {}),
+    }
     if json_mode and (connection.provider == "openrouter" or connection.json_mode):
         # Some local servers reject this option, so there the player turns it on. The
         # parser copes without it.

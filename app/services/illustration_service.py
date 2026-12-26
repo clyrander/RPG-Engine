@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from app.config import Settings
 from app.db.campaign_db import campaign_db_path
@@ -61,11 +61,19 @@ class Painter:
     mature: bool
     # Ollama models to remove from memory once the prompt is written.
     unload: tuple[tuple[LlmConnection, str], ...] = ()
+    # For the prompt translator.
+    generation: dict[str, float | int] = field(default_factory=dict)
 
     def write_prompt(self, request: list[dict[str, str]]) -> str:
         try:
             prompt = clean_prompt(
-                llm_service.chat(self.translator, self.model, request, json_mode=False)
+                llm_service.chat(
+                    self.translator,
+                    self.model,
+                    request,
+                    json_mode=False,
+                    options=self.generation,
+                )
             )
             if not prompt:
                 raise LlmError("The LLM sent an empty reply")
@@ -94,7 +102,8 @@ def get_painter(conn: sqlite3.Connection, slug: str, *, square: str | None = Non
     if square and (options.size or server.provider == "comfyui"):
         options = replace(options, size=square)
     unload = settings_service.get_models_to_unload(conn)
-    return Painter(server, options, translator, model, instructions, mature, unload)
+    generation = settings_service.get_generation(conn, "image_prompt")
+    return Painter(server, options, translator, model, instructions, mature, unload, generation)
 
 
 def illustrate(

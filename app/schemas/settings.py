@@ -82,6 +82,13 @@ ApiKey = Annotated[
 
 ContextTokens = Annotated[int, Field(ge=2_048, le=10_000_000)]
 
+# What the LLM is asked for. Each use can have generation settings of its own.
+GenerationUse = Literal["turn", "plan", "summary", "image_prompt"]
+# Strict, so that true and "1" are not taken for numbers.
+Temperature = Annotated[float, Field(strict=True, ge=0, le=2, allow_inf_nan=False)]
+TopP = Annotated[float, Field(strict=True, ge=0.01, le=1, allow_inf_nan=False)]
+MaxTokens = Annotated[int, Field(strict=True, ge=64, le=200_000)]
+
 
 class SettingsUpdate(StrictModel):
     """Partial update; read with exclude_unset, so the defaults are never stored.
@@ -93,6 +100,19 @@ class SettingsUpdate(StrictModel):
     llm_model: ModelName = ""
     # Null means unknown, and then prompts are not fitted to it.
     context_tokens: ContextTokens | None = None
+    # Null leaves the choice to the server, and then nothing is sent.
+    turn_temperature: Temperature | None = None
+    turn_top_p: TopP | None = None
+    turn_max_tokens: MaxTokens | None = None
+    plan_temperature: Temperature | None = None
+    plan_top_p: TopP | None = None
+    plan_max_tokens: MaxTokens | None = None
+    summary_temperature: Temperature | None = None
+    summary_top_p: TopP | None = None
+    summary_max_tokens: MaxTokens | None = None
+    image_prompt_temperature: Temperature | None = None
+    image_prompt_top_p: TopP | None = None
+    image_prompt_max_tokens: MaxTokens | None = None
     prompt_translator_provider: Provider = "openrouter"
     prompt_translator_model: ModelName = ""
     # Empty restores the built-in text, here and for the workflow.
@@ -126,6 +146,19 @@ class SettingsOut(BaseModel):
     llm_model: str
     # What the server is set to. The app cannot change it; see context_budget.
     context_tokens: int | None
+    # Sent to the server if set; see settings_service.get_generation().
+    turn_temperature: float | None
+    turn_top_p: float | None
+    turn_max_tokens: int | None
+    plan_temperature: float | None
+    plan_top_p: float | None
+    plan_max_tokens: int | None
+    summary_temperature: float | None
+    summary_top_p: float | None
+    summary_max_tokens: int | None
+    image_prompt_temperature: float | None
+    image_prompt_top_p: float | None
+    image_prompt_max_tokens: int | None
     prompt_translator_provider: Provider
     prompt_translator_model: str
     prompt_translator_instructions: str

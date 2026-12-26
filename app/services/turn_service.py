@@ -48,11 +48,11 @@ INTERRUPTED = "This turn was interrupted before the Dungeon Master answered"
 UNEXPECTED = "Something went wrong while playing this turn; see the server log"
 CUT_OFF = (
     "The model ran out of tokens, so this reply was cut off and may be incomplete. Check the "
-    "context size and any token limit in the LLM server, or try Regenerate."
+    "context size and any token limit in Settings and in the LLM server, or try Regenerate."
 )
 CUT_OFF_UNREADABLE = (
     "The model ran out of tokens, and what it had written could not be read. Check the "
-    "context size and any token limit in the LLM server"
+    "context size and any token limit in Settings and in the LLM server"
 )
 
 logger = logging.getLogger(__name__)
@@ -319,10 +319,14 @@ def _complete(
 
 
 def _ask(
-    connection: LlmConnection, model: str, slug: str, prompt: prompt_service.TurnPrompt
+    connection: LlmConnection,
+    model: str,
+    slug: str,
+    prompt: prompt_service.TurnPrompt,
+    options: dict[str, float | int],
 ) -> tuple[str, ParsedReply, str | None]:
     """The raw reply, what it says, and a note for the player if something is wrong."""
-    raw = llm_service.chat(connection, model, prompt.messages)
+    raw = llm_service.chat(connection, model, prompt.messages, options=options)
     # Only totals: a size for each part would tell how much is in the secret notebook.
     logger.info(
         "Prompt for %s: about %d tokens, and %s by the provider's count",
@@ -410,6 +414,7 @@ def _play(
                     has_gap=len(history) == HISTORY_TURNS
                     or size > prompt_service.history_limit(context),
                     turns_played=played,
+                    options=settings_service.get_generation(conn, "plan"),
                 )
             if rest is None:
                 lead = notebook_service.choose_lead(
@@ -431,7 +436,8 @@ def _play(
             )
             # If it had to be left out, a threat must not move on unseen either.
             moves_notebook = prompt.has_notebook
-            raw, reply, note = _ask(connection, model, campaign["slug"], prompt)
+            options = settings_service.get_generation(conn, "turn")
+            raw, reply, note = _ask(connection, model, campaign["slug"], prompt, options)
         # From the sheets the Dungeon Master saw, even if they were edited meanwhile.
         reply.messages = party_service.resolve_checks(reply.messages, state.characters, dice)
         if rest is not None:

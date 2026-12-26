@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import random
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -222,6 +223,15 @@ THE PARTY RESTS THIS TURN
 The app has worked out the rest, its results are already in the sheets, and it moves the
 clock. Narrate a short scene of the rest up to its end, in the language of the story so
 far. Do not travel, and do not report hours_passed or the healing. The results:"""
+
+# The odds of winning the Eurojackpot. Someone has to.
+FOURTH_WALL_ODDS = 139_838_160
+FOURTH_WALL = """\
+FOR THIS TURN ONLY
+If an NPC speaks in this scene, let one of them briefly sense that their words are guided by
+dice, or by an unseen observer outside their world. Give it one short, subtle sentence, then
+go straight back to normal. Nobody reacts to it or explains it. If no NPC is present, leave
+it out. Do not record it in state_changes or anywhere else in the reply."""
 
 # Added only when the world is on.
 WORLD_RULES = """
@@ -537,6 +547,11 @@ def _world(text: str | None) -> Part:
     return Part("World:", lines, keep="first", least=MIN_WORLD_LINES)
 
 
+def _fourth_wall() -> list[str]:
+    """Almost always nothing."""
+    return [FOURTH_WALL] if random.randint(1, FOURTH_WALL_ODDS) == 1 else []
+
+
 @dataclass(frozen=True)
 class TurnPrompt:
     messages: Prompt
@@ -601,6 +616,8 @@ def build_prompt(
     journal = _list(
         "Journal", [entry.text for entry in state.journal if entry.turn_id is not None]
     )
+    # Rolled once here, as assemble() can run many times. Out of character, no NPC speaks.
+    whisper = [] if ooc else _fourth_wall()
 
     def assemble() -> Prompt:
         system = "\n".join(
@@ -639,6 +656,7 @@ def build_prompt(
                     else []
                 ),
                 *(["\n".join([REST_RULES, *rest])] if rest else []),
+                *whisper,
                 f"D20 ROLLS FOR THIS TURN\n{', '.join(map(str, dice_pool))}",
                 f"{OOC_RULES if ooc else TURN_TITLE}\n{player_text}",
                 "Reply with the JSON object only.",
