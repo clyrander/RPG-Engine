@@ -32,7 +32,7 @@ After changing `.env`, run `docker compose up -d`. `docker compose restart` does
 |---|---|
 | "could not be reached" | Is the server running? With Docker, use `host.docker.internal` instead of `localhost`. On Linux, Ollama must also listen beyond `127.0.0.1`, and the firewall must allow Docker's networks |
 | "did not find the model or address" | The model name must match the list exactly. The address should end in `/v1` |
-| "did not accept the request" | The server refused it. Read the LLM server's log |
+| "did not accept the request" | The server refused it. Turn off **Ask for JSON replies** in Settings if it is on, and read the LLM server's log |
 | "took too long to answer" | The limit is 300 seconds. Use a smaller model, and check in `ollama ps` that it fits on the graphics card |
 | "sent an empty reply" | The model may have used all its tokens on reasoning. Try another model or more context |
 | "Choose a Dungeon Master model in Settings first" | The model is not saved |

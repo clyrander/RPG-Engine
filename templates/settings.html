@@ -20,7 +20,11 @@
       </label>
       <label>Model <input name="llm_model" maxlength="200" list="llm-models" autocapitalize="none" spellcheck="false"></label>
       <datalist id="llm-models"></datalist>
-      <div class="actions"><button type="button" data-models="llm">Load model list</button></div>
+      <div class="actions">
+        <button type="button" data-models="llm">Load model list</button>
+        <button id="llm-test" type="button">Test connection</button>
+      </div>
+      <p class="muted small">Both use the saved settings, so save first. The test sends the model one short message, which may cost a tiny amount.</p>
     </section>
 
     <section class="card stack">
@@ -97,6 +101,8 @@
       <p class="muted small">/v1 is added if you leave it out.</p>
       <label>API key (optional) <input name="custom_api_key" type="password" maxlength="512" autocomplete="new-password"></label>
       <div class="actions"><button type="button" class="danger" data-remove-key="custom_api_key" hidden>Remove saved key</button></div>
+      <label class="check"><input name="custom_json_mode" type="checkbox"> Ask for JSON replies</label>
+      <p class="muted small">Helps small models keep to the format of the game. Some servers do not accept it, so save and press Test connection after turning it on.</p>
       <p class="muted small">Moving to a different server removes the saved key, so it is never sent to the wrong one.</p>
     </section>
 

@@ -171,6 +171,18 @@ def test_the_test_asks_the_saved_model(client, provider):
     assert (body["model"], body["response_format"]) == ("some/model", {"type": "json_object"})
 
 
+def test_a_custom_server_is_asked_for_json_only_if_turned_on(client, provider):
+    provider.reply = httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}]})
+    saved = patch(client, llm_provider="custom", llm_model="llama", custom_base_url=LOCAL)
+    assert saved["custom_json_mode"] is False
+    for value in (True, False):
+        assert patch(client, custom_json_mode=value)["custom_json_mode"] is value
+        assert client.get(API).json()["custom_json_mode"] is value
+        assert client.post(f"{API}/test-llm").status_code == 204
+        body = json.loads(provider.requests[-1].content)
+        assert body.get("response_format") == ({"type": "json_object"} if value else None)
+
+
 @pytest.mark.parametrize(
     ("reply", "message"),
     [

@@ -75,8 +75,9 @@ def test_prompt_has_details_only_for_those_present(game, call, add):
     assert section(game, "Relationships") == [
         "- Mira toward the party: +5 Friendly. Never forgets: Was rescued"
     ]
-    # Someone who returns later must not be treated as a stranger.
-    assert section(game, "Known characters") == ["- Mira: Friendly", "- Baron: Hostile"]
+    # Someone who returns later must not be treated as a stranger. Those mentioned come last,
+    # as the end of a list that is too long is kept.
+    assert section(game, "Known characters") == ["- Baron: Hostile", "- Mira: Friendly"]
 
     game.play("turn-0002", text="I ask about the baron")
     assert section(game, "Relationships") == [

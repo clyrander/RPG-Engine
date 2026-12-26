@@ -321,13 +321,41 @@ def test_snapshots_from_before_the_notebook_leave_it_alone(table, call, db):
 # --- Leaks -------------------------------------------------------------------
 
 
-def test_nothing_secret_reaches_the_player(game, table, db, monkeypatch):
+def test_nothing_secret_reaches_the_player(game, table, call, db, monkeypatch):
     monkeypatch.setattr(memory_service, "SUMMARIZE_AT_TURNS", 4)
     monkeypatch.setattr(memory_service, "KEEP_RECENT_TURNS", 2)
-    answers = []
+    # A local server that is asked for JSON.
+    local = {"llm_provider": "custom", "custom_base_url": "http://gpu:11434/v1"}
+    settings = game.client.patch("/api/settings", json=local | {"custom_json_mode": True})
+    assert settings.status_code == 200
+    asked_for_json, answer = [], game.provider.handle
+
+    def handle(request):
+        asked_for_json.append("response_format" in json.loads(request.content))
+        return answer(request)
+
+    game.provider.handle = handle
+    # The notebook names the keeper, but the story does not.
+    call("POST", "/world/landmarks", {"name": "Keeper Rock", "q": 90, "r": 0}, status=201)
+    for name in ("Keeper Lamp", "Rope"):
+        call("POST", "/items", {"name": name}, status=201)
+    people = {"npc_updates": [{"name": "Keeper Olof"}, {"name": "Ada"}]}
+    answers = [settings.text]
     for _ in range(6):
         next_day(db)
-        answers.append(table(facts=[{"text": f"{SECRET} fact"}], hook_used=True))
+        answers.append(table(people, facts=[{"text": f"{SECRET} fact"}], hook_used=True))
+    # Names in the notebook recall nothing and move nothing.
+    prompt = game.prompts[-1]
+    assert f"{SECRET} The keeper" in prompt and "Keeper Rock" not in prompt
+    assert prompt.index("Keeper Lamp") < prompt.index("x Rope")
+    assert prompt.index("Keeper Olof") < prompt.index("- Ada")
+    answers.append(table(text="I ask about the keeper"))
+    prompt = game.prompts[-1]
+    assert "- Keeper Rock, other\n" in prompt
+    assert prompt.index("Keeper Lamp") > prompt.index("x Rope")
+    assert prompt.index("Keeper Olof") > prompt.index("- Ada")
+    # Turns are asked for JSON, but summaries are not.
+    assert set(asked_for_json) == {True, False}
     broken = '{"messages": [{"text": "Mist."} oops], "dm_notebook": {"x": "' + SECRET + '"}}'
     answers.append(table(raw=broken))
     answers.append(table(raw='```json\n{"dm_notebook": {"x": "' + SECRET + '"}}', status=502))

@@ -93,6 +93,7 @@ class SettingsUpdate(StrictModel):
     # Empty restores the built-in text, here and for the workflow.
     prompt_translator_instructions: PromptText = ""
     custom_base_url: LlmBaseUrl = ""
+    custom_json_mode: bool = False
     image_provider: ImageProvider = "disabled"
     image_mode: ImageMode = "manual"
     image_model: ModelName = ""
@@ -122,6 +123,8 @@ class SettingsOut(BaseModel):
     prompt_translator_model: str
     prompt_translator_instructions: str
     custom_base_url: str
+    # Ask the custom provider for JSON where the game needs it; see llm_service.chat().
+    custom_json_mode: bool
     image_provider: ImageProvider
     image_mode: ImageMode
     image_model: str

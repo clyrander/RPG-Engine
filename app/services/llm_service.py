@@ -112,8 +112,9 @@ def chat(
 ) -> str:
     """Return the raw text of the model's reply."""
     body: dict[str, Any] = {"model": model, "messages": messages, "stream": False}
-    if json_mode and connection.provider == "openrouter":
-        # Some local servers reject this option; the parser copes without it.
+    if json_mode and (connection.provider == "openrouter" or connection.json_mode):
+        # Some local servers reject this option, so there the player turns it on. The
+        # parser copes without it.
         body["response_format"] = {"type": "json_object"}
     response = _request(
         connection, "POST", "/chat/completions", timeout=timeout, body=body, retry=True

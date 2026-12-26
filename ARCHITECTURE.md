@@ -331,7 +331,12 @@ the player does not know.
   last seven, or after 15 turns without one. Events depend on the seed, the tick's number
   and what is known, so regenerating the same changes gives the same events.
 - `world_brief` tells the Dungeon Master about the hex, its realm, up to eight places and
-  five rumors nearby, in at most 3,000 characters.
+  five rumors nearby, in at most 3,000 characters. Up to four other known places are added
+  if they were just mentioned, without distance or direction, as those would tell where the
+  party is.
+- People, items and places named in the player's text or the last two turns are the last to
+  be cut from their lists. **Consequence:** `_mention()` must only be given text the player
+  has seen, never the notebook, or secrets would decide what is recalled.
 - Undo treats position, time, places, realms and rumors as separate parts. A snapshot
   without a world, or from another seed, leaves the world alone.
 
@@ -543,6 +548,8 @@ are not retried, because the answer may already have been billed.
 - `llm_ready` says that everything needed to play a turn is saved, by the same check that
   playing a turn makes. Only `test-llm` shows whether it works: it sends the saved model a
   short chat request, as listing models can succeed without a valid key.
+- `custom_json_mode` sends `response_format` to the custom provider too, for turns, plans and
+  the test. It is off by default, as some servers reject it. OpenRouter always gets it.
 - Provider error text is never passed on, as it may repeat the request.
 - `/v1` is added to the custom provider's address if it has no path. Image servers keep
   theirs as it is.

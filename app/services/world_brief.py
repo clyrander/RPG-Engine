@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 
 from app.schemas.state import CampaignState
+from app.schemas.world import Landmark
 from app.services import world_generator as generator
 from app.services import world_service
 from app.services.hexgrid import HEX_MILES, STEPS, Hex, direction_to, distance, neighbours
 
 MAX_WORLD = 3_000
 MAX_PLACES = 8
+# Places beyond those that the story has just mentioned.
+MAX_RECALLED = 4
 MAX_RUMORS = 5
 PLACE_RADIUS = 12
 RUMOR_RADIUS = 25
@@ -35,14 +38,32 @@ def _terrain(seed: int, here: Hex) -> str:
     return ", ".join(f"{name} {generator.terrain_at(seed, place)}" for name, place in around)
 
 
-def _places(state: CampaignState, here: Hex) -> Iterable[str]:
-    near = sorted(
-        (distance(here, (item.q, item.r)), item.id, item) for item in state.landmarks or []
+def _place(item: Landmark, where: str = "") -> str:
+    note = f". {_short(item.note)}" if item.note else ""
+    return f"- {item.name}, {item.kind}{where}{note}"
+
+
+def _places(
+    state: CampaignState, here: Hex, mention: Callable[[str], int]
+) -> tuple[list[str], list[str]]:
+    """The places nearby, and others just mentioned. The best matches come first."""
+
+    def steps(item: Landmark) -> int:
+        return distance(here, (item.q, item.r))
+
+    places = sorted(state.landmarks or [], key=lambda item: (steps(item), item.id))
+    near = [item for item in places[:MAX_PLACES] if steps(item) <= PLACE_RADIUS]
+    # Sorting keeps the order by distance among equally good matches.
+    recalled = sorted(
+        (item for item in places[len(near) :] if mention(item.name)),
+        key=lambda item: -mention(item.name),
     )
-    for steps, _, item in near[:MAX_PLACES]:
-        if steps <= PLACE_RADIUS:
-            note = f". {_short(item.note)}" if item.note else ""
-            yield f"- {item.name}, {item.kind} ({_where(here, (item.q, item.r))}){note}"
+    near.sort(key=lambda item: -mention(item.name))
+    return (
+        [_place(item, f" ({_where(here, (item.q, item.r))})") for item in near],
+        # Without distance or direction, which would tell where the party is.
+        [_place(item) for item in recalled[:MAX_RECALLED]],
+    )
 
 
 def _realm(state: CampaignState, here: Hex) -> str:
@@ -70,20 +91,26 @@ def _rumors(state: CampaignState, here: Hex) -> Iterable[str]:
         yield f"- {_short(item.text)} ({_where(here, (item.q, item.r))})"
 
 
-def describe(state: CampaignState) -> str | None:
-    """None while the world is off."""
+def describe(
+    state: CampaignState, mention: Callable[[str], int] = lambda name: 0
+) -> str | None:
+    """None while the world is off. mention tells how well a name matches the latest story,
+    with 0 for not at all."""
     if state.world_seed is None:
         return None
     seed, here = state.world_seed, (state.position.q, state.position.r)
     minutes = state.clock.minutes
     weather = generator.weather_at(seed, here, minutes // world_service.DAY)
+    near, recalled = _places(state, here, mention)
     lines = [
         f"Time: {world_service.describe_time(minutes)}. Weather: {weather}",
         f"The party is in {generator.terrain_at(seed, here)} at hex ({here[0]}, {here[1]})",
         f"Next to it: {_terrain(seed, here)}",
         _realm(state, here),
+        # Before those nearby, as the end is cut if this gets too long.
+        *(["Other known places, mentioned lately:", *recalled] if recalled else []),
         "Places nearby:",
-        *(list(_places(state, here)) or ["- none known"]),
+        *(near or ["- none known"]),
     ]
     rumors = list(_rumors(state, here))
     if rumors:

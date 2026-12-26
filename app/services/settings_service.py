@@ -40,6 +40,7 @@ DEFAULTS = {
     "prompt_translator_model": "",
     "prompt_translator_instructions": TRANSLATOR_INSTRUCTIONS,
     "custom_base_url": "",
+    "custom_json_mode": False,
     "image_provider": "disabled",
     "image_mode": "manual",
     "image_model": "",
@@ -66,6 +67,8 @@ class LlmConnection:
     provider: Provider
     base_url: str
     api_key: str | None = field(repr=False)
+    # Whether a custom server is asked for JSON. OpenRouter always is.
+    json_mode: bool = False
 
 
 @dataclass(frozen=True)
@@ -140,7 +143,12 @@ def _connection(stored: dict[str, str], provider: Provider) -> LlmConnection:
             raise Conflict("Save the address of the custom provider in Settings first")
         # Addresses saved before v1.1 may lack it.
         base_url = add_api_path(base_url)
-    return LlmConnection(provider, base_url, stored.get(f"{provider}_api_key"))
+    return LlmConnection(
+        provider,
+        base_url,
+        stored.get(f"{provider}_api_key"),
+        json_mode=provider == "custom" and stored.get("custom_json_mode") == "1",
+    )
 
 
 def _require_openrouter_key(connection: LlmConnection | ImageConnection) -> None:

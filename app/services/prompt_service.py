@@ -466,9 +466,10 @@ def _relationships(
     met = []
     for npc in state.npcs:
         known = toward_party.pop(npc.name_key, None)
-        met.append(_with_note(f"{npc.name}: {known.label if known else 'Neutral'}", npc.note))
-    met += [f"{item.name}: {item.label}" for item in toward_party.values()]
-    return [_relationship(item) for item in shown], met
+        line = _with_note(f"{npc.name}: {known.label if known else 'Neutral'}", npc.note)
+        met.append((npc.name, line))
+    met += [(item.name, f"{item.name}: {item.label}") for item in toward_party.values()]
+    return [_relationship(item) for item in shown], _mentioned_last(met, text)
 
 
 def _message_line(message: MessageOut) -> str:
@@ -508,8 +509,14 @@ def build_prompt(
     lead: Lead | None = None,
 ) -> list[dict[str, str]]:
     present, met = _relationships(state, history, player_text, turns_played)
-    world = world_brief.describe(state)
+    # Only what the player has seen. Looking for names in the notebook would let secrets
+    # decide what is recalled.
     recent = _recent_text(history, player_text)
+    world = world_brief.describe(state, lambda name: _mention(name, recent))
+    items = [
+        (item.name, _with_note(f"{item.quantity} x {item.name}", item.note))
+        for item in state.items
+    ]
     # Facts about the party always hold, as in _relationships().
     party = {name_key(item.name) for item in state.characters or [] if item.role != "npc"}
     notebook = notebook_brief.describe(
@@ -546,10 +553,7 @@ def build_prompt(
             f"Ambience: {state.ambience or 'none'}",
             *([f"World:\n{world}"] if world else []),
             *([_party(state.characters)] if state.characters else []),
-            _section(
-                "Inventory",
-                [_with_note(f"{item.quantity} x {item.name}", item.note) for item in state.items],
-            ),
+            _section("Inventory", _mentioned_last(items, recent)),
             _section("Known characters", met),
             *([_section("Relationships", present, MAX_RELATIONSHIPS)] if present else []),
             _section(
@@ -656,13 +660,31 @@ def _scene(turns: list[TurnOut]) -> list[str]:
     return lines
 
 
-def _is_mentioned(name: str, text: str) -> bool:
-    """Whether a name, or a longer part of it, is in text folded by name_key()."""
-    key = name_key(name)
-    names = [key, *(part for part in key.split() if len(part) >= MIN_NAME_PART)]
+def _has_any(names: Sequence[str], text: str) -> bool:
     pattern = "|".join(map(re.escape, names))
     # "Mira's" and the Swedish "Miras" are also Mira.
     return re.search(rf"(?<!\w)(?:{pattern})(?:['’]?s)?(?!\w)", text) is not None
+
+
+def _is_mentioned(name: str, text: str) -> bool:
+    """Whether a name, or a longer part of it, is in text folded by name_key()."""
+    key = name_key(name)
+    return _has_any([key, *(part for part in key.split() if len(part) >= MIN_NAME_PART)], text)
+
+
+def _mention(name: str, text: str) -> int:
+    """2 if the whole name is in the text, with or without an article, 1 if only a part of
+    it is, and otherwise 0."""
+    if not _is_mentioned(name, text):
+        return 0
+    key = name_key(name)
+    return 2 if _has_any([key, key.removeprefix("the ")], text) else 1
+
+
+def _mentioned_last(entries: list[tuple[str, str]], text: str) -> list[str]:
+    """Lines by name, with the best matches last, as _section() keeps the end of a list that
+    is too long. The others keep their order."""
+    return [line for _, line in sorted(entries, key=lambda entry: _mention(entry[0], text))]
 
 
 def _appearance(character: Character) -> str:

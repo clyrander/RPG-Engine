@@ -22,8 +22,11 @@ const FIELDS = [
   "comfyui_base_url",
   "comfyui_workflow",
 ];
-const CHECKBOXES = ["ollama_unload"];
+const CHECKBOXES = ["ollama_unload", "custom_json_mode"];
 const KEYS = ["openrouter_api_key", "custom_api_key", "image_api_key"];
+// What the connection test depends on.
+const LLM_FIELDS = ["llm_provider", "llm_model", "custom_base_url"];
+const LLM_KEYS = ["openrouter_api_key", "custom_api_key"];
 // Keys that the server removes when their address changes.
 const KEY_OWNERS = { custom_api_key: "custom provider", image_api_key: "image server" };
 const DATALISTS = {
@@ -95,6 +98,30 @@ for (const button of form.querySelectorAll("[data-models]")) {
     );
   });
 }
+
+/** Whether the form differs from the saved settings that the test uses. */
+function hasLlmEdits() {
+  const { elements } = form;
+  return (
+    LLM_FIELDS.some((name) => elements[name].value.trim() !== saved[name]) ||
+    LLM_KEYS.some((name) => elements[name].value) ||
+    elements.custom_json_mode.checked !== saved.custom_json_mode
+  );
+}
+
+form.querySelector("#llm-test").addEventListener("click", ({ currentTarget: button }) => {
+  // Unlike in the setup wizard, saving here would also save unrelated edits.
+  if (hasLlmEdits()) {
+    showMessage(status, "Save your changes first. The test uses the saved settings.");
+    return;
+  }
+  run(() =>
+    whileBusy(button, "Testing…", async () => {
+      await api("POST", "/api/settings/test-llm");
+      showMessage(status, "It works. The saved model answered.");
+    }),
+  );
+});
 
 for (const role of Object.keys(DATALISTS)) {
   form.elements[`${role}_provider`].addEventListener("change", () => {

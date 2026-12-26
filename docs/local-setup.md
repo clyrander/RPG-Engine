@@ -159,8 +159,10 @@ Open `http://localhost:8000` and finish the setup wizard, or use **Settings**.
    Settings page, choose **Custom (OpenAI-compatible)**, and enter the address under
    **Custom provider**.
 2. Save, press **Load model list** and choose the model. Ollama needs no API key.
-3. In the wizard, press **Test connection**. The Settings page has no such button; play a
-   turn instead.
+3. Press **Test connection**. In the wizard it saves what you have entered; on the Settings
+   page, save first.
+4. If replies often break the format, turn on **Ask for JSON replies** under **Custom
+   provider** in Settings, save and test again. Turn it off if the server does not accept it.
 
 **Scene images**
 
@@ -179,7 +181,7 @@ model, set its provider to **Custom**, as OpenRouter is preselected.
 |---|---|
 | `curl http://localhost:8000/healthz` | `{"status":"ok"}` |
 | **Load model list** under Dungeon Master | Your Ollama models |
-| **Test connection** (setup wizard only, not in Settings) | "It works. The model answered." |
+| **Test connection** | "It works." |
 | **Load model list** under Scene images | Your checkpoints |
 | Play a turn | An answer without a note about its format |
 | **Illustrate** below the turn | A picture |
@@ -192,7 +194,8 @@ turn with the network disconnected. The pages load no fonts or scripts from othe
 
 ## Limitations of local models
 
-- **JSON is only requested in the prompt.** The app sends `response_format` to OpenRouter only.
+- **JSON is only requested in the prompt by default.** **Ask for JSON replies** in Settings also
+  sends `response_format`, if your server accepts it.
   Small models may break the format, and the turn's state changes are then
   [not saved](troubleshooting.md#the-llm-returns-broken-json).
 - **Generation options cannot be set in the app.** It sends no temperature, context size or

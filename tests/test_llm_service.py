@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 
 import httpx
 import pytest
@@ -50,8 +51,9 @@ def test_local_servers_get_no_key_or_response_format(provider):
 
 def test_json_mode_can_be_turned_off(provider):
     provider.reply = completion("a harbour")
-    llm_service.chat(OPENROUTER, "m", MESSAGES, json_mode=False)
-    assert "response_format" not in json.loads(provider.requests[0].content)
+    for connection in (OPENROUTER, replace(LOCAL, json_mode=True)):
+        llm_service.chat(connection, "m", MESSAGES, json_mode=False)
+        assert "response_format" not in json.loads(provider.requests[-1].content)
 
 
 @pytest.mark.parametrize(

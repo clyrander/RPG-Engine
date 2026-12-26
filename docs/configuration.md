@@ -93,6 +93,7 @@ work without the field.
 | `openrouter_api_key` | none | Up to 512 visible ASCII characters | Needed for OpenRouter |
 | `custom_base_url` | empty | `http(s)` address without username or query | Needed for `custom`. `/v1` is added if there is no path |
 | `custom_api_key` | none | As above | Optional |
+| `custom_json_mode` | `false` | `true`, `false` | Ask the custom provider for JSON with `response_format`. Some servers reject it |
 | `prompt_translator_provider` | `openrouter` | `openrouter`, `custom` | Used only if the translator has a model |
 | `prompt_translator_model` | empty | Up to 200 characters | Empty uses the Dungeon Master's provider and model |
 | `prompt_translator_instructions` | built-in text | Up to 4,000 characters | How scenes become image prompts. Empty restores the default |
