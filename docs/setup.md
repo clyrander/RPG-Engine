@@ -200,8 +200,9 @@ newer database, so going back requires the older data as well. See
 ## Prebuilt images
 
 The release workflow publishes `ghcr.io/clyrander/rpg-engine` to GitHub Container Registry for
-each `v*` tag. `latest` is the newest release. Use a fixed version, such as `:1.1.2`, to choose
-yourself when to upgrade.
+each `v*` tag. `latest` is the newest release. Use a fixed version, such as `:0.4a`, to choose
+yourself when to upgrade. Images numbered `1.1.x` are older than `0.4a`, despite the higher
+numbers.
 
 These pages describe the source tree they are in, which may be newer than the latest release.
 An older image refuses data that a newer app has used, so do not switch from a source build to

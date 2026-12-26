@@ -29,7 +29,8 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
-            type=semver,pattern={{version}}
+            # Not type=semver, which skips versions such as v0.4a.
+            type=match,pattern=v(.+),group=1
             type=raw,value=latest
 
       - name: Build and push Docker image

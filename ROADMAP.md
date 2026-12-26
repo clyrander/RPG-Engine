@@ -6,7 +6,10 @@ to use it, and [ARCHITECTURE.md](ARCHITECTURE.md) how it is built.
 One principle holds throughout: **Python and SQLite own the rules, the state and the math.
 The LLM tells the story.**
 
-## Shipped in v1.0
+The app is under active development, and the current version is **v0.4a**. Earlier releases were
+numbered up to v1.1.3a. They are older, despite the higher numbers.
+
+## Shipped in phases 0 to 9
 
 | Phase | What it brought |
 |---|---|
@@ -21,20 +24,17 @@ The LLM tells the story.**
 | 8: Onboarding | Wizards for setup and new campaigns, the logo and the license |
 | 9: Gameplay gaps | Rests, portraits, quests, a rolling story summary, out-of-character instructions, editing the latest answer, 3D dice and ambient sound |
 
-## Added in v1.1
+## Added after phase 9
 
 - Species, personality, backstory, secrets and goals, and companions with a starting
   disposition who can be open to romance
 - A skill counter, Point Buy and starting gold for new characters
 - Portraits in full size, painted with fantasy light and a fitting background
 - Ollama models unloaded before a local server makes a picture
-
-## Added since v1.1
-
 - A secret notebook for the Dungeon Master: a main plot that waits for the player, side
   plots, threats that move on by themselves, and hidden facts
 
-## Post-v1.0 Roadmap
+## Planned
 
 These are plans, not promises, and there are no dates.
 

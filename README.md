@@ -8,6 +8,9 @@ A self-hosted, single-admin role-playing game with an LLM as the Dungeon Master.
 LLM tells the story; the app rolls the dice, does the D&D 5e math and keeps track of
 characters, coins, items and the journal.
 
+**Current version: v0.4a.** The app is under active development. Earlier releases were numbered
+up to v1.1.3a; they are older, despite the higher numbers.
+
 > **Fair warning:** this was built by an electrician as a hobby, not by a software studio.
 > The wiring in my walls is up to code; the wiring in here is merely tested. Keep backups,
 > and expect the occasional flicker.
