@@ -6,6 +6,7 @@ such as monsters, are left to the Dungeon Master.
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from collections.abc import Iterable, Mapping, Sequence
 
@@ -62,6 +63,29 @@ def _describe(name: str, check: DiceCheck, rolls: Sequence[int], modifier: int) 
         f"{name}, {_label(check)}{mode}: {result.natural} {'-' if modifier < 0 else '+'} "
         f"{abs(modifier)} = {result.total} vs {'AC' if is_attack else 'DC'} {check.dc}, {outcome}"
     )
+
+
+def count_checks(
+    messages: Iterable[LlmMessage], characters: Iterable[Character]
+) -> tuple[int, int]:
+    """How many of the party's checks are only a text, and how many there are in all.
+
+    Call before resolve_checks(). A text counts if it starts with the name of a character or
+    is spoken by one, as names later in it may be the target.
+    """
+    party = {name_key(character.name) for character in characters}
+    names = "|".join(map(re.escape, party))
+    # Not "Mira's opponent".
+    starts_with_name = re.compile(rf"(?:{names})(?![\w'’])")
+    unstructured = structured = 0
+    for message in messages:
+        if message.type != "dice_check" or not party:
+            continue
+        if message.check:
+            structured += name_key(message.check.character) in party
+        elif name_key(message.speaker) in party or starts_with_name.match(name_key(message.text)):
+            unstructured += 1
+    return unstructured, unstructured + structured
 
 
 def resolve_checks(

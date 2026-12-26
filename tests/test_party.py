@@ -73,6 +73,38 @@ def test_checks_are_calculated_from_the_sheet(game, bard, monkeypatch):
     ]
 
 
+def test_party_checks_written_as_text_are_logged(game, bard, caplog):
+    messages = [
+        check(),
+        {"type": "dice_check", "text": "ÖRJAN — Stealth: 14 + 4 = 18 vs DC 15, success"},
+        {"type": "dice_check", "speaker": "Örjan", "text": "Stealth: 9 vs DC 15"},
+        # Not checks by the party.
+        {"type": "dice_check", "text": "Goblin, attack on Örjan: 9 vs AC 12, miss"},
+        {"type": "dice_check", "text": "Örjan's rival, Stealth: 9 vs DC 12"},
+        {"type": "dice_check", "text": "Örjans rival, Stealth: 9 vs DC 12"},
+        check(character="Goblin"),
+        {"text": "Örjan hides."},
+    ]
+    game.provider.reply = game.completion(json.dumps({"messages": messages}))
+    shown = texts(game.play().json())
+    assert messages[1]["text"] in shown
+    (line,) = [m for m in caplog.messages if m.startswith("unstructured_check")]
+    assert line == (
+        f"unstructured_check in {game.slug}: 2 of 3 party checks by the model some/model"
+    )
+    assert len(game.provider.requests) == 1
+
+    caplog.clear()
+    game.provider.reply = game.completion(json.dumps({"messages": [check(), messages[3]]}))
+    game.play("turn-0002")
+    assert "unstructured_check" not in caplog.text
+
+
+def test_without_a_party_no_check_is_unstructured():
+    message = LlmMessage.model_validate({"type": "dice_check", "text": "Stealth: 9"})
+    assert party_service.count_checks([message], []) == (0, 0)
+
+
 def test_more_checks_than_dice_are_rolled_by_the_app(highest):
     message = LlmMessage.model_validate(check(character="Goblin") | {"text": "Hm"})
     assert party_service.resolve_checks([message], [], []) == [message]

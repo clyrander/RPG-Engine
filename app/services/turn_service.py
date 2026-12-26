@@ -438,6 +438,15 @@ def _play(
             moves_notebook = prompt.has_notebook
             options = settings_service.get_generation(conn, "turn")
             raw, reply, note = _ask(connection, model, campaign["slug"], prompt, options)
+            unstructured, checks = party_service.count_checks(reply.messages, state.characters)
+            if unstructured:
+                logger.warning(
+                    "unstructured_check in %s: %d of %d party checks by the model %s",
+                    campaign["slug"],
+                    unstructured,
+                    checks,
+                    model,
+                )
         # From the sheets the Dungeon Master saw, even if they were edited meanwhile.
         reply.messages = party_service.resolve_checks(reply.messages, state.characters, dice)
         if rest is not None:

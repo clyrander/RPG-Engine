@@ -42,6 +42,16 @@ def test_campaigns_without_characters_get_no_party_rules(game):
     assert "hp_changes" not in system_prompt(game)
 
 
+def test_only_campaigns_without_characters_see_checks_as_text(game, call):
+    example = "Perception: 14 + 3 = 17"
+    game.play()
+    assert example in system_prompt(game)
+    create(call, "Mira", "Fighter")
+    game.play("turn-0002")
+    assert example not in system_prompt(game)
+    assert "always has a check and never a text" in system_prompt(game)
+
+
 def test_pact_slots_are_used_for_lower_spells_but_not_for_arcanum(game, call):
     create(call, "Hex", "Warlock", level=11)
     slots = [{"character": "Hex", "level": level} for level in (1, 6)]

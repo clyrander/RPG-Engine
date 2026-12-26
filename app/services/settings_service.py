@@ -150,7 +150,7 @@ def _connection(stored: dict[str, str], provider: Provider) -> LlmConnection:
         base_url = stored.get("custom_base_url", "")
         if not base_url:
             raise Conflict("Save the address of the custom provider in Settings first")
-        # Addresses saved before v1.1 may lack it.
+        # Addresses saved by early versions may lack it.
         base_url = add_api_path(base_url)
     return LlmConnection(
         provider,
