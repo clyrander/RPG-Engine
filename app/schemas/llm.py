@@ -119,4 +119,6 @@ class ParsedReply(BaseModel):
     status: ParseStatus | None
     messages: list[LlmMessage]
     changes: StateChanges
+    # Why the state changes were rejected, for the LLM only.
+    problems: list[str] = Field(default_factory=list)
     notebook: NotebookUpdate = Field(default_factory=NotebookUpdate)

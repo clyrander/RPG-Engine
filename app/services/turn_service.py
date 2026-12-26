@@ -10,6 +10,7 @@ import json
 import logging
 import secrets
 import sqlite3
+import time
 from collections.abc import Collection, Mapping
 from typing import Annotated, Any
 
@@ -20,6 +21,7 @@ from app.db import global_db
 from app.db.campaign_db import campaign_db_path
 from app.db.connection import open_db, transaction, utc_now
 from app.errors import AppError, Conflict, LlmError, NotFound
+from app.schemas.character import Character
 from app.schemas.game import TurnOut, TurnPage
 from app.schemas.llm import AppMessage, ParsedReply
 from app.schemas.rest import Rest, RestRequest
@@ -39,7 +41,7 @@ from app.services import (
     settings_service,
     state_service,
 )
-from app.services.llm_parser import parse_reply
+from app.services.llm_parser import parse_changes, parse_reply
 from app.services.settings_service import LlmConnection
 
 DICE_POOL_SIZE = 10
@@ -54,6 +56,8 @@ CUT_OFF_UNREADABLE = (
     "The model ran out of tokens, and what it had written could not be read. Check the "
     "context size and any token limit in Settings and in the LLM server"
 )
+# Between the first reply and its correction in turns.raw_reply.
+CORRECTION_MARK = "\n\n--- CORRECTION ---\n\n"
 
 logger = logging.getLogger(__name__)
 
@@ -324,7 +328,7 @@ def _ask(
     slug: str,
     prompt: prompt_service.TurnPrompt,
     options: dict[str, float | int],
-) -> tuple[str, ParsedReply, str | None]:
+) -> tuple[llm_service.Reply, ParsedReply, str | None]:
     """The raw reply, what it says, and a note for the player if something is wrong."""
     raw = llm_service.chat(connection, model, prompt.messages, options=options)
     # Only totals: a size for each part would tell how much is in the secret notebook.
@@ -344,6 +348,101 @@ def _ask(
         raise
     notes = [prompt.warning, CUT_OFF if raw.cut_off else None]
     return raw, reply, " ".join(filter(None, notes)) or None
+
+
+def _story_of(reply: ParsedReply) -> list[tuple[str, str | None, str]]:
+    return [
+        (item.speaker, item.action, item.text)
+        for item in reply.messages
+        if item.type != "dice_check"
+    ]
+
+
+def _ask_again(
+    connection: LlmConnection,
+    model: str,
+    prompt: prompt_service.TurnPrompt,
+    raw: llm_service.Reply,
+    reply: ParsedReply,
+    mismatches: list[str],
+    characters: list[Character],
+    dice: list[int],
+    options: dict[str, float | int],
+) -> tuple[str, str | None, ParsedReply]:
+    """The outcome for the log, the raw correction if there is one, and the reply to use.
+
+    The first reply is kept unless the new one is valid and free of mismatches.
+    """
+    if raw.cut_off:
+        return "skipped_cut_off", None, reply
+    request = prompt_service.build_correction_prompt(
+        prompt.messages, raw, mismatches=mismatches, problems=reply.problems
+    )
+    if not context_budget.fits(request, connection.context):
+        return "skipped_context", None, reply
+    try:
+        answer = llm_service.chat(connection, model, request, options=options)
+    except LlmError:
+        return "failed", None, reply
+    if answer.cut_off:
+        return "kept_invalid", answer, reply
+    try:
+        if not mismatches:
+            update = {"changes": parse_changes(answer), "status": "repaired", "problems": []}
+            return "corrected", answer, reply.model_copy(update=update)
+        corrected = parse_reply(answer)
+    except LlmError:
+        return "kept_invalid", answer, reply
+    if corrected.status not in ("ok", "repaired"):
+        return "kept_invalid", answer, reply
+    if not party_service.has_same_checks(reply.messages, corrected.messages):
+        return "kept_changed_checks", answer, reply
+    # With the same story, only the claim about it was changed.
+    if _story_of(corrected) == _story_of(reply) or party_service.find_mismatches(
+        corrected.messages, characters, dice
+    ):
+        return "kept_mismatch", answer, reply
+    return "corrected", answer, corrected
+
+
+def _correct(
+    connection: LlmConnection,
+    model: str,
+    slug: str,
+    prompt: prompt_service.TurnPrompt,
+    raw: llm_service.Reply,
+    reply: ParsedReply,
+    characters: list[Character],
+    dice: list[int],
+    options: dict[str, float | int],
+    *,
+    enabled: bool,
+) -> tuple[str, ParsedReply]:
+    """Give the LLM one chance to correct a reply that contradicts the dice or has invalid
+    state changes. Nothing is saved yet, and a failure here never costs the turn."""
+    mismatches = party_service.find_mismatches(reply.messages, characters, dice)
+    is_invalid = reply.status == "state_rejected"
+    if not mismatches and not is_invalid:
+        return raw, reply
+    if mismatches:
+        reason = "both" if is_invalid else "story_mismatch"
+    else:
+        reason = "invalid_state"
+    outcome, answer, started = "disabled", None, time.monotonic()
+    if enabled:
+        outcome, answer, reply = _ask_again(
+            connection, model, prompt, raw, reply, mismatches, characters, dice, options
+        )
+    # Never what the replies say or how long they are, as they may hold secrets.
+    logger.warning(
+        "correct_replies in %s: reason=%s outcome=%s seconds=%.1f model=%s",
+        slug,
+        reason,
+        outcome,
+        time.monotonic() - started,
+        model,
+    )
+    return (raw if answer is None else f"{raw}{CORRECTION_MARK}{answer}"), reply
 
 
 def _play(
@@ -447,6 +546,19 @@ def _play(
                     checks,
                     model,
                 )
+            dice = party_service.with_enough_dice(reply.messages, dice)
+            raw, reply = _correct(
+                connection,
+                model,
+                campaign["slug"],
+                prompt,
+                raw,
+                reply,
+                state.characters,
+                dice,
+                options,
+                enabled=settings_service.read(conn).correct_replies,
+            )
         # From the sheets the Dungeon Master saw, even if they were edited meanwhile.
         reply.messages = party_service.resolve_checks(reply.messages, state.characters, dice)
         if rest is not None:

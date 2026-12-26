@@ -91,6 +91,7 @@ work without the field.
 | `llm_provider` | `openrouter` | `openrouter`, `custom` | Who runs the Dungeon Master. Ollama is `custom` |
 | `llm_model` | empty | Up to 200 characters | Needed for playing |
 | `context_tokens` | not set | 2,048 to 10,000,000, or `null` | [Context size](#context-size) of the Dungeon Master's model |
+| `correct_replies` | `true` | `true`, `false` | [Correct mistakes](#correcting-mistakes) with one more request. Applies to **all campaigns** |
 | `openrouter_api_key` | none | Up to 512 visible ASCII characters | Needed for OpenRouter |
 | `custom_base_url` | empty | `http(s)` address without username or query | Needed for `custom`. `/v1` is added if there is no path |
 | `custom_api_key` | none | As above | Optional |
@@ -100,6 +101,38 @@ work without the field.
 | `prompt_translator_instructions` | built-in text | Up to 4,000 characters | How scenes become image prompts. Empty restores the default |
 
 The Dungeon Master's model also writes the summaries and the secret plan.
+
+### Correcting mistakes
+
+With `correct_replies` on, the Dungeon Master's model is asked once more if its story contradicts
+a check that the app has calculated, or if its state changes are invalid. The first reply is kept
+if the new one is no better. Other turns cost nothing extra, but a corrected one can take twice
+as long.
+
+The setting is **global, not per campaign**, and is read when a turn is played. To run parallel
+experiments with different values, start separate servers with a `RPG_DATA_DIR` each. Turn it off
+to measure latency or compare models, in Settings or with
+`PATCH /api/settings` and `{"correct_replies": false}`.
+
+Each mistake is logged, also while it is off:
+
+```text
+correct_replies in <campaign>: reason=story_mismatch outcome=corrected seconds=4.2 model=<model>
+```
+
+| Field | Value | Meaning |
+|---|---|---|
+| `reason` | `story_mismatch` | The story contradicts the dice |
+| | `invalid_state` | The state changes are invalid |
+| | `both` | Both of these |
+| `outcome` | `corrected` | The new version is used |
+| | `kept_invalid` | It could not be read, was cut off or had invalid changes |
+| | `kept_changed_checks` | It changed, added or removed a check |
+| | `kept_mismatch` | It still contradicts the dice, or the story was not changed |
+| | `failed` | The request failed |
+| | `skipped_cut_off` | Not tried, as the first reply was cut off |
+| | `skipped_context` | Not tried, as there was no room in the [context](#context-size) |
+| | `disabled` | Not tried, as the setting is off |
 
 ### Generation settings
 

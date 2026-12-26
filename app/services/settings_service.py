@@ -40,6 +40,7 @@ DEFAULTS = {
     "llm_provider": "openrouter",
     "llm_model": "",
     "context_tokens": None,
+    "correct_replies": True,
     **{f"{use}_{name}": None for use in get_args(GenerationUse) for name in GENERATION_OPTIONS},
     "prompt_translator_provider": "openrouter",
     "prompt_translator_model": "",

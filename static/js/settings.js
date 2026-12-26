@@ -38,7 +38,7 @@ const NUMBERS = [
   "image_prompt_top_p",
   "image_prompt_max_tokens",
 ];
-const CHECKBOXES = ["ollama_unload", "custom_json_mode"];
+const CHECKBOXES = ["ollama_unload", "custom_json_mode", "correct_replies"];
 const KEYS = ["openrouter_api_key", "custom_api_key", "image_api_key"];
 // What the connection test depends on.
 const LLM_FIELDS = ["llm_provider", "llm_model", "custom_base_url"];

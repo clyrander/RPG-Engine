@@ -27,6 +27,8 @@
       <p class="muted small">Both use the saved settings, so save first. The test sends the model one short message, which may cost a tiny amount.</p>
       <label>Context size in tokens (optional) <input name="context_tokens" type="number" min="2048" max="10000000" step="1" inputmode="numeric" placeholder="Not set"></label>
       <p class="muted small">Must match what the LLM server is set to, as the app cannot change it there. Ollama often uses only 4096 unless told otherwise. The app then leaves out what matters least instead of letting the server cut off the rules. 16384 or more is recommended.</p>
+      <label class="check"><input name="correct_replies" type="checkbox"> Let the Dungeon Master correct mistakes</label>
+      <p class="muted small">If a reply contradicts the dice or has changes that cannot be read, the model is asked once more before the turn is saved. Other turns cost nothing extra. Applies to all campaigns. Turn it off to measure speed or compare models.</p>
       <details>
         <summary>Generation settings (optional)</summary>
         <div class="stack">

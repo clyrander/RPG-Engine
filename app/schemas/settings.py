@@ -100,6 +100,7 @@ class SettingsUpdate(StrictModel):
     llm_model: ModelName = ""
     # Null means unknown, and then prompts are not fitted to it.
     context_tokens: ContextTokens | None = None
+    correct_replies: bool = True
     # Null leaves the choice to the server, and then nothing is sent.
     turn_temperature: Temperature | None = None
     turn_top_p: TopP | None = None
@@ -146,6 +147,8 @@ class SettingsOut(BaseModel):
     llm_model: str
     # What the server is set to. The app cannot change it; see context_budget.
     context_tokens: int | None
+    # Ask once more if a reply contradicts the dice or has invalid state changes.
+    correct_replies: bool
     # Sent to the server if set; see settings_service.get_generation().
     turn_temperature: float | None
     turn_top_p: float | None

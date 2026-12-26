@@ -213,6 +213,23 @@ the rules. No character says or hears it, and it is not an action. Follow it as 
 rules above allow, by carrying on the scene the way it asks. If it is only a question,
 answer it briefly as DM. Change the state only if the instruction calls for it:"""
 
+# Added after a reply that has to be corrected.
+WRONG_STORY = """\
+YOUR REPLY CONTRADICTS THE DICE
+The app has calculated these checks, and your story tells them wrong:"""
+INVALID_STATE = """\
+YOUR STATE_CHANGES ARE INVALID
+None of them can be saved. The problems:"""
+CORRECT_REPLY = """\
+Write the whole reply again as a single JSON object, with every key it needs.
+- Let the story and state_changes follow the results above. Change no more than that takes.
+- Keep every dice_check, in the same order and with the same values. Correct only success.
+- Never mention the mistake or this message."""
+CORRECT_STATE = """\
+The story stays as it is. Reply only with the corrected changes, as a single JSON object:
+{"state_changes": {...}}
+Report the same changes as before, all of them, in the form given in the rules."""
+
 SUMMARY_RULES = """\
 You keep the memory of a tabletop role-playing campaign. Merge the summary so far and what
 happened next into one new summary, which replaces both.
@@ -688,6 +705,27 @@ def build_prompt(
     return TurnPrompt(
         messages, context_budget.warning(messages, context), bool(notebook.entries)
     )
+
+
+def build_correction_prompt(
+    prompt: Prompt, raw: str, *, mismatches: Sequence[str], problems: Sequence[str]
+) -> Prompt:
+    """Ask for a reply again, or only for its state changes if the story is right.
+
+    The first prompt is unchanged, so that a server can reuse what it has read already.
+    """
+    parts = []
+    if mismatches:
+        parts.append("\n".join([WRONG_STORY, *(f"- {line}" for line in mismatches)]))
+    if problems:
+        parts.append("\n".join([INVALID_STATE, *(f"- {line}" for line in problems)]))
+    parts.append(CORRECT_REPLY if mismatches else CORRECT_STATE)
+    return [
+        *prompt,
+        # Without its thoughts, which only take room.
+        {"role": "assistant", "content": raw.rpartition("</think>")[2].strip()},
+        {"role": "user", "content": "\n\n".join(parts)},
+    ]
 
 
 def build_plan_prompt(

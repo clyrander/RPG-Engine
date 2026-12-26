@@ -384,6 +384,21 @@ the player does not know.
 - `uses` in `srd_5e.json` says how often a feature can be used and what a Short Rest gives
   back. Only the used ones are stored, like spell slots. Pools such as Lay On Hands count
   points. The Dungeon Master reports `features_used`; other features are not counted.
+- What the app enforces, and what is only an instruction to the LLM:
+
+  | Rule | Status | Tests in `tests/` |
+  |---|---|---|
+  | Modifiers and results of the party's checks | Enforced, if the reply has a `check` | `test_party.py` |
+  | The story follows those results | One correction, then a label | `test_correction.py` |
+  | Damage, healing and temporary hit points of the party | Enforced; the LLM chooses the dice | `test_party.py` |
+  | Death saves | Enforced | `test_death_saves.py` |
+  | Spell slots and limited features | Counted; the story can still use one that is spent | `test_party.py`, `test_feature_uses.py` |
+  | Rests | Enforced, except one Long Rest per day | `test_rests.py` |
+  | XP and level-ups | Enforced, with a limit per turn | `test_party_prompt.py`, `test_level_up.py` |
+  | Coins and items | Never below 0; a shortage is told, but what was bought is kept | `test_state.py` |
+  | DCs, and which checks are made | Instruction | none |
+  | Attacks, hit points and deaths of monsters | Instruction | none |
+  | Conditions, concentration, actions per turn | Not tracked | none |
 - Initiative is not built yet, and multiclassing is not supported.
 - Before the first completed turn, each new player character adds `STARTING_CP` to the purse.
 
@@ -531,7 +546,7 @@ are added only when the campaign has characters, and `TEXT_CHECK_RULES` only whe
 | Status | Meaning |
 |---|---|
 | `ok` | Valid, possibly inside code fences or other text |
-| `repaired` | Trailing commas were removed |
+| `repaired` | Trailing commas were removed, or the LLM corrected its `state_changes` |
 | `state_rejected` | Messages shown, but invalid `state_changes`, so none were applied |
 | `raw_text` | Not usable as JSON; shown as one DM message, with no changes |
 
@@ -546,14 +561,29 @@ coins or items a reply takes, a line in the turn says so, which the next prompt 
 reply's other changes still apply, so an item that was not paid for is kept.
 
 For a check by the party, the LLM names the character, the kind of check and the DC, and
-Python writes the text. There is one LLM call per turn, so the story is written before
-the result is calculated. (The secret plan and summaries are requests of their own.) If they disagree, the text says how the story told it. A check
+Python writes the text. The story is written before the result is calculated. If they disagree
+and the reply is not corrected, the text says how the story told it. A check
 that cannot be read shows its own text or a placeholder, and still uses up a roll.
 
 Some models write a party member's check as a finished text instead. It is shown as it is, and
 the app calculates nothing. The log then has a line starting with `unstructured_check`, with the
 number of such checks and the model. Only texts that start with a character's full name, or have
 them as the speaker, are found.
+
+### Corrections
+
+- With `correct_replies` on, a turn makes at most one more request, before anything is saved. It
+  is made if a check's `success` differs from the calculated result, or for `state_rejected`.
+- A mismatch asks for the whole reply again, as the state changes followed from the wrong story.
+  Invalid state changes alone are asked for alone, and the story is kept.
+- A new reply is used only if it is valid, has the same checks in the same order and no
+  mismatches. Its story must also differ, or only the claim about it was corrected. Rolls beyond
+  the turn's ten are made once, before the correction, so it cannot reroll them.
+- `turns.raw_reply` then holds both replies, separated by `CORRECTION_MARK`, whichever was used.
+  State changes corrected alone give the status `repaired`.
+- **Limits:** only checks with a `success` are compared, so not those of monsters or those written
+  as text. That the new story really fits the dice is not checked. A `raw_text` reply is never
+  corrected, as a model that often misses the format would double the requests.
 
 A reply with the `finish_reason` `length` was cut off, which the player is told. Such warnings
 are kept in `turns.error` of the completed turn, and the API returns them as `note`. Only the

@@ -113,13 +113,18 @@ def fit(assemble: Callable[[], Prompt], parts: Iterable[Part], context: int | No
     return prompt
 
 
+def fits(prompt: Prompt, context: int | None) -> bool:
+    """Whether a prompt leaves room for the reply. An unknown context is taken to be enough."""
+    return context is None or prompt_size(prompt) <= room(context)
+
+
 def warning(prompt: Prompt, context: int | None) -> str | None:
     """What to tell the player if a fitted prompt is still too large.
 
     By then every part that may go is gone, the notebook too, so the number says nothing
     about it.
     """
-    if context is None or prompt_size(prompt) <= room(context):
+    if context is None or fits(prompt, context):
         return None
     return (
         "The context size in Settings was too small for this turn. The rules and the turn "

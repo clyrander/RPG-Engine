@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 
 from app.schemas.character import MAX_HP, MAX_XP, Character
 from app.schemas.dice import Dice, Rolled
@@ -50,13 +50,26 @@ def _modifier(character: Character, check: DiceCheck) -> int | None:
     return best + sheet.proficiency_bonus
 
 
+def _is_attack(check: DiceCheck) -> bool:
+    return check.type in ("attack", "spell_attack")
+
+
+def _result(check: DiceCheck, rolls: Sequence[int], modifier: int) -> rules.CheckResult:
+    return rules.resolve_check(
+        rolls, modifier, check.dc, mode=check.mode, is_attack=_is_attack(check)
+    )
+
+
+def _is_told_wrong(check: DiceCheck, result: rules.CheckResult) -> bool:
+    """The story was written before the result was calculated."""
+    return check.success is not None and check.success != result.success
+
+
 def _describe(name: str, check: DiceCheck, rolls: Sequence[int], modifier: int) -> str:
-    is_attack = check.type in ("attack", "spell_attack")
-    result = rules.resolve_check(rolls, modifier, check.dc, mode=check.mode, is_attack=is_attack)
+    is_attack, result = _is_attack(check), _result(check, rolls, modifier)
     good, bad = ("hit", "miss") if is_attack else ("success", "failure")
     outcome = "critical hit" if result.critical else good if result.success else bad
-    # The story was written before the result was calculated.
-    if check.success is not None and check.success != result.success:
+    if _is_told_wrong(check, result):
         outcome += f" (told as a {good if check.success else bad})"
     mode = "" if check.mode == "normal" else f" with {check.mode} ({', '.join(map(str, rolls))})"
     return (
@@ -88,31 +101,87 @@ def count_checks(
     return unstructured, unstructured + structured
 
 
-def resolve_checks(
-    messages: Iterable[LlmMessage], characters: Iterable[Character], dice: Iterable[int]
-) -> list[LlmMessage]:
-    """Replace the text of the party's checks with results calculated from their sheets.
+def _rolls_needed(message: LlmMessage) -> int:
+    if message.type != "dice_check":
+        return 0
+    return rules.rolls_needed(message.check.mode) if message.check else 1
+
+
+def with_enough_dice(messages: Iterable[LlmMessage], dice: Sequence[int]) -> list[int]:
+    """The dice, with more rolled if the checks need them.
+
+    Rolled once and then kept, so that a corrected reply gets the same rolls.
+    """
+    missing = sum(map(_rolls_needed, messages)) - len(dice)
+    return [*dice, *(rules.roll_dice("1d20").total for _ in range(missing))]
+
+
+def _with_rolls(
+    messages: Sequence[LlmMessage], characters: Iterable[Character], dice: Sequence[int]
+) -> Iterator[tuple[LlmMessage, list[int], Character | None, int | None]]:
+    """Each message with its rolls, and with whose check it is and the modifier if the app
+    can calculate it.
 
     Every check takes its rolls from the dice in order, as the Dungeon Master was told to.
     """
     party = {name_key(character.name): character for character in characters}
-    pool = iter(dice)
-    resolved = []
+    pool = iter(with_enough_dice(messages, dice))
     for message in messages:
-        if message.type == "dice_check":
-            check = message.check
-            count = rules.rolls_needed(check.mode) if check else 1
-            rolls = [next(pool, None) or rules.roll_dice("1d20").total for _ in range(count)]
-            character = party.get(name_key(check.character)) if check else None
-            modifier = _modifier(character, check) if character else None
-            if modifier is not None:
-                text = _describe(character.name, check, rolls, modifier)
-                message = AppMessage(text=text, dice=[Dice(sides=20, rolls=rolls)])
-            elif check and not message.text:
-                text = f"{check.character}, {_label(check)} vs {check.dc}"
-                message = LlmMessage(type="dice_check", text=text)
+        rolls = [next(pool) for _ in range(_rolls_needed(message))]
+        check = message.check
+        character = party.get(name_key(check.character)) if check else None
+        yield message, rolls, character, _modifier(character, check) if character else None
+
+
+def resolve_checks(
+    messages: Sequence[LlmMessage], characters: Iterable[Character], dice: Sequence[int]
+) -> list[LlmMessage]:
+    """Replace the text of the party's checks with results calculated from their sheets."""
+    resolved = []
+    for message, rolls, character, modifier in _with_rolls(messages, characters, dice):
+        check = message.check
+        if modifier is not None:
+            text = _describe(character.name, check, rolls, modifier)
+            message = AppMessage(text=text, dice=[Dice(sides=20, rolls=rolls)])
+        elif check and not message.text:
+            text = f"{check.character}, {_label(check)} vs {check.dc}"
+            message = LlmMessage(type="dice_check", text=text)
         resolved.append(message)
     return resolved
+
+
+def find_mismatches(
+    messages: Sequence[LlmMessage], characters: Iterable[Character], dice: Sequence[int]
+) -> list[str]:
+    """The party's checks that the story tells wrong, as the player would see them."""
+    return [
+        _describe(character.name, message.check, rolls, modifier)
+        for message, rolls, character, modifier in _with_rolls(messages, characters, dice)
+        if modifier is not None
+        and _is_told_wrong(message.check, _result(message.check, rolls, modifier))
+    ]
+
+
+def _check_key(message: LlmMessage) -> tuple[object, ...]:
+    """What a check is about, apart from how it went."""
+    if check := message.check:
+        who = name_key(check.character)
+        return who, check.type, check.skill, check.ability, check.dc, check.mode
+    return (" ".join(message.text.split()),)
+
+
+def has_same_checks(old: Iterable[LlmMessage], new: Iterable[LlmMessage]) -> bool:
+    """Whether a corrected reply has the same checks in the same order, so that it can
+    neither reroll nor avoid a result."""
+    before = [message for message in old if message.type == "dice_check"]
+    after = [message for message in new if message.type == "dice_check"]
+    if list(map(_check_key, before)) != list(map(_check_key, after)):
+        return False
+    # Leaving out how a check was told would hide a mismatch.
+    return not any(
+        a.check and b.check and a.check.success is not None and b.check.success is None
+        for a, b in zip(before, after, strict=True)
+    )
 
 
 # --- Death saving throws -----------------------------------------------------

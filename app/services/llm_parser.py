@@ -21,6 +21,8 @@ from app.schemas.state import StateChanges
 
 # Bounds the work on long replies full of braces.
 MAX_OBJECT_STARTS = 50
+# Invalid state changes explained to the LLM.
+MAX_PROBLEMS = 10
 
 # Matching whole strings first means commas inside them are left alone.
 STRING_OR_TRAILING_COMMA = re.compile(r'("(?:\\.|[^"\\])*")|,(?=\s*[}\]])', re.DOTALL)
@@ -84,6 +86,28 @@ def parse_plan(raw: str) -> StoryPlan:
     raise LlmError("The plan could not be read")
 
 
+def _problems(exc: ValidationError) -> list[str]:
+    """Where the state changes are invalid and why, without repeating the values."""
+    errors = exc.errors(include_url=False, include_context=False, include_input=False)
+    return [
+        f"{'.'.join(map(str, ('state_changes', *error['loc'])))}: {error['msg']}"
+        for error in errors[:MAX_PROBLEMS]
+    ]
+
+
+def parse_changes(raw: str) -> StateChanges:
+    """Read corrected state changes. Having none at all is no correction."""
+    text = raw.rpartition("</think>")[2]
+    for value, _ in _find_objects(text, "state_changes"):
+        try:
+            changes = StateChanges.model_validate(value["state_changes"])
+        except ValidationError:
+            continue
+        if changes != StateChanges():
+            return changes
+    raise LlmError("The corrected state changes could not be read")
+
+
 def parse_reply(raw: str) -> ParsedReply:
     # Reasoning models may think out loud first, sometimes with draft JSON.
     text = raw.rpartition("</think>")[2].strip()
@@ -95,15 +119,22 @@ def parse_reply(raw: str) -> ParsedReply:
         if not messages:
             continue
         status = "repaired" if repaired else "ok"
+        problems: list[str] = []
         requested = reply.get("state_changes")
         try:
             changes = StateChanges.model_validate({} if requested is None else requested)
-        except ValidationError:
+        except ValidationError as exc:
             # Applying only the valid part could, say, take payment but give no item.
-            status, changes = "state_rejected", StateChanges()
+            status, changes, problems = "state_rejected", StateChanges(), _problems(exc)
         secrets = reply.get(NOTEBOOK_KEY)
         notebook = NotebookUpdate.model_validate(secrets if isinstance(secrets, dict) else {})
-        return ParsedReply(status=status, messages=messages, changes=changes, notebook=notebook)
+        return ParsedReply(
+            status=status,
+            messages=messages,
+            changes=changes,
+            problems=problems,
+            notebook=notebook,
+        )
 
     # The Dungeon Master was asked for JSON and has chosen prose. Artists.
     text = _without_secrets(text)

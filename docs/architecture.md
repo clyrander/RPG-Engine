@@ -104,7 +104,8 @@ Never edit one that has shipped: imports compare the schema text exactly.
 4. Work out death saves for dying characters, so the LLM knows the results.
 5. Plan the secret notebook if there is none yet. This is a separate LLM request.
 6. Build the prompt and call the LLM. No transaction is open meanwhile.
-7. Parse the reply and calculate the party's checks.
+7. Parse the reply and calculate the party's checks. If the story contradicts them, or the state
+   changes are invalid, ask the LLM [once more](configuration.md#correcting-mistakes).
 8. In **one transaction**: save the state before, apply death saves and changes, move the
    notebook on, save the state after, store the messages and mark the turn `complete`.
 9. In the background, summarize older turns if there are enough of them. Journal entries and
@@ -122,7 +123,8 @@ quiet rest calls no LLM. Only `POST /turns` starts step 9.
   in order.
 - For a character with a sheet, the LLM names the check and its DC. Python takes the next roll
   or rolls, adds the modifier from the sheet and writes the result.
-- The LLM narrates before Python calculates. If they disagree, the line says how the story
+- The LLM narrates before Python calculates. If they disagree, the LLM may correct the reply
+  once, with the same checks and rolls. If they still disagree, the line says how the story
   told it.
 - Damage and healing given as dice, such as `2d6+3`, are rolled by Python.
 - Death saves use rolls from the end of the pool, which are left out of the LLM's list.
