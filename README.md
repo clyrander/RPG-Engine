@@ -42,7 +42,7 @@ up to v1.1.3a; they are older, despite the higher numbers.
   their quarrels, weather, and rumors that change as days pass. See it under **Map**
 - A secret notebook for the Dungeon Master, with a main plot, side plots, threats and hidden
   facts. The main plot waits for you, while threats move on as days pass
-- An optional mature content setting per campaign, off by default
+- A content rating for each campaign, from general to explicit. It is general by default
 - Edit coins and items yourself, and keep private notes the Dungeon Master never sees
 - A tavern look for phones and desktops, tinted by where the story takes place
 - OpenRouter, or any OpenAI-compatible server such as Ollama, LM Studio or llama.cpp
@@ -96,9 +96,9 @@ cp .env.example .env
 2. Choose the provider and model for the Dungeon Master, and press **Test connection**.
    OpenRouter also needs an API key.
 3. Press **Create your first campaign**, or import one. The campaign wizard has three steps:
-   - **Campaign:** the premise is what the Dungeon Master works from. **Mature content** is
-     off unless you turn it on here or later under **Edit**. Your provider and model may
-     still refuse such scenes.
+   - **Campaign:** the premise is what the Dungeon Master works from. The **content
+     rating** is General unless you change it here or later under **Edit**. Your provider and
+     model may still refuse scenes that the rating allows.
    - **World:** choose where the story starts and reroll the map until you like it, or play
      without one. Realms and places get made-up names, which you can change under **Map**.
    - **Party:** add your character and any companions, or leave them for later. Without
@@ -266,7 +266,7 @@ Run one process only. Locks and startup state are held in memory.
   secret. So do the copies of it in `data/backups/`.
 - **One campaign:** use Export. It contains the story, its pictures and your private notes,
   but no API keys. Imports always create a new campaign,
-  with mature content off. Many pictures can make the file
+  and one rated for adults becomes General. Many pictures can make the file
   larger than `RPG_MAX_UPLOAD_MB`, which then has to be raised before importing it.
 - **Before migrations:** the old database is copied to `data/backups/`. These copies
   are never deleted automatically.

@@ -29,9 +29,9 @@ Errors look like this:
 | 401 | `not_authenticated`, `totp_required` |
 | 403 | `forbidden`, `bad_origin` |
 | 404 | `not_found` |
-| 409 | `conflict`, `turn_in_progress`, `image_in_progress`, `edits_would_be_lost` |
+| 409 | `conflict`, `turn_in_progress`, `image_in_progress`, `edits_would_be_lost`, `mature_not_confirmed` |
 | 413 | `payload_too_large` |
-| 422 | `validation_error`, `invalid_archive`, `invalid_character`, `invalid_image` |
+| 422 | `validation_error`, `invalid_archive`, `invalid_blueprint`, `invalid_character`, `invalid_image` |
 | 429 | `too_many_attempts` |
 | 502 | `llm_error`, `image_error` |
 | 503 | `campaign_unavailable` |
@@ -72,12 +72,26 @@ Delete `cookies.txt` afterwards, as it gives access to the account.
 | `GET /api/campaigns` | List |
 | `POST /api/campaigns` | Create, with its world and characters |
 | `GET /api/campaigns/{slug}` | Read |
-| `PATCH /api/campaigns/{slug}` | Change name, premise, rules tag or mature content |
+| `PATCH /api/campaigns/{slug}` | Change name, premise, rules tag or `content_rating` |
 | `DELETE /api/campaigns/{slug}` | Move to the trash |
 | `GET /api/campaigns/{slug}/export` | Download as zip |
 | `POST /api/campaigns/import` | Upload a zip as the raw body |
 | `GET /api/campaigns/{slug}/log` | Story log, `format=md` or `json` |
 | `GET /api/world-preview` | Land around a possible start, by `terrain` and `seed` |
+
+### Campaign blueprints
+
+| Method and path | Purpose |
+|---|---|
+| `GET /api/blueprints` | List the presets |
+| `GET /api/blueprints/{preset_id}` | A whole preset, secrets included |
+| `POST /api/blueprints/validate` | Check a blueprint; returns it with defaults, `errors` and `warnings` |
+| `POST /api/blueprints/apply` | Make a campaign: `blueprint`, `characters`, `confirm_mature` |
+
+A blueprint is at most 512 KB. One that does not follow the format gets `422 validation_error`.
+Otherwise `validate` answers `200`, and `errors` lists what keeps it from being applied. `apply`
+then answers `422 invalid_blueprint`. With the rating `nsfw` or `explicit` and without
+`confirm_mature`, it answers `409 mature_not_confirmed`.
 
 ### Playing
 

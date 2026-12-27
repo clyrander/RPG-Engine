@@ -32,6 +32,7 @@ SHIPPED = {
     "global": [
         "d64eb7b5f3b6b70f281721b59bc8b7178cc4238c77004e20c43edcbd6bf579d5",
         "ad1eaaabdff9fb6b2dc316e95166b5a253090f0b56f2f34d71fc0a11ac8a0514",
+        "7c018ad675af49f9f953506103268e7ff2ed904f416b2e72e3c4672e2f88a865",
     ],
     "campaign": [
         "e2566d5e7a2062a2325b1bcf7b9972421c111dacad3ff77f897092b1532b20d8",

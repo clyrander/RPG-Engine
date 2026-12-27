@@ -217,7 +217,7 @@ def test_translator_can_be_another_server(scene, draw):
     assert "authorization" not in request.headers
     body = json.loads(request.content)
     assert body["model"] == "local"
-    assert body["messages"][0]["content"].startswith("Tags only\n\nContent rating: PG-13")
+    assert body["messages"][0]["content"].startswith("Tags only\n\nContent rating: general")
 
 
 @pytest.mark.parametrize(

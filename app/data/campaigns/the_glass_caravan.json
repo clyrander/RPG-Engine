@@ -1,0 +1,217 @@
+{
+  "format": "rpg-engine-campaign",
+  "schema_version": 1,
+  "metadata": {
+    "title": "The Glass Caravan",
+    "author": "RPG Engine",
+    "summary": "Guard a caravan across a desert of fused glass, where two cities are one insult away from war.",
+    "tags": ["travel", "intrigue", "desert"],
+    "language": "en"
+  },
+  "system_tag": "dnd5e",
+  "premise": "Once a year a caravan crosses the Glass Waste between two rival cities, and as long as it arrives there is peace. This year three guards have died before it even left the gate, and the party is hired to replace them.",
+  "content_rating": "sensitive",
+  "style_profile": {
+    "positive": "gouache illustration, warm light, long shadows, wide horizon",
+    "negative": "snow, green forest"
+  },
+  "tone": {
+    "description": "A tense road story with dry humor. Loyalty is tested more often than swords.",
+    "lines": ["Slavery"],
+    "veils": ["Torture"]
+  },
+  "setting": {
+    "summary": "The Glass Waste was a fertile plain until a war of mages melted it. Two cities survive on its edges, and need each other more than they admit.",
+    "history": [
+      { "era": "The Burning Week", "text": "Seven days of battle magic turned the plain to glass." },
+      { "era": "The Caravan Peace", "text": "For sixty years a yearly caravan has carried water rights one way and grain the other." }
+    ],
+    "magic": "Strong magic makes the glass sing and can crack it for miles. Casters are watched, though not hated.",
+    "technology": "Sand sleds, water clocks and fine lenses.",
+    "calendar": "Travellers count days since the last rain. The story begins on day 212."
+  },
+  "locations": [
+    {
+      "name": "The Glass Waste",
+      "type": "region",
+      "description": "Dunes frozen into glass, cut by canyons of sand.",
+      "mood": "Blinding by day, ringing by night",
+      "dangers": "Heat, razor storms and raiders on sand sleds",
+      "economy": "Lens glass and salvage from before the war",
+      "visual_tags": "desert of fused glass, mirrored dunes",
+      "map": { "terrain": "desert", "radius": 7 },
+      "encounters": [
+        { "text": "A razor storm rises, with shelter an hour away", "weight": 2 },
+        { "text": "Raiders offer to sell back something stolen from the caravan", "weight": 3 },
+        { "text": "A figure stands inside the glass, and its eyes follow the party", "weight": 1 }
+      ]
+    },
+    {
+      "name": "Sahrim",
+      "type": "settlement",
+      "parent": "The Glass Waste",
+      "description": "A walled city around the last deep wells.",
+      "mood": "Proud and suspicious",
+      "economy": "Water, sold by the cup",
+      "visual_tags": "walled desert city, blue tiles, deep wells",
+      "map": { "kind": "town" },
+      "rumors": [
+        { "text": "The dead guards were poisoned by an agent of Orlen", "truth": "They were poisoned in Sahrim, by one of its own captains." }
+      ]
+    },
+    {
+      "name": "The Singing Gate",
+      "type": "poi",
+      "parent": "The Glass Waste",
+      "description": "Two pillars of glass that hum when anyone passes with magic.",
+      "mood": "Holy to some, unnerving to all",
+      "visual_tags": "two glowing glass pillars at dusk",
+      "map": { "kind": "temple", "direction": "E", "distance": 5 }
+    },
+    {
+      "name": "Orlen",
+      "type": "settlement",
+      "parent": "The Glass Waste",
+      "description": "A terraced city with granaries cut into the rock.",
+      "mood": "Courteous and hungry for respect",
+      "economy": "Grain and lenses",
+      "visual_tags": "terraced city, stone granaries",
+      "map": { "kind": "town", "from": "The Singing Gate", "direction": "E", "distance": 6 }
+    }
+  ],
+  "factions": [
+    {
+      "name": "The Wellwardens",
+      "goal": "Raise the price of water",
+      "public_front": "The honored guard of Sahrim's wells",
+      "hidden_agenda": "The wells are failing. A war would hide it and win new ones.",
+      "leaders": ["Captain Yasmet"],
+      "resources": "Soldiers and the keys to the wells",
+      "influence": 4,
+      "headquarters": "Sahrim"
+    },
+    {
+      "name": "The Granary Houses",
+      "goal": "Be treated as Sahrim's equal",
+      "public_front": "Merchant families who host the caravan",
+      "hidden_agenda": "They have stored grain for a siege since spring.",
+      "resources": "Food, credit and spies",
+      "influence": 4,
+      "headquarters": "Orlen"
+    }
+  ],
+  "faction_relations": [
+    {
+      "between": ["The Wellwardens", "The Granary Houses"],
+      "stance": "rival",
+      "note": "Bound by the Caravan Peace, which both think they are losing"
+    }
+  ],
+  "npcs": [
+    {
+      "name": "Dunya Vale",
+      "role": "Caravan master",
+      "age": "47",
+      "public": "She has led eleven crossings and lost nobody until now. She hired the party herself.",
+      "appearance": "A broad woman with a glass eye and sun-bleached scarves",
+      "visual_tags": "broad woman, glass eye, bleached scarves",
+      "voice": "Dry jokes, told without a smile",
+      "location": "Sahrim",
+      "disposition": "friendly",
+      "known": true,
+      "secrets": {
+        "motive": "This is her last crossing, and she wants it to count.",
+        "ties": "She knows what the sealed chest holds, and has told nobody."
+      }
+    },
+    {
+      "name": "Captain Yasmet",
+      "role": "Commander of the caravan's escort",
+      "age": "35",
+      "public": "A decorated Wellwarden who shares his water with the porters.",
+      "appearance": "A lean man in blue lacquered armor",
+      "visual_tags": "lean man, blue lacquered armor",
+      "voice": "Formal, and warmer after dark",
+      "location": "Sahrim",
+      "factions": ["The Wellwardens"],
+      "known": true,
+      "secrets": {
+        "motive": "He has seen the dry wells and believes that only a war can save his city.",
+        "betrayal": "He poisoned the guards, and will let raiders take the caravan at the Singing Gate."
+      }
+    }
+  ],
+  "story": {
+    "main": {
+      "truth": "Sahrim's wells will be dry within two years. The Wellwardens want the caravan to vanish, so that they can blame Orlen and seize its springs. The sealed chest holds a surveyor's proof of the failing wells, which Dunya Vale means to put before both cities.",
+      "hook": "The dead guards all drank from the escort's own water barrel",
+      "actors": [
+        "Captain Yasmet wants the caravan lost and Orlen blamed",
+        "Dunya Vale wants the truth read aloud in Orlen"
+      ],
+      "endings": [
+        "The proof is read, and the cities share what water there is",
+        "The war begins, with the party on one side of it",
+        "The proof is buried, and the peace lasts until the wells fail"
+      ]
+    },
+    "acts": [
+      {
+        "title": "Out of the Gate",
+        "reveals": ["The poison came from the escort's stores in Sahrim"],
+        "milestones": [
+          { "text": "The caravan leaves with its cargo whole", "if_failed": "It leaves late and short of water, and has to risk the canyon" }
+        ]
+      },
+      {
+        "title": "Across the Glass",
+        "reveals": ["The raiders were paid in Wellwarden coin", "The chest holds a survey of Sahrim's wells"],
+        "milestones": [
+          { "text": "The caravan gets past the Singing Gate", "if_failed": "The survivors must carry the chest on foot" }
+        ],
+        "escalation": { "trigger": "The chest is opened", "effect": "Yasmet stops pretending" }
+      },
+      {
+        "title": "Two Thrones",
+        "reveals": ["Orlen has known about the wells, and has been getting ready for war"]
+      }
+    ],
+    "clocks": [
+      {
+        "title": "The road to war",
+        "goal": "Turn sixty years of peace into a siege",
+        "about": ["Sahrim", "Orlen"],
+        "pace": "normal",
+        "steps": [
+          "Riders from both cities shadow the caravan",
+          "Orlen turns Sahrim's traders away at its gate",
+          "Smoke rises from a burned border post",
+          "Sahrim marches"
+        ]
+      }
+    ],
+    "side_quests": [
+      {
+        "title": "Bring the caravan through",
+        "hook": "Dunya Vale pays 40 gp each when the last sled reaches Orlen",
+        "location": "Orlen",
+        "known": true
+      },
+      {
+        "title": "The face in the glass",
+        "hook": "A shape in the glass keeps pace with the caravan",
+        "truth": "A soldier has been caught there since the Burning Week, and knows a safe way through",
+        "location": "The Glass Waste"
+      }
+    ]
+  },
+  "players": {
+    "session_zero": "Thirst, betrayal and the threat of war are central themes.",
+    "character_guidance": "Characters of level 3 to 5 who would take a dangerous job for good pay.",
+    "starting_hook": "Dawn at the gate of Sahrim. The sleds are loaded, and three places in the escort are empty.",
+    "backstory_ties": [
+      { "text": "One of the dead guards owed you a favor, and an explanation", "for": "a soldier or rogue" }
+    ]
+  },
+  "start": { "location": "Sahrim", "world": true, "terrain": "desert" }
+}

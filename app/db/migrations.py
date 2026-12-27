@@ -65,6 +65,15 @@ GLOBAL_MIGRATIONS: tuple[Migration, ...] = (
         CHECK (mature IN (0, 1))
         """,
     ),
+    # Four ratings instead of mature or not.
+    (
+        """
+        ALTER TABLE campaigns ADD COLUMN content_rating TEXT NOT NULL DEFAULT 'general'
+        CHECK (content_rating IN ('general', 'sensitive', 'nsfw', 'explicit'))
+        """,
+        "UPDATE campaigns SET content_rating = 'explicit' WHERE mature = 1",
+        "ALTER TABLE campaigns DROP COLUMN mature",
+    ),
 )
 
 CAMPAIGN_MIGRATIONS: tuple[Migration, ...] = (

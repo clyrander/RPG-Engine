@@ -16,6 +16,8 @@ from app.db.connection import open_db
 from app.errors import LlmError, NotFound
 from app.schemas.scene_image import TurnImageOut
 from app.services import (
+    bible_brief,
+    bible_service,
     campaign_service,
     character_service,
     image_service,
@@ -58,7 +60,7 @@ class Painter:
     translator: LlmConnection
     model: str
     instructions: str
-    mature: bool
+    rating: str
     # Ollama models to remove from memory once the prompt is written.
     unload: tuple[tuple[LlmConnection, str], ...] = ()
     # For the prompt translator.
@@ -95,15 +97,14 @@ def get_painter(conn: sqlite3.Connection, slug: str, *, square: str | None = Non
     """
     server, options = settings_service.get_image_generator(conn)
     translator, model, instructions = settings_service.get_prompt_translator(conn)
-    mature = bool(campaign_service.require_campaign(conn, slug)["mature"])
-    if not mature:
-        terms = [options.negative_prompt, prompt_service.UNRATED_IMAGE_TERMS]
-        options = replace(options, negative_prompt=", ".join(filter(None, terms)))
+    rating = campaign_service.require_campaign(conn, slug)["content_rating"]
+    terms = [options.negative_prompt, prompt_service.UNWANTED_IMAGE_TERMS[rating]]
+    options = replace(options, negative_prompt=", ".join(filter(None, terms)))
     if square and (options.size or server.provider == "comfyui"):
         options = replace(options, size=square)
     unload = settings_service.get_models_to_unload(conn)
     generation = settings_service.get_generation(conn, "image_prompt")
-    return Painter(server, options, translator, model, instructions, mature, unload, generation)
+    return Painter(server, options, translator, model, instructions, rating, unload, generation)
 
 
 def illustrate(
@@ -115,11 +116,16 @@ def illustrate(
         with open_db(campaign_db_path(settings, slug)) as db:
             story = turn_service.completed_until(db, client_turn_id, limit=STORY_TURNS)
             characters = character_service.read_all(db)
+            boundaries = bible_brief.boundaries(bible_service.read(db), picture=True)
         if not story:
             raise NotFound("Turn not found")
 
         request = prompt_service.build_image_prompt(
-            painter.instructions, story, characters, mature=painter.mature
+            painter.instructions,
+            story,
+            characters,
+            rating=painter.rating,
+            boundaries=boundaries,
         )
         prompt = painter.write_prompt(request)
         image = scene_image_service.store(

@@ -12,6 +12,7 @@ from typing import Any
 
 from app.db.connection import transaction
 from app.errors import AppError, LlmError
+from app.schemas.blueprint import Blueprint
 from app.schemas.game import TurnOut
 from app.schemas.notebook import Notebook
 from app.schemas.state import CampaignState
@@ -39,6 +40,7 @@ def prepare(
     has_gap: bool,
     turns_played: int,
     options: dict[str, float | int],
+    bible: Blueprint | None = None,
 ) -> Notebook:
     """The notebook to play with, planned now if needed and possible.
 
@@ -50,7 +52,7 @@ def prepare(
         return notebook
     try:
         request = prompt_service.build_plan_prompt(
-            campaign, state, history, summary=summary, context=connection.context
+            campaign, state, history, summary=summary, context=connection.context, bible=bible
         )
         raw = llm_service.chat(connection, model, request, options=options)
         if raw.cut_off:
@@ -58,7 +60,7 @@ def prepare(
         plan = parse_plan(raw)
         if turns_played >= STORY_TURNS and not plan.established:
             raise LlmError("The plan did not build on the story")
-        notebook = notebook_service.from_plan(plan, turns_played + 1)
+        notebook = notebook_service.from_plan(plan, turns_played + 1, notebook)
     except AppError as exc:
         # The message never holds any of the plan.
         logger.warning("Could not plan %s: %s", campaign["slug"], exc.message)

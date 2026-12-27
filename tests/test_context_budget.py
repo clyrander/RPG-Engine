@@ -10,7 +10,7 @@ from app.schemas.state import CampaignState
 from app.services import context_budget, prompt_service
 
 SETTINGS = "/api/settings"
-CAMPAIGN = {"display_name": "Veleria", "description": "", "system_tag": "dnd5e", "mature": False}
+CAMPAIGN = {"display_name": "Veleria", "description": "", "system_tag": "dnd5e", "content_rating": "general"}
 # In the order they are given up.
 MARKS = ["JOURNAL", "PERSON", "SECRET", "QUEST", "ITEM", "SUMMARY", "STORY"]
 

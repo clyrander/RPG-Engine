@@ -40,7 +40,7 @@ handleSubmit(campaignForm, $("#campaign-error"), async (values) => {
     description: values.description,
     // The field for another ruleset is left out while it is disabled.
     system_tag: values.system_tag ?? values.ruleset,
-    mature: campaignForm.elements.mature.checked,
+    content_rating: values.content_rating,
   };
   show("world");
 });

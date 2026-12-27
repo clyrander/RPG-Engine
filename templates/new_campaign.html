@@ -36,8 +36,10 @@
       <input name="system_tag" required maxlength="32" pattern="[a-z0-9][a-z0-9_\-]*" title="Lowercase letters a to z, digits, - and _" placeholder="pathfinder2e" autocapitalize="none" spellcheck="false" disabled>
     </label>
     <div class="field">
-      <label class="check"><input name="mature" type="checkbox"> Mature content (18+)</label>
-      {% call help("mature", "Mature content") %}Allows graphic violence, dark themes and sexual content between adults, in the story and its pictures. Off, the story stays PG-13. Your provider's own rules still apply.{% endcall %}
+      <label>Content rating
+        <select name="content_rating">{% include "rating_options.html" %}</select>
+      </label>
+      {% call help("rating", "Content rating") %}How far the story and its pictures may go. General is PG-13. Sensitive allows dark themes and strong language. NSFW adds graphic violence and nudity, but sex fades to black. Explicit also allows sexual content between adults. Your provider's own rules still apply.{% endcall %}
     </div>
     <p id="campaign-error" class="error" role="alert" hidden></p>
     <div class="actions"><button class="primary">Next</button></div>

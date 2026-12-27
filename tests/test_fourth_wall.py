@@ -11,7 +11,7 @@ from app.schemas.notebook import MainPlot, Notebook
 from app.schemas.state import CampaignState
 from app.services import notebook_service, prompt_service
 
-CAMPAIGN = {"display_name": "Veleria", "description": "", "system_tag": "dnd5e", "mature": False}
+CAMPAIGN = {"display_name": "Veleria", "description": "", "system_tag": "dnd5e", "content_rating": "general"}
 
 
 @pytest.fixture
@@ -83,7 +83,7 @@ def test_other_prompts_never_roll(roll):
         image_pending=False,
     )
     prompts = [
-        prompt_service.build_image_prompt("Draw", [turn], [], mature=False),
+        prompt_service.build_image_prompt("Draw", [turn], [], rating="general"),
         prompt_service.build_plan_prompt(CAMPAIGN, make_state(), [], summary=None),
         prompt_service.build_summary_prompt(CAMPAIGN, None, []),
     ]

@@ -9,7 +9,7 @@ import sqlite3
 import tempfile
 import threading
 import unicodedata
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -124,7 +124,7 @@ def install(
     display_name: str,
     description: str,
     system_tag: str,
-    mature: bool,
+    content_rating: str,
 ) -> dict[str, Any]:
     """Move a finished campaign folder into place and register it, or do neither."""
     with files_lock:
@@ -135,7 +135,7 @@ def install(
             "display_name": display_name,
             "description": description,
             "system_tag": system_tag,
-            "mature": mature,
+            "content_rating": content_rating,
             "created_at": utc_now(),
             "last_played_at": None,
         }
@@ -159,19 +159,25 @@ def create(
     display_name: str,
     description: str,
     system_tag: str,
-    mature: bool,
+    content_rating: str,
     world: bool,
     start_terrain: str | None,
     seed: int | None,
     characters: list[dict[str, Any]],
+    prepare: Callable[[sqlite3.Connection], None] | None = None,
 ) -> dict[str, Any]:
-    """Make a campaign with its world and party, or nothing if any of it is invalid."""
+    """Make a campaign with its world and party, or nothing if any of it is invalid.
+
+    prepare can add more to its database, before the party arrives.
+    """
     with staging_dir(settings) as staging:
         staged = staging / "campaign"
         create_campaign_files(staged)
         with open_db(staged / DB_FILENAME) as db, transaction(db):
             if world:
                 world_service.set_up(db, terrain=start_terrain, seed=seed)
+            if prepare is not None:
+                prepare(db)
             for choices in characters:
                 state_service.create_character(db, choices)
         return install(
@@ -182,7 +188,7 @@ def create(
             display_name=display_name,
             description=description,
             system_tag=system_tag,
-            mature=mature,
+            content_rating=content_rating,
         )
 
 

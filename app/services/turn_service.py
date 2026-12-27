@@ -28,6 +28,7 @@ from app.schemas.rest import Rest, RestRequest
 from app.schemas.state import StateChanges
 from app.schemas.world import Position
 from app.services import (
+    bible_service,
     campaign_service,
     combat_service,
     context_budget,
@@ -504,6 +505,7 @@ def _play(
             after = summary["turn_id"] if summary else 0
             history = completed_turns(db, limit=HISTORY_TURNS, after=after)
             played = relationship_service.turns_played(db)
+            bible = bible_service.read(db)
             if ooc:
                 # Asked about its plans, the Dungeon Master has nothing to give away.
                 state.notebook = None
@@ -522,6 +524,7 @@ def _play(
                     or size > prompt_service.history_limit(context),
                     turns_played=played,
                     options=settings_service.get_generation(conn, "plan"),
+                    bible=bible,
                 )
             if rest is None:
                 lead = notebook_service.choose_lead(
@@ -541,6 +544,7 @@ def _play(
                 rest=rest_notes,
                 ooc=ooc,
                 context=connection.context,
+                bible=bible,
             )
             # If it had to be left out, a threat must not move on unseen either.
             moves_notebook = prompt.has_notebook

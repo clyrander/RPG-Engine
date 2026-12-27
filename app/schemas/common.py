@@ -1,8 +1,12 @@
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
+
+ContentRating = Literal["general", "sensitive", "nsfw", "explicit"]
+# Only for adults. A file can never turn these on without the player's consent.
+MATURE_RATINGS = frozenset({"nsfw", "explicit"})
 
 Name = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)

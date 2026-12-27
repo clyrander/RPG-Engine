@@ -17,7 +17,7 @@ export function setUpImport({ button, input, status, onImported }) {
         const campaign = await api("POST", "/api/campaigns/import", file);
         await onImported(campaign);
         const notice = campaign.mature_turned_off
-          ? " It had mature content on, which is now off. Turn it on again under Edit."
+          ? " It was rated for adults, and is now rated general. Change it under Edit."
           : "";
         showMessage(status, `Imported "${campaign.display_name}" as ${campaign.slug}.${notice}`);
       } finally {

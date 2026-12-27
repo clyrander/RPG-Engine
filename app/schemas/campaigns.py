@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, computed_field
 
 from app.schemas.character import PartyMemberCreate
-from app.schemas.common import StrictModel
+from app.schemas.common import MATURE_RATINGS, ContentRating, StrictModel
 from app.schemas.world import Seed, StartTerrain
 
 # When a campaign is created. More characters can be added later.
@@ -23,7 +23,7 @@ class CampaignCreate(StrictModel):
     display_name: DisplayName
     description: Description = ""
     system_tag: SystemTag = "dnd5e"
-    mature: bool = False
+    content_rating: ContentRating = "general"
     # Whether to make a world, and where in it to start. None lets the app choose.
     world: bool = True
     start_terrain: StartTerrain | None = None
@@ -43,7 +43,7 @@ class CampaignUpdate(StrictModel):
     display_name: DisplayName = ""
     description: Description = ""
     system_tag: SystemTag = ""
-    mature: bool = False
+    content_rating: ContentRating = "general"
 
 
 class CampaignOut(BaseModel):
@@ -51,10 +51,15 @@ class CampaignOut(BaseModel):
     display_name: str
     description: str
     system_tag: str
-    mature: bool
+    content_rating: ContentRating
     created_at: str
     last_played_at: str | None
     available: bool
+
+    @computed_field
+    @property
+    def mature(self) -> bool:
+        return self.content_rating in MATURE_RATINGS
 
 
 class ImportOut(CampaignOut):
@@ -70,6 +75,13 @@ class ExportManifest(BaseModel):
     display_name: DisplayName
     description: Description = ""
     system_tag: SystemTag = "dnd5e"
+    # All that older versions of the app know about the rating.
     mature: bool = False
+    # Missing in their archives.
+    content_rating: ContentRating | None = None
     exported_at: str
     schema_version: int
+
+    @property
+    def rating(self) -> ContentRating:
+        return self.content_rating or ("explicit" if self.mature else "general")

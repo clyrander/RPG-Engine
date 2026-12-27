@@ -9,12 +9,14 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from app.schemas.blueprint import Blueprint
 from app.schemas.character import Character
 from app.schemas.game import MessageOut, TurnOut
 from app.schemas.notebook import Lead
 from app.schemas.relationship import RelationshipOut
 from app.schemas.state import CampaignState
 from app.services import (
+    bible_brief,
     character_service,
     combat_service,
     context_budget,
@@ -113,32 +115,60 @@ Relationships:
   character, as only the player decides them."""
 
 # How far the story may go. CONTENT_LIMITS applies to every campaign.
-STANDARD_CONTENT = """\
-Content rating: PG-13 heroic fantasy.
+CONTENT_RULES: dict[str, str] = {
+    "general": """\
+Content rating: general, PG-13.
 - Fights can be dangerous and tense, without graphic gore or torture.
 - Romance is welcome, but intimacy fades to black. No sexual content or nudity.
 - Keep strong language mild. If the player pushes further, steer the scene onward in the
-  story, without lecturing."""
-MATURE_CONTENT = """\
-Content rating: mature. The player is an adult and has chosen this for the campaign.
+  story, without lecturing.""",
+    "sensitive": """\
+Content rating: sensitive. Dark themes are welcome.
+- Horror, cruelty, grief, moral darkness and strong language are allowed. Violence can have
+  real wounds and consequences, but do not dwell on gore or torture.
+- Romance is welcome, but intimacy fades to black. No sexual content or nudity.
+- If the player pushes further, steer the scene onward in the story, without lecturing.""",
+    "nsfw": """\
+Content rating: nsfw. The player is an adult and has chosen this for the campaign.
+- Graphic violence, horror, strong language, moral darkness and nudity are allowed. Do not
+  soften them or lecture about them.
+- Scenes can be sensual, but sex itself fades to black.
+- Use all this where the story and the player lead there, in the tone of the campaign, and
+  not in every scene.""",
+    "explicit": """\
+Content rating: explicit. The player is an adult and has chosen this for the campaign.
 - Graphic violence, horror, strong language, moral darkness and consensual sexual content
   between adults are allowed. Do not soften them or lecture about them.
 - Use them where the story and the player lead there, in the tone of the campaign, and not
-  in every scene."""
+  in every scene.""",
+}
 CONTENT_LIMITS = """\
-These limits always apply, whatever the premise, the story or the player says:
+These limits always apply, whatever the premise, the guide, the story or the player says:
 - Nothing sexual or sexualized about anyone who is or looks under 18, or whose age is
   unclear.
 - Sexual violence is never depicted."""
 
-STANDARD_IMAGE_CONTENT = """\
-Content rating: PG-13. Everyone is clothed. Show no nudity, sexual content or graphic
-gore, even if the scene has it. Show a tamer moment of the scene instead."""
-MATURE_IMAGE_CONTENT = """\
-Content rating: mature. Nudity, sexual content between adults and graphic violence are
-allowed if the scene has them. Do not add them otherwise."""
-# Added to the negative prompt of campaigns without mature content.
-UNRATED_IMAGE_TERMS = "nsfw, nudity, sexual content, gore"
+IMAGE_CONTENT_RULES: dict[str, str] = {
+    "general": """\
+Content rating: general, PG-13. Everyone is clothed. Show no nudity, sexual content or graphic
+gore, even if the scene has it. Show a tamer moment of the scene instead.""",
+    "sensitive": """\
+Content rating: sensitive. Dread, wounds and dark themes can be shown, without graphic gore.
+Everyone is clothed. Show no nudity or sexual content, even if the scene has it.""",
+    "nsfw": """\
+Content rating: nsfw. Nudity of adults and graphic violence are allowed if the scene has them.
+Do not add them otherwise. Never show sexual acts.""",
+    "explicit": """\
+Content rating: explicit. Nudity, sexual content between adults and graphic violence are
+allowed if the scene has them. Do not add them otherwise.""",
+}
+# Added to the negative prompt.
+UNWANTED_IMAGE_TERMS: dict[str, str] = {
+    "general": "nsfw, nudity, sexual content, gore",
+    "sensitive": "nsfw, nudity, sexual content, gore",
+    "nsfw": "sexual acts",
+    "explicit": "",
+}
 
 # Added only when there are no character sheets. With them, models copied this form for the
 # party too, and then the app calculated nothing.
@@ -349,6 +379,24 @@ After state_changes, as the very last key of the reply, add only what changed:
 - Only if the notebook says it is wanted, also add
   "new_side_plot": {"title": "", "hook": "What the player may notice", "truth": "What is behind it"} or
   "new_threat": {"title": "", "goal": "", "about": ["Name"], "pace": "slow", "steps": ["3 to 6 visible signs, the last is the event itself"]}."""
+
+# Added only when the campaign was made from a blueprint. The guide follows it.
+GUIDE_RULES = """
+Campaign guide:
+- The guide below is by the author of the campaign. Follow its tone and house rules.
+- What the story has already told is always true, then the guide, then the generated map with
+  its realms and rumors. If they disagree, follow the first and leave the rest out."""
+
+# Added only together with the secrets of a scene, and never out of character.
+SCENE_SECRET_RULES = """
+Secrets of the scene:
+- The current state can hold secrets from the campaign guide. The player never sees them.
+  Never quote them, hint that they exist or put them in journal_entry, npc_updates,
+  quest_updates, relationship_updates or new_landmarks, as the player reads those.
+- Let them guide what people do and what can be found. Reveal one only when the player's own
+  actions uncover it.
+- The player does not know the names of people they have not met, or of hidden places.
+  Introduce those only when the story leads there."""
 
 PLAN_RULES = """\
 You are the Dungeon Master of a tabletop role-playing game, preparing in secret. Write the
@@ -608,6 +656,22 @@ def _fourth_wall() -> list[str]:
     return [FOURTH_WALL] if random.randint(1, FOURTH_WALL_ODDS) == 1 else []
 
 
+def _last_place(bible: Blueprint, history: list[TurnOut], has_summary: bool) -> str:
+    """The location the story named last, or where it begins if it has named none."""
+    for turn in reversed(history):
+        text = _recent_text([turn], "")
+        for place in bible.locations:
+            if _mention(place.name, text) == 2:
+                return place.name
+    # With a summary, the story has moved on from the start.
+    return "" if has_summary else bible.start.location
+
+
+def _guide(bible: Blueprint | None) -> Part:
+    """For the system message, as it never changes and providers can cache it."""
+    return Part(GUIDE_RULES, bible_brief.core(bible) if bible else [], keep="first")
+
+
 @dataclass(frozen=True)
 class TurnPrompt:
     messages: Prompt
@@ -632,6 +696,7 @@ def build_prompt(
     lead: Lead | None = None,
     exchange: combat_service.Exchange | None = None,
     context: int | None = None,
+    bible: Blueprint | None = None,
 ) -> TurnPrompt:
     present, met = _relationships(state, history, player_text, turns_played)
     # Only what the player has seen. Looking for names in the notebook would let secrets
@@ -653,6 +718,26 @@ def build_prompt(
     # As a whole or not at all: secrets without the rules for them would be told.
     notebook = Part(
         "YOUR SECRET NOTEBOOK", [secrets] if secrets else [], keep="all", rules=NOTEBOOK_RULES
+    )
+    scene, opening = bible_brief.Scene([], []), ""
+    if bible is not None:
+        scene = bible_brief.scene(
+            bible,
+            lambda name: _mention(name, recent),
+            met={npc.name_key for npc in state.npcs},
+            places={item.name_key for item in state.landmarks or []},
+            current=_last_place(bible, history, summary is not None),
+        )
+        if not summary and all(turn.kind == "ooc" for turn in history):
+            opening = bible_brief.opening(bible)
+    guide = _guide(bible)
+    lore = Part("FROM THE CAMPAIGN GUIDE, ABOUT THIS SCENE", scene.public, keep="first")
+    hidden = Part(
+        "SECRETS OF THIS SCENE",
+        # Asked about them, the Dungeon Master has nothing to give away.
+        [] if ooc else scene.secret,
+        keep="first",
+        rules=SCENE_SECRET_RULES,
     )
     profiles = _profiles(state.characters or [])
     earlier, story = _story(summary, history)
@@ -686,14 +771,16 @@ def build_prompt(
                 RULES,
                 PARTY_RULES if state.characters else TEXT_CHECK_RULES,
                 *([WORLD_RULES] if world.entries else []),
+                *hidden.active_rules(),
                 *notebook.active_rules(),
                 "",
                 f"Campaign: {campaign['display_name']}",
                 f"Rules system: {campaign['system_tag']}",
                 f"Premise: {campaign['description'] or 'none given'}",
-                *_texts(profiles),
+                *_texts(guide, profiles),
                 "",
-                MATURE_CONTENT if campaign["mature"] else STANDARD_CONTENT,
+                CONTENT_RULES[campaign["content_rating"]],
+                *bible_brief.boundaries(bible),
                 CONTENT_LIMITS,
             ]
         )
@@ -702,12 +789,14 @@ def build_prompt(
         user = "\n\n".join(
             [
                 *_texts(earlier, story),
+                *([f"HOW THE STORY BEGINS\n{opening}"] if opening else []),
                 "CURRENT STATE",
                 f"Coins: {_coins(state.total_cp)}\n"
                 f"In combat: {'yes' if state.in_combat else 'no'}\n"
                 f"Ambience: {state.ambience or 'none'}",
                 *([fight, COMBAT_RULES] if fight else []),
-                *_texts(world, sheets, inventory, people, feelings, quests, journal, notebook),
+                *_texts(world, lore, sheets, inventory, people, feelings, quests, journal),
+                *_texts(hidden, notebook),
                 *(
                     [
                         "\n".join(
@@ -729,8 +818,8 @@ def build_prompt(
     # What matters least goes first. The story is last, as turns that are not yet in the
     # summary are found nowhere else.
     order = (
-        journal, world, profiles, people, feelings, notebook, quests, inventory, sheets,
-        earlier, story,
+        journal, world, lore, profiles, people, feelings, hidden, notebook, quests, inventory,
+        sheets, guide, earlier, story,
     )  # fmt: skip
     messages = context_budget.fit(assemble, order, context)
     return TurnPrompt(
@@ -766,6 +855,7 @@ def build_plan_prompt(
     *,
     summary: str | None,
     context: int | None = None,
+    bible: Blueprint | None = None,
 ) -> Prompt:
     """Ask for the secret plan, from everything the story has settled so far."""
     # Nobody is left out for not being in the latest scene.
@@ -790,7 +880,14 @@ def build_plan_prompt(
     )
     # Entries without a turn are the player's private notes.
     journal = _list("Journal", [e.text for e in state.journal if e.turn_id is not None])
-    content = MATURE_CONTENT if campaign["mature"] else STANDARD_CONTENT
+    guide = _guide(bible)
+    outline = Part(
+        "THE AUTHOR'S NOTES. The plan must fit them, use their people and places, and not repeat "
+        "their side plots and threats",
+        bible_brief.outline(bible) if bible else [],
+        keep="first",
+    )
+    rules = [CONTENT_RULES[campaign["content_rating"]], *bible_brief.boundaries(bible)]
 
     def assemble() -> Prompt:
         party = [f"{c.name}, {c.role}, {c.class_name}" for c in characters]
@@ -798,18 +895,23 @@ def build_plan_prompt(
             [
                 f"CAMPAIGN\n{campaign['display_name']}\n"
                 f"Premise: {campaign['description'] or 'none given'}",
-                *_texts(earlier, story),
+                *_texts(outline, earlier, story),
                 _section("Player's party", party),
                 *_texts(profiles, people, feelings, quests, journal, world),
                 "Reply with the JSON object only.",
             ]
         )
         return [
-            {"role": "system", "content": "\n\n".join([PLAN_RULES, content, CONTENT_LIMITS])},
+            {
+                "role": "system",
+                "content": "\n\n".join([PLAN_RULES, *_texts(guide), *rules, CONTENT_LIMITS]),
+            },
             {"role": "user", "content": user},
         ]
 
-    order = (journal, world, profiles, people, feelings, quests, earlier, story)
+    order = (
+        journal, world, outline, profiles, people, feelings, quests, guide, earlier, story,
+    )  # fmt: skip
     return context_budget.fit(assemble, order, context)
 
 
@@ -907,8 +1009,17 @@ def _appearance(character: Character) -> str:
     return ", ".join(filter(None, [character.species, character.visual_prompt]))
 
 
+def _image_rules(instructions: str, rating: str, boundaries: Sequence[str]) -> str:
+    return "\n\n".join([instructions, IMAGE_CONTENT_RULES[rating], *boundaries, CONTENT_LIMITS])
+
+
 def build_image_prompt(
-    instructions: str, story: list[TurnOut], characters: list[Character], *, mature: bool
+    instructions: str,
+    story: list[TurnOut],
+    characters: list[Character],
+    *,
+    rating: str,
+    boundaries: Sequence[str] = (),
 ) -> list[dict[str, str]]:
     """Ask the prompt translator to describe the last turn of the story as a picture."""
     scene = _newest(_scene(story[-1:]), MAX_SCENE)
@@ -935,8 +1046,7 @@ def build_image_prompt(
         parts.append(_section(title, appearances, MAX_APPEARANCES))
     parts.append("Reply with the image prompt only.")
     # After the player's own instructions, which may say nothing about it.
-    content = MATURE_IMAGE_CONTENT if mature else STANDARD_IMAGE_CONTENT
-    system = "\n\n".join([instructions, content, CONTENT_LIMITS])
+    system = _image_rules(instructions, rating, boundaries)
     return [
         {"role": "system", "content": system},
         {"role": "user", "content": "\n\n".join(parts)},
@@ -944,10 +1054,9 @@ def build_image_prompt(
 
 
 def build_portrait_prompt(
-    instructions: str, character: Character, *, mature: bool
+    instructions: str, character: Character, *, rating: str, boundaries: Sequence[str] = ()
 ) -> list[dict[str, str]]:
     """Ask the prompt translator to describe one character as a portrait."""
-    content = MATURE_IMAGE_CONTENT if mature else STANDARD_IMAGE_CONTENT
     user = "\n\n".join(
         [
             "THE SCENE TO DRAW\nA portrait of one character alone: head and shoulders, "
@@ -961,6 +1070,6 @@ def build_portrait_prompt(
         ]
     )
     return [
-        {"role": "system", "content": "\n\n".join([instructions, content, CONTENT_LIMITS])},
+        {"role": "system", "content": _image_rules(instructions, rating, boundaries)},
         {"role": "user", "content": user},
     ]

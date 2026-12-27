@@ -292,6 +292,11 @@ def create_character(conn: sqlite3.Connection, choices: dict[str, Any]) -> Chara
     return character
 
 
+def create_npc(conn: sqlite3.Connection, *, name: str, note: str) -> None:
+    """Add someone the party knows when the campaign begins."""
+    _update_npc(conn, NpcUpdate(name=name, note=note))
+
+
 def _get_item(conn: sqlite3.Connection, item_id: int) -> ItemOut:
     row = conn.execute("SELECT * FROM inventory_items WHERE id = ?", (item_id,)).fetchone()
     if row is None:

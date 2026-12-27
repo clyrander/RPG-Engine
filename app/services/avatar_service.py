@@ -21,6 +21,8 @@ from app.errors import Conflict, InvalidImage, NotFound
 from app.schemas.character import Character, CharacterOut
 from app.schemas.scene_image import SceneFilename
 from app.services import (
+    bible_brief,
+    bible_service,
     campaign_service,
     character_service,
     illustration_service,
@@ -127,13 +129,14 @@ def generate(
     """Paint a portrait from the appearance on the sheet. This can take minutes."""
     with open_db(campaign_db_path(settings, slug)) as db:
         character = character_service.get(db, character_id)
+        boundaries = bible_brief.boundaries(bible_service.read(db), picture=True)
     if not character.visual_prompt:
         raise Conflict("Describe the character under Appearance first")
     painter = illustration_service.get_painter(conn, slug, square=PORTRAIT_SIZE)
     # A colon is not allowed in the id of a turn, so this is never mistaken for one.
     with scene_image_service.drawing(slug, f"avatar:{character_id}"):
         request = prompt_service.build_portrait_prompt(
-            painter.instructions, character, mature=painter.mature
+            painter.instructions, character, rating=painter.rating, boundaries=boundaries
         )
         data = painter.paint(painter.write_prompt(request))
         return store(conn, settings, slug, character_id, data, made_for=character)

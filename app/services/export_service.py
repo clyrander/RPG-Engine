@@ -26,8 +26,10 @@ from app.db.connection import connect, open_db, snapshot, utc_now
 from app.db.migrations import CAMPAIGN_MIGRATIONS, schema_version
 from app.errors import InvalidArchive, MigrationError
 from app.schemas.campaigns import ExportManifest
+from app.schemas.common import MATURE_RATINGS
 from app.services import (
     avatar_service,
+    bible_service,
     campaign_service,
     character_service,
     combat_service,
@@ -76,7 +78,8 @@ def export_campaign(conn: sqlite3.Connection, settings: Settings, slug: str) -> 
                 display_name=campaign["display_name"],
                 description=campaign["description"],
                 system_tag=campaign["system_tag"],
-                mature=campaign["mature"],
+                mature=campaign["content_rating"] in MATURE_RATINGS,
+                content_rating=campaign["content_rating"],
                 exported_at=utc_now(),
                 schema_version=version,
             )
@@ -290,6 +293,15 @@ def _check_story(path: Path) -> None:
         ) from exc
 
 
+def _check_bible(path: Path) -> None:
+    """The schema cannot check the JSON of the bible, which can come from anyone."""
+    try:
+        with open_db(path) as conn:
+            bible_service.check_all(conn)
+    except (ValueError, sqlite3.Error) as exc:
+        raise InvalidArchive("The campaign contains an invalid campaign bible") from exc
+
+
 def _check_world(path: Path) -> None:
     """The schema cannot check names and kinds, and a bad one would break every turn."""
     try:
@@ -313,7 +325,8 @@ def import_campaign(
     """Validate, migrate and install an uploaded zip as a new campaign.
 
     Mature content is a choice for the player to make, so it is always off in the new
-    campaign. Also returns whether it was on in the old one.
+    campaign. Also returns whether it was on in the old one. The bible keeps its own rating,
+    which only says what its author had in mind.
     """
     with campaign_service.staging_dir(settings) as staging:
         staged = staging / "campaign"
@@ -345,10 +358,12 @@ def import_campaign(
         _check_combat(staged / DB_FILENAME)
         _check_relationships(staged / DB_FILENAME)
         _check_story(staged / DB_FILENAME)
+        _check_bible(staged / DB_FILENAME)
         _check_world(staged / DB_FILENAME)
         _check_scene_images(staged)
         avatar_service.check_imported(staged)
 
+        was_mature = manifest.rating in MATURE_RATINGS
         campaign = campaign_service.install(
             conn,
             settings,
@@ -357,6 +372,6 @@ def import_campaign(
             display_name=manifest.display_name,
             description=manifest.description,
             system_tag=manifest.system_tag,
-            mature=False,
+            content_rating="general" if was_mature else manifest.rating,
         )
-        return campaign, manifest.mature
+        return campaign, was_mature

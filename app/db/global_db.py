@@ -10,7 +10,7 @@ from app.db.connection import open_db, utc_now
 from app.db.migrations import GLOBAL_MIGRATIONS, migrate
 
 EDITABLE_CAMPAIGN_FIELDS = frozenset(
-    {"display_name", "description", "system_tag", "mature"}
+    {"display_name", "description", "system_tag", "content_rating"}
 )
 
 
@@ -39,17 +39,18 @@ def get_campaign(conn: sqlite3.Connection, slug: str) -> dict[str, Any] | None:
 
 
 def insert_campaign(conn: sqlite3.Connection, campaign: dict[str, Any]) -> None:
+    # The registry.json of a campaign deleted before the ratings existed has mature or nothing.
+    rating = "explicit" if campaign.get("mature") else "general"
     conn.execute(
         """
         INSERT INTO campaigns
-            (slug, display_name, description, system_tag, mature, created_at,
+            (slug, display_name, description, system_tag, content_rating, created_at,
              last_played_at)
         VALUES
-            (:slug, :display_name, :description, :system_tag, :mature, :created_at,
+            (:slug, :display_name, :description, :system_tag, :content_rating, :created_at,
              :last_played_at)
         """,
-        # Missing in the registry.json of campaigns deleted before it existed.
-        {"mature": False, **campaign},
+        {"content_rating": rating, **campaign},
     )
 
 

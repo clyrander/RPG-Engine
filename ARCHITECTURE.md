@@ -24,6 +24,7 @@ and the hit points, armor class and attacks of monsters, as they have no sheets.
 | `app/data/srd_5e.json` | D&D 5e tables from the SRD 5.2.1 |
 | `app/data/comfyui_sdxl.json` | The default ComfyUI workflow |
 | `app/data/world.json` | Names, weather and events for generated worlds |
+| `app/data/campaigns/` | Campaign blueprints shipped as presets |
 | `templates/`, `static/` | Page shells and plain JavaScript using the API |
 | `static/vendor/` | The 3D dice library, unchanged, with its licences |
 | `static/audio/` | Sounds added by the player; ignored by git |
@@ -237,6 +238,58 @@ the player does not know.
   player cannot have edited it.
 - That the story does not give secrets away is only an instruction to the Dungeon Master.
 
+## Campaign blueprints
+
+A blueprint is a portable JSON file that a new campaign can be made from. So far it is only used
+through the API: the New Campaign wizard does not know it yet.
+
+| File | Responsibility |
+|---|---|
+| `schemas/blueprint.py` | The format, version 1, with its limits |
+| `blueprint_check` | Whether the parts fit together: errors and warnings |
+| `blueprint_service` | Presets, checking a file and making a campaign |
+| `bible_service` | The blueprint as kept in the campaign's database |
+| `bible_brief` | Describes what a prompt may need of it |
+| `app/data/campaigns/*.json` | The presets. The name of the file is the id |
+
+- Hand-written text is refused if it is too long, never cut. **Consequence:** the limits of the
+  story must not exceed those in `schemas/notebook.py`, which shortens what it reads.
+- Parts refer to each other by name, matched with `name_key`. A missing name is a warning.
+  Duplicates, circles and plots without the texts the notebook needs are errors, which only
+  keep a campaign from being made, so an unfinished draft can still be checked.
+- `spoiler` marks an issue that tells something hidden.
+- `apply()` makes new campaigns only, through `campaign_service.create()`, so a failure leaves
+  nothing behind. Known people, their feelings and known quests go to their own tables. The main
+  plot, hidden quests and clocks go to the secret notebook.
+- With a main plot, no plan is made before the first turn. Without one, the plan is added to the
+  side plots and threats that the author wrote.
+- The whole blueprint is kept in `campaign_meta` under `bible`. It never changes during play, so
+  it is not in the snapshots. Zip files include it, and an import checks it.
+- **Consequence:** the bible is full of secrets, so the rules for the notebook apply to it too.
+  A preset is sent whole, as it is meant to be edited.
+- `nsfw` and `explicit` need `confirm_mature`, as a file must not decide this.
+
+`bible_brief` chooses what the prompts get:
+
+| Layer | Contents | Where |
+|---|---|---|
+| Core | Tone, house rules, the setting in short | System message, every turn |
+| Boundaries | Lines and veils | System message, every turn. Never cut |
+| Scene | Places, people, factions and eras that matter now | User message |
+| Secrets | Hidden agendas, motives, and whatever the player has not met | User message, with `SCENE_SECRET_RULES` |
+
+- A scene is judged by the player's text and the last two turns, never by secrets. The location
+  whose full name the story mentioned last counts as where the party is, and at first that is
+  the start. **Limit:** a place that is only talked about can be taken for it.
+- Someone is met if they are known in the bible or in `npcs`. A place is known if the bible says
+  so or it is on the map. Until then, everything about them is secret.
+- Out of character there are no secrets, as for the notebook. That the story keeps them is only
+  an instruction to the Dungeon Master.
+- The planner gets the whole bible in short, secrets too. Pictures get only the boundaries.
+- **Not used in play yet:** milestones, `if_failed` and escalation, rumors, encounters, visual
+  tags, the style, `map`, and what is written for the players about their characters. The world
+  is still made from the seed and terrain in `start`.
+
 ## Scene images
 
 1. Check the settings and reserve the turn's picture in memory. A second request gets a
@@ -355,14 +408,25 @@ the player does not know.
 
 ## Content rating
 
-- `campaigns.mature` in `global.db` is off unless the player turns it on. It selects the
-  rules in `prompt_service` for the Dungeon Master and the prompt translator.
-- `CONTENT_LIMITS` is sent with both ratings: nothing sexual about anyone under 18 or of
+- `campaigns.content_rating` in `global.db` is `general` unless the player chooses another. It
+  selects the rules in `prompt_service` for the Dungeon Master and the prompt translator:
+
+  | Rating | Allows |
+  |---|---|
+  | `general` | PG-13 |
+  | `sensitive` | Also dark themes and strong language, without gore or nudity |
+  | `nsfw` | Also graphic violence and nudity. Sex fades to black |
+  | `explicit` | Also sexual content between adults |
+
+- The last two are for adults, which the API shows as `mature`. Migration v3 made `explicit` of
+  campaigns with mature content on, as that is what it allowed.
+- `CONTENT_LIMITS` is sent with every rating: nothing sexual about anyone under 18 or of
   unclear age, and no depicted sexual violence.
-- With it off, terms such as nudity are added to the negative prompt, which only ComfyUI
-  uses. The rules are instructions, so how well they are followed depends on the model.
-- An import always has it off, as an archive must not decide this. The response says in
-  `mature_turned_off` if it was on.
+- Unwanted terms are added to the negative prompt, which only ComfyUI uses. The rules are
+  instructions, so how well they are followed depends on the model.
+- An import with a rating for adults becomes `general`, as an archive must not decide this. The
+  response says so in `mature_turned_off`. `mature` in the manifest is for older versions of the
+  app, and archives made by them have nothing else.
 
 ## Characters and rules
 
@@ -693,6 +757,9 @@ Errors look like `{"error": {"code": "...", "message": "..."}}`. Everything unde
 | `POST /api/auth/setup`, `login`, `logout` | Account and session |
 | `POST /api/auth/totp/setup`, `confirm`, `disable` | Two-factor authentication |
 | `GET`, `POST /api/campaigns` | List; create with its world and party, or not at all |
+| `GET /api/blueprints`, `/api/blueprints/{id}` | List the presets; read a whole one |
+| `POST /api/blueprints/validate` | Check a blueprint and fill in its defaults |
+| `POST /api/blueprints/apply` | Make a campaign from a blueprint and a party, or not at all |
 | `GET /api/world-preview` | The land around the start of a world, by `terrain` and `seed` |
 | `GET`, `PATCH`, `DELETE /api/campaigns/{slug}` | Read, edit, move to trash |
 | `GET /api/campaigns/{slug}/export` | Download zip |

@@ -1,0 +1,253 @@
+{
+  "format": "rpg-engine-campaign",
+  "schema_version": 1,
+  "metadata": {
+    "title": "The Dark Lighthouse",
+    "author": "RPG Engine",
+    "summary": "A foggy harbor town has lost its light, and nobody will say why. A slow mystery for low-level characters.",
+    "tags": ["mystery", "coast", "gothic", "low level"],
+    "language": "en"
+  },
+  "system_tag": "dnd5e",
+  "premise": "Greyhaven lives by its lighthouse, and nine nights ago the light went out. Ships break on the rocks, the harbor council calls it an accident, and people bar their doors when the fog comes in.",
+  "content_rating": "general",
+  "style_profile": {
+    "positive": "oil painting, muted colors, drifting fog, lantern light",
+    "negative": "bright sunshine, modern clothing"
+  },
+  "tone": {
+    "description": "Slow-burn gothic mystery. Dread comes from what is unsaid, and most people mean well.",
+    "lines": ["Harm to children"],
+    "veils": ["Drownings are found afterwards, not shown"]
+  },
+  "setting": {
+    "summary": "The Salt Coast is a poor shore of fishing towns, held together by its lighthouses and an old bargain with the sea that few still believe in.",
+    "history": [
+      { "era": "The Drowned Years", "text": "Before the lighthouses, the sea took a village every winter." },
+      { "era": "The Lamp Accord", "text": "A century ago the first keepers lit the lamps, and the sea grew calm. What they promised in return was left out of the records." }
+    ],
+    "cosmology": "Old powers sleep in deep water. They keep their word exactly, and expect the same.",
+    "magic": "Magic is rare on the coast. People respect hedge healers and distrust anyone who bargains.",
+    "technology": "Sail, oil lamps and crossbows. No gunpowder.",
+    "calendar": "The year follows the tides. The story begins in Fogmonth, three weeks before the Long Tide."
+  },
+  "locations": [
+    {
+      "name": "The Salt Coast",
+      "type": "region",
+      "description": "Grey cliffs, tidal flats and small harbors.",
+      "mood": "Windswept and watchful",
+      "dangers": "Wreckers, sudden fog and hungry things on the tideline",
+      "economy": "Herring, salt and salvage",
+      "visual_tags": "grey cliffs, tidal flats, low fog",
+      "map": { "terrain": "coast", "radius": 4 },
+      "encounters": [
+        { "text": "Wreckers strip a grounded ship and do not want witnesses", "weight": 3 },
+        { "text": "Wet footprints lead out of the sea, and none lead back", "weight": 2 },
+        { "text": "A salt trader with a broken axle offers a ride for help", "weight": 3 }
+      ]
+    },
+    {
+      "name": "Greyhaven",
+      "type": "settlement",
+      "parent": "The Salt Coast",
+      "description": "A steep harbor town of slate roofs, with rope bridges between the upper houses.",
+      "mood": "Tight-lipped and tired",
+      "dangers": "Smugglers, and the harbor after dark",
+      "economy": "Fishing and ship repair, both failing without the light",
+      "visual_tags": "slate roofs, rope bridges, foggy harbor",
+      "map": { "kind": "harbor" },
+      "rumors": [
+        { "text": "The keeper took to drink and let the lamp go dry", "truth": "The council spread this. The keeper has not touched a drop in years." },
+        { "text": "The drowned ring the harbor bell at low tide", "truth": "Smugglers ring it to signal their boats." }
+      ]
+    },
+    {
+      "name": "The Lighthouse",
+      "type": "poi",
+      "parent": "The Salt Coast",
+      "description": "A white tower on a spit of rock, reached on foot only at low tide.",
+      "mood": "Silent, with the smell of cold oil",
+      "visual_tags": "white lighthouse tower, dark lamp, black rocks",
+      "secret": "The lamp holds a pearl from the Accord. The keeper removed it, and without it no oil will burn there.",
+      "map": { "kind": "tower", "direction": "NE", "distance": 2 }
+    },
+    {
+      "name": "The Undertow",
+      "type": "dungeon",
+      "parent": "The Lighthouse",
+      "description": "Flooded caves below the lighthouse, older than the tower.",
+      "mood": "The walls breathe with the tide",
+      "dangers": "Rising water and the Tidebound",
+      "visual_tags": "flooded cave, pale coral, drowned altar",
+      "known": false,
+      "map": { "kind": "cave", "from": "The Lighthouse", "direction": "E", "distance": 1 }
+    }
+  ],
+  "factions": [
+    {
+      "name": "The Harbor Council",
+      "goal": "Keep the town calm until the Long Tide has passed",
+      "public_front": "Merchants who organize repairs and patrols",
+      "hidden_agenda": "They know of the Accord and mean to pay its price with a stranger's life.",
+      "leaders": ["Odila Marsh"],
+      "resources": "Money, the watch and the town's records",
+      "influence": 4,
+      "headquarters": "Greyhaven"
+    },
+    {
+      "name": "The Tidebound",
+      "goal": "Let the sea take back what it was promised",
+      "public_front": "Pilgrims who bless nets for a coin",
+      "hidden_agenda": "They want the light to stay out, as the Accord ends if it is dark on the Long Tide.",
+      "leaders": ["Brother Ebb"],
+      "resources": "Devoted followers and knowledge of the caves",
+      "influence": 2,
+      "headquarters": "The Undertow"
+    }
+  ],
+  "faction_relations": [
+    {
+      "between": ["The Harbor Council", "The Tidebound"],
+      "stance": "rival",
+      "note": "The council wants the pilgrims out of town",
+      "secret": "Odila Marsh has met Brother Ebb twice to bargain"
+    }
+  ],
+  "npcs": [
+    {
+      "name": "Odila Marsh",
+      "role": "Head of the harbor council",
+      "age": "61",
+      "public": "Brisk, generous and always busy. She offers a reward to anyone who can light the lamp.",
+      "appearance": "A tall woman with cropped silver hair and an oilskin coat",
+      "visual_tags": "tall older woman, cropped silver hair, oilskin coat",
+      "voice": "Short sentences. She never sits down.",
+      "location": "Greyhaven",
+      "factions": ["The Harbor Council"],
+      "disposition": "friendly",
+      "known": true,
+      "secrets": {
+        "motive": "Her two sons sail the herring fleet, and she will trade anyone for them.",
+        "betrayal": "The reward is bait. She needs someone nobody will miss.",
+        "ties": "Tomas Reed is her brother-in-law."
+      }
+    },
+    {
+      "name": "Tomas Reed",
+      "role": "The missing lighthouse keeper",
+      "age": "58",
+      "public": "The keeper vanished the night the light went out.",
+      "appearance": "A gaunt man with burned hands",
+      "visual_tags": "gaunt older man, burned hands, wool cap",
+      "voice": "Whispers, and stops to listen to the water",
+      "location": "The Undertow",
+      "disposition": "wary",
+      "secrets": {
+        "motive": "He learned the price of the Accord and refused to pay it.",
+        "ties": "He carries the pearl."
+      }
+    },
+    {
+      "name": "Brother Ebb",
+      "role": "Leader of the Tidebound",
+      "age": "About 40",
+      "public": "A gentle preacher who gives soup to widows.",
+      "appearance": "A thin man in a sea-stained robe, always damp",
+      "visual_tags": "thin man, sea-stained robe, wet hair",
+      "voice": "Soft and patient",
+      "location": "Greyhaven",
+      "factions": ["The Tidebound"],
+      "secrets": {
+        "motive": "The sea returned him once, and he believes it wants him to open the way.",
+        "betrayal": "He will drown his own followers if the tide asks for it."
+      }
+    }
+  ],
+  "story": {
+    "main": {
+      "truth": "A century ago the keepers promised the sea one life every generation in return for calm water. Tomas Reed learned of it, took the pearl that seals the Accord and hid. If the light is still dark on the Long Tide, the Accord ends and the sea comes back for a hundred years of debt.",
+      "hook": "The lamp is full of clean oil, yet no flame will catch in it",
+      "actors": [
+        "Odila Marsh wants to pay the price with a stranger",
+        "Tomas Reed wants the bargain broken without a flood",
+        "Brother Ebb wants the sea to take everything"
+      ],
+      "endings": [
+        "The Accord is renewed at a terrible price",
+        "The Accord is rewritten on better terms",
+        "The sea comes, and the town survives because it was warned"
+      ]
+    },
+    "acts": [
+      {
+        "title": "A Town Without Light",
+        "summary": "The party finds out that the darkness was no accident.",
+        "reveals": [
+          "The oil in the lamp is fresh, so the light was put out on purpose",
+          "A page about the Lamp Accord was cut from the town records"
+        ],
+        "milestones": [
+          { "text": "The party gets into the lighthouse", "if_failed": "A wreck washes the keeper's logbook ashore instead" }
+        ],
+        "escalation": { "trigger": "The council learns that they asked about the records", "effect": "The watch follows them" }
+      },
+      {
+        "title": "What Was Promised",
+        "summary": "Every side wants the pearl, and nobody tells the whole truth.",
+        "reveals": ["The Accord costs one life every generation", "The keeper is alive and has the pearl"],
+        "milestones": [
+          { "text": "The party finds Tomas Reed", "if_failed": "The Tidebound find him first and hold him in the caves" }
+        ],
+        "escalation": { "trigger": "The pearl leaves the caves", "effect": "The fog no longer lifts by day" }
+      },
+      {
+        "title": "The Long Tide",
+        "summary": "The sea comes to collect, and someone has to answer it.",
+        "reveals": ["The Accord can be rewritten by whoever holds the pearl at high tide"],
+        "milestones": [
+          { "text": "The party faces the sea at the lamp", "if_failed": "The water takes the lower town, and the bargain is struck among the ruins" }
+        ]
+      }
+    ],
+    "clocks": [
+      {
+        "title": "The rising sea",
+        "goal": "End the Accord and flood the coast",
+        "about": ["Greyhaven", "Brother Ebb"],
+        "pace": "slow",
+        "steps": [
+          "The wells in the lower town taste of salt",
+          "Low tide no longer uncovers the path to the lighthouse",
+          "Sleepwalkers are found standing in the surf",
+          "The sea rises over the harbor wall"
+        ]
+      }
+    ],
+    "side_quests": [
+      {
+        "title": "Light the lamp",
+        "hook": "Odila Marsh pays 50 gp to whoever gets the lighthouse burning again",
+        "truth": "Whoever succeeds is the stranger she means to give to the sea",
+        "location": "The Lighthouse",
+        "known": true
+      },
+      {
+        "title": "The bell at low tide",
+        "hook": "The harbor bell rings at night with nobody near it",
+        "truth": "Smugglers use it, and they have seen who visits the caves",
+        "location": "Greyhaven"
+      }
+    ]
+  },
+  "players": {
+    "session_zero": "Agree on how frightening the sea should be. Drowning is a theme, but it can stay in the background.",
+    "character_guidance": "Characters of level 1 to 3 with a reason to care about the town.",
+    "starting_hook": "The party arrives on the last ship to make it into the harbor, with the scrape of the rocks still in their ears.",
+    "backstory_ties": [
+      { "text": "Your mentor's last letter was posted from Greyhaven the night the light went out", "for": "a scholar or cleric" },
+      { "text": "A cousin was aboard the first ship that was lost", "for": "anyone from the coast" }
+    ]
+  },
+  "start": { "location": "Greyhaven", "world": true, "terrain": "coast" }
+}

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import sqlite3
 
+from app.schemas.blueprint import Story
 from app.schemas.notebook import (
     Fact,
     Lead,
@@ -104,9 +105,44 @@ def _add_threat(notebook: Notebook, item: PlannedThreat) -> None:
         notebook.threats.remove(threat)
 
 
-def from_plan(plan: StoryPlan, turn: int) -> Notebook:
-    """A new notebook. turn is the number of the turn about to be played."""
-    notebook = Notebook(next_hook_turn=turn + FIRST_HOOK)
+def from_story(story: Story) -> Notebook:
+    """The notebook of a new campaign, from a story written by its author.
+
+    Without a main plot, the Dungeon Master still plans one and from_plan() adds to this.
+    """
+    notebook = Notebook(next_hook_turn=1 + FIRST_HOOK)
+    if (main := story.main) is not None:
+        notebook.main = MainPlot(
+            id=_new_id(notebook),
+            hook=main.hook,
+            truth=main.truth,
+            actors=main.actors,
+            # In order, as each act builds on the one before.
+            reveals=[
+                Reveal(id=_new_id(notebook), text=text)
+                for act in story.acts
+                for text in act.reveals
+            ],
+            endings=main.endings,
+        )
+    for quest in story.side_quests:
+        # The player already has the known ones in their list of quests.
+        if not quest.known:
+            plot = PlannedSidePlot(title=quest.title, hook=quest.hook, truth=quest.truth)
+            _add_side_plot(notebook, plot)
+    for clock in story.clocks:
+        # Not a PlannedThreat, which needs more steps than an author may want.
+        notebook.threats.append(Threat(id=_new_id(notebook), **clock.model_dump()))
+    return notebook
+
+
+def from_plan(plan: StoryPlan, turn: int, authored: Notebook | None = None) -> Notebook:
+    """A new notebook. turn is the number of the turn about to be played.
+
+    Side plots and threats in the authored notebook are kept, and come first.
+    """
+    notebook = authored.model_copy(deep=True) if authored else Notebook()
+    notebook.next_hook_turn, notebook.retry_at = turn + FIRST_HOOK, 0
     for fact in plan.established:
         _add_fact(notebook, fact, established=True)
     main = plan.main

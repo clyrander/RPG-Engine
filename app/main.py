@@ -21,6 +21,7 @@ from app.middleware import SecurityMiddleware, error_response
 from app.routers import (
     ambience,
     auth,
+    blueprints,
     campaigns,
     characters,
     combat,
@@ -104,6 +105,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"status": "ok"}
 
     app.include_router(auth.router)
+    app.include_router(blueprints.router)
     app.include_router(campaigns.router)
     app.include_router(transfer.router)
     app.include_router(game.router)

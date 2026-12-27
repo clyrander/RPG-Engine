@@ -42,7 +42,7 @@ which takes the write lock at once.
 
 | Table | Contents |
 |---|---|
-| `campaigns` | Slug, name, premise, rules tag, mature flag, dates |
+| `campaigns` | Slug, name, premise, rules tag, content rating, dates |
 | `admin` | The one account, with password hash and TOTP secret |
 | `sessions`, `recovery_codes` | SHA-256 hashes instead of the tokens and codes |
 | `login_attempts` | For limiting failed sign-ins |
@@ -64,12 +64,12 @@ which takes the write lock at once.
 | `world`, `world_hexes`, `world_landmarks`, `world_realms`, `world_relations`, `world_events` | The map, its clock and rumors |
 | `dm_notebook` | One row with the secret notebook as JSON |
 | `combat` | One row with the fight going on as JSON |
-| `campaign_meta` | Key and value table from the first migration |
+| `campaign_meta` | Key and value table. `bible` is the blueprint the campaign was made from |
 
 ## Migrations
 
 The version is SQLite's `PRAGMA user_version`. `app/db/migrations.py` has one tuple per
-database type: 2 migrations for `global.db` and 16 for `campaign.db`.
+database type: 3 migrations for `global.db` and 16 for `campaign.db`.
 
 | Campaign version | Added |
 |---|---|

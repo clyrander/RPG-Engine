@@ -47,6 +47,17 @@ class EditsWouldBeLost(Conflict):
     code = "edits_would_be_lost"
 
 
+class MatureNotConfirmed(Conflict):
+    """A shared file asks for mature content, which only the player can agree to."""
+
+    code = "mature_not_confirmed"
+
+
+class InvalidBlueprint(AppError):
+    status_code = 422
+    code = "invalid_blueprint"
+
+
 class PayloadTooLarge(AppError):
     status_code = 413
     code = "payload_too_large"

@@ -172,8 +172,8 @@ docker compose start
 ### One campaign
 
 Use **Export** in the campaign list, and **Import** to restore. An import always creates a
-new campaign with mature content off. The file has the story, pictures, private notes and
-the Dungeon Master's secrets, but no API keys.
+new campaign, and one rated for adults becomes General. The file has the story, pictures,
+private notes and the Dungeon Master's secrets, but no API keys.
 
 Deleted campaigns stay in `trash/`. The README has a
 [restore script](../README.md#backups-and-recovery). With Docker, stop the app and replace the

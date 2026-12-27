@@ -25,7 +25,8 @@ function renderCampaign(campaign) {
   field("slug").textContent = campaign.slug;
   field("system").textContent = campaign.system_tag;
   showMessage(field("description"), campaign.description);
-  field("mature").hidden = !campaign.mature;
+  field("rating").hidden = campaign.content_rating === "general";
+  field("rating").textContent = campaign.content_rating;
   field("unavailable").hidden = campaign.available;
 
   action("play").href = `/play/${campaign.slug}`;
@@ -54,16 +55,13 @@ async function refresh() {
 function openCampaignDialog(campaign) {
   editingSlug = campaign.slug;
   showMessage($(".error", campaignForm), "");
-  for (const name of ["display_name", "description", "system_tag"]) {
+  for (const name of ["display_name", "description", "system_tag", "content_rating"]) {
     campaignForm.elements[name].value = campaign[name];
   }
-  campaignForm.elements.mature.checked = campaign.mature;
   campaignDialog.showModal();
 }
 
 handleSubmit(campaignForm, $(".error", campaignForm), async (values) => {
-  // A form leaves out a checkbox that is not checked.
-  values.mature = campaignForm.elements.mature.checked;
   await api("PATCH", `/api/campaigns/${editingSlug}`, values);
   campaignDialog.close();
   await run(refresh);
