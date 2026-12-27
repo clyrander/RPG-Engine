@@ -163,7 +163,7 @@ def test_the_map_can_show_every_terrain_and_place(client):
     assert set(re.findall(r'data-terrain="(\w+)"', css)) == set(get_args(Terrain))
     client.post("/api/campaigns", json={"display_name": "Veleria"})
     html = client.get("/play/veleria").text
-    marks = client.get("/static/js/world.js").text.split("const MARKS = {")[1].split("}")[0]
+    marks = client.get("/static/js/hexmap.js").text.split("const MARKS = {")[1].split("}")[0]
     kinds = set(get_args(PlaceKind))
     assert set(re.findall(r"(\w+):", marks)) == kinds
     assert all(f'<option value="{kind}">' in html for kind in kinds)

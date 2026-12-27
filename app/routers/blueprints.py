@@ -7,6 +7,7 @@ from app.routers.campaigns import to_response
 from app.schemas.blueprint import (
     Blueprint,
     BlueprintApply,
+    BlueprintMap,
     BlueprintReview,
     DraftOut,
     DraftRequest,
@@ -36,6 +37,12 @@ def get_preset(preset_id: str) -> Blueprint:
 def validate_blueprint(body: Blueprint) -> BlueprintReview:
     """Check a file and fill in its defaults. Nothing is stored."""
     return blueprint_service.review(body)
+
+
+@router.post("/map")
+def preview_map(body: Blueprint) -> BlueprintMap:
+    """The world that a blueprint would get. Without a seed, one that fits it is chosen."""
+    return blueprint_service.preview_map(body)
 
 
 @router.post("/generate")

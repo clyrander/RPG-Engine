@@ -162,6 +162,84 @@ def test_what_is_the_players_own_choice_is_never_drafted(write):
 
 
 
+# --- Places on the map -------------------------------------------------------
+
+PIN = {"kind": "tower", "direction": "NE", "distance": 2}
+
+
+def pins(entries):
+    """What is filled in of each place on the map."""
+    return {
+        item["name"]: item["map"] and {k: v for k, v in item["map"].items() if v is not None}
+        for item in entries
+    }
+
+
+def test_new_places_can_be_put_on_the_map(game, write):
+    reply = {
+        "locations": [
+            {"name": "Fen", "type": "region", "map": {"terrain": "Swamp", "radius": 4}},
+            {"name": "Hamn", "map": {**PIN, "radius": 4, "from": "Fen"}},
+            {"name": "Mill", "map": {**PIN, "radius": 4, "at": {"q": 1, "r": 1}}},
+            {"name": "Inn", "map": {"kind": "", "terrain": "lava"}},
+        ],
+        "start": {"location": "Hamn"},
+    }
+    found = write(reply, sections=["locations", "start"])
+    # The start is measured from nothing, and only a region has a radius.
+    assert pins(found["locations"]) == {
+        "Fen": {"terrain": "swamp", "radius": 4},
+        "Hamn": {"kind": "tower"},
+        "Mill": PIN,
+        "Inn": None,
+    }
+    assert draft_prompt.MAP_RULES in system_of(game)
+    review = check(game.client, draft(**found))
+    assert (review["errors"], review["warnings"]) == ([], [])
+
+
+@pytest.mark.parametrize(
+    "options",
+    [{"mode": "expand"}, {"mode": "regenerate"}, {"mode": "regenerate", "entry": "locations.0"}],
+)
+def test_a_place_on_the_map_is_never_moved(write, options):
+    # Half a position is the author's too.
+    for pin in (PIN, {"kind": "tower"}, {"at": {"q": 3, "r": -1}}):
+        mine = draft(locations=[{"name": "Hamn", "map": pin}, {"name": "Mill"}])
+        other = {"kind": "cave", "terrain": "swamp", "direction": "S", "distance": 9}
+        reply = [{"name": n, "mood": "Calm", "map": other} for n in ("Hamn", "Mill")]
+        found = write({"locations": reply}, mine, ["locations"], **options)["locations"]
+        assert found[0]["mood"] == "Calm" and pins(found)["Hamn"] == pin
+        assert pins(found)["Mill"] == (None if "entry" in options else other)
+
+
+def test_an_entry_without_a_place_can_get_one(write):
+    mine = draft(locations=[{"name": "Hamn"}])
+    options = {"mode": "regenerate", "entry": "locations.0"}
+    found = write({"locations": [{"map": PIN}]}, mine, ["locations"], **options)
+    assert pins(found["locations"]) == {"Hamn": PIN}
+
+
+def test_places_measured_in_a_circle_leave_the_map(game, write):
+    mine = [{"name": "Hamn", "map": {**PIN, "from": "Mill"}}]
+    reply = [
+        {"name": "Mill", "map": {**PIN, "from": "Hamn"}},
+        {"name": "A", "map": {**PIN, "from": "B"}},
+        {"name": "B", "map": {**PIN, "from": "A"}},
+    ]
+    found = write({"locations": reply}, draft(locations=mine), ["locations"], mode="expand")
+    placed = {name for name, pin in pins(found["locations"]).items() if pin}
+    assert placed == {"Hamn"}
+    assert check(game.client, draft(**found))["errors"] == []
+
+
+def test_without_a_world_nothing_is_put_on_the_map(game, write):
+    blueprint = draft(start={"world": False})
+    reply = {"locations": [{"name": "Hamn", "map": PIN}]}
+    assert pins(write(reply, blueprint, ["locations"])["locations"]) == {"Hamn": None}
+    assert draft_prompt.MAP_RULES not in system_of(game)
+
+
 # --- Replies that are not quite right ----------------------------------------
 
 

@@ -4,6 +4,11 @@ const SVG = "http://www.w3.org/2000/svg";
 const SIZE = 22; // from the middle of a hex to a corner, in pixels
 const WIDTH = Math.sqrt(3) * SIZE;
 
+const MARKS = {
+  town: "■", village: "▪", harbor: "⚓\uFE0E", castle: "♜", tower: "♖",
+  temple: "✚", ruin: "∩", cave: "◖", camp: "▲", other: "●",
+};
+
 export const keyOf = ({ q, r }) => `${q},${r}`;
 
 export function svg(tag, attributes = {}, text) {
@@ -26,6 +31,21 @@ export function hexShape(hex, attributes, inset = 0) {
     points.push(`${(x + dx).toFixed(1)},${(y + dy).toFixed(1)}`);
   }
   return svg("polygon", { points: points.join(" "), ...attributes });
+}
+
+/** The sign for a kind of place, in the middle of its hex. */
+export function placeMark(hex, kind) {
+  const [x, y] = middle(hex);
+  return svg("text", { x, y: y + 5, class: "hex-mark" }, MARKS[kind]);
+}
+
+/** The places in each hex, by keyOf(). */
+export function byHex(places) {
+  const found = new Map();
+  for (const place of places) {
+    found.set(keyOf(place), [...(found.get(keyOf(place)) ?? []), place]);
+  }
+  return found;
 }
 
 /** Make the map just large enough for these hexes. Returns its left and top edges. */

@@ -15,7 +15,7 @@ from app.schemas.campaigns import MAX_PARTY, Description, DisplayName, SystemTag
 from app.schemas.character import ClassName, Disposition, PartyMemberCreate, Species
 from app.schemas.common import ContentRating, Name, StrictModel
 from app.schemas.notebook import MAX_STEPS
-from app.schemas.world import Seed, StartTerrain
+from app.schemas.world import Seed, StartTerrain, WorldPreview
 from app.services.hexgrid import Direction
 from app.services.world_generator import PlaceKind, Terrain
 
@@ -367,6 +367,21 @@ class BlueprintReview(BaseModel):
 
     blueprint: Blueprint
     errors: list[Issue]
+    warnings: list[Issue]
+
+
+class MapPlace(BaseModel):
+    name: str
+    kind: PlaceKind
+    q: int
+    r: int
+
+
+class BlueprintMap(WorldPreview):
+    """The world a blueprint would get, with only the places that the players know."""
+
+    places: list[MapPlace]
+    # About where things ended up. They block nothing.
     warnings: list[Issue]
 
 

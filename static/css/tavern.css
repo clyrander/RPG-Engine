@@ -160,7 +160,7 @@ button:disabled { opacity: .55; cursor: wait; }
 h2[tabindex]:focus { outline: none; } /* focused by the script, so that it is read aloud */
 
 .world-preview { display: grid; justify-items: center; gap: .5rem; }
-.world-preview svg { width: min(100%, 22rem); height: auto; aspect-ratio: 1.15; }
+.world-preview svg { width: min(100%, 28rem); height: auto; aspect-ratio: 1.15; }
 .world-preview .hex { cursor: default; }
 .world-preview .hex > .hex-party { stroke: #fff; } /* brass is hard to see on a coast */
 .world-preview .outdated { opacity: .4; }

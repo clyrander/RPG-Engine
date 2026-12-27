@@ -2,7 +2,7 @@
 
 import { api, handleSubmit, runAction, showMessage } from "./api.js";
 import { actions, button, element } from "./dom.js";
-import { fitMap, hexShape, keyOf, middle, svg } from "./hexmap.js";
+import { byHex, fitMap, hexShape, keyOf, middle, placeMark, svg } from "./hexmap.js";
 
 const $ = (selector) => document.querySelector(selector);
 const error = $("#drawer-error");
@@ -12,11 +12,6 @@ const placeForm = $("#place-form");
 const realmForm = $("#realm-form");
 const setupForm = $("#world-setup");
 const run = (action) => runAction(error, action);
-
-const MARKS = {
-  town: "■", village: "▪", harbor: "⚓\uFE0E", castle: "♜", tower: "♖",
-  temple: "✚", ruin: "∩", cave: "◖", camp: "▲", other: "●",
-};
 
 let url = "";
 let isShowing = () => false;
@@ -38,7 +33,6 @@ function away({ distance, direction }) {
 // --- The map ----------------------------------------------------------------
 
 function drawHex(hex, places) {
-  const [x, y] = middle(hex);
   const here = keyOf(hex) === keyOf(world.map.position);
   const names = places.map((place) => place.name).join(", ");
   const label = [capitalize(hex.terrain), names, here && "the party is here"];
@@ -46,19 +40,14 @@ function drawHex(hex, places) {
   node.classList.toggle("hex-seen", !hex.visited);
   node.append(svg("title", {}, label.filter(Boolean).join(" · ")));
   node.append(hexShape(hex, { "data-terrain": hex.terrain }));
-  if (places.length > 0) {
-    node.append(svg("text", { x, y: y + 5, class: "hex-mark" }, MARKS[places[0].kind]));
-  }
+  if (places.length > 0) node.append(placeMark(hex, places[0].kind));
   if (here) node.append(hexShape(hex, { class: "hex-party" }, 3));
   return node;
 }
 
 function drawMap() {
   const { hexes, landmarks, position } = world.map;
-  const places = new Map();
-  for (const place of landmarks) {
-    places.set(keyOf(place), [...(places.get(keyOf(place)) ?? []), place]);
-  }
+  const places = byHex(landmarks);
   // Places heard of beyond the known hexes are only in the list.
   map.replaceChildren(...hexes.map((hex) => drawHex(hex, places.get(keyOf(hex)) ?? [])));
   const { left, top } = fitMap(map, hexes);

@@ -25,8 +25,8 @@ OWN = {
     "start.seed",
     "style_profile",
 }
-# Used in play, but not drafted until the wizard can show where the places end up.
-LATER = {"locations.map"}
+# Meant for imported maps, as an LLM is better at directions than at coordinates.
+IMPORTED = {"locations.map.at"}
 
 
 def left_out(form, schema, path=()):
@@ -47,7 +47,7 @@ def left_out(form, schema, path=()):
 
 
 def test_every_field_is_drafted_or_left_out_on_purpose():
-    assert set(left_out(FORMS, SCHEMA)) == OWN | UNUSED | LATER
+    assert set(left_out(FORMS, SCHEMA)) == OWN | UNUSED | IMPORTED
     assert tuple(FORMS) == get_args(Section)
 
 

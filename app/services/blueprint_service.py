@@ -19,6 +19,7 @@ from app.schemas.blueprint import (
     MAX_BYTES,
     Blueprint,
     BlueprintApply,
+    BlueprintMap,
     BlueprintReview,
     CastMember,
     PresetOut,
@@ -33,6 +34,7 @@ from app.services import (
     quest_service,
     relationship_service,
     state_service,
+    world_service,
 )
 from app.services.names import name_key
 
@@ -82,6 +84,20 @@ def review(blueprint: Blueprint) -> BlueprintReview:
     return BlueprintReview(blueprint=blueprint, errors=errors, warnings=warnings)
 
 
+def _require_sound(blueprint: Blueprint) -> None:
+    if errors := review(blueprint).errors:
+        shown = [f"{issue.path}: {issue.message}" for issue in errors[:MAX_ERRORS_SHOWN]]
+        raise InvalidBlueprint("; ".join(shown))
+
+
+def preview_map(blueprint: Blueprint) -> BlueprintMap:
+    """The world that apply() would make. Nothing is stored."""
+    _require_sound(blueprint)
+    if not blueprint.start.world:
+        raise Conflict("This campaign has no world map")
+    return world_service.preview_blueprint(blueprint)
+
+
 def _check_party(blueprint: Blueprint, characters: list[PartyMemberCreate]) -> None:
     limit = blueprint.players.classes
     cast = {name_key(npc.name) for npc in blueprint.npcs}
@@ -125,9 +141,7 @@ def _unpack(db: sqlite3.Connection, blueprint: Blueprint) -> None:
 def apply(conn: sqlite3.Connection, settings: Settings, body: BlueprintApply) -> dict[str, Any]:
     """Make a new campaign from a blueprint and a party, or nothing at all."""
     blueprint = body.blueprint
-    if errors := review(blueprint).errors:
-        shown = [f"{issue.path}: {issue.message}" for issue in errors[:MAX_ERRORS_SHOWN]]
-        raise InvalidBlueprint("; ".join(shown))
+    _require_sound(blueprint)
     if blueprint.content_rating in MATURE_RATINGS and not body.confirm_mature:
         raise MatureNotConfirmed("Confirm that you are 18 or older and want mature content")
     _check_party(blueprint, body.characters)

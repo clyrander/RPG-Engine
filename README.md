@@ -106,7 +106,8 @@ cp .env.example .env
      rating** is General unless you change it here or later under **Edit**. Your provider and
      model may still refuse scenes that the rating allows.
    - **World:** choose where the story starts and reroll the map until you like it, or play
-     without one. Realms and places get made-up names, which you can change under **Map**.
+     without one. Places that your campaign puts on the map are shown, apart from hidden ones.
+     Realms and other places get made-up names, which you can change under **Map**.
    - **Party:** add your character and any companions, or leave them for later. Without
      character sheets, the Dungeon Master handles modifiers and damage itself.
    - **Create:** look everything over. Nothing is saved before this.

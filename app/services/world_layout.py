@@ -9,11 +9,11 @@ from __future__ import annotations
 import time
 from collections.abc import Iterable
 
-from app.schemas.blueprint import Blueprint, Location
+from app.schemas.blueprint import Blueprint, Issue, Location
 from app.schemas.world import Position
 from app.schemas.world_layout import Layout, LayoutHex, LayoutPlace, LayoutRegion
 from app.services import world_generator as generator
-from app.services.hexgrid import Hex, in_range, neighbours, walk
+from app.services.hexgrid import Hex, distance, in_range, neighbours, walk
 from app.services.names import name_key
 from app.services.world_atlas import AnchoredAtlas, Atlas
 from app.services.world_generator import PlaceKind, Terrain
@@ -219,6 +219,85 @@ def plan(blueprint: Blueprint, seed: int) -> Layout:
     _smooth(painted, list(choices), land)
     terrain = [LayoutHex(q=q, r=r, terrain=name) for (q, r), name in sorted(painted.items())]
     return layout.model_copy(update={"terrain": terrain})
+
+
+# --- What the author may not expect ------------------------------------------
+
+
+def _shares_on_purpose(item: Location) -> bool:
+    """Whether the author put it where something else is."""
+    pin = item.map
+    if pin is None or pin.at is not None or pin.direction:
+        return False
+    return pin.distance == 0 or bool(pin.from_ and pin.distance is None)
+
+
+def _region_of(
+    item: Location, by_key: dict[str, Location], regions: dict[str, LayoutRegion]
+) -> LayoutRegion | None:
+    """The nearest region on the map that a place is inside, by its parents."""
+    seen: set[str] = set()
+    while (key := name_key(item.parent)) in by_key and key not in seen:
+        if key in regions:
+            return regions[key]
+        seen.add(key)
+        item = by_key[key]
+    return None
+
+
+def review(blueprint: Blueprint, layout: Layout) -> list[Issue]:
+    """Warnings about where things ended up. What blueprint_check finds is not repeated, apart
+    from places left off the map."""
+    by_key = {name_key(item.name): item for item in blueprint.locations}
+    spots = {name_key(item.name): (item.q, item.r) for item in layout.places}
+    regions = {name_key(item.name): item for item in layout.regions}
+    painted = {(item.q, item.r): item.terrain for item in layout.terrain}
+    start = layout.start.q, layout.start.r
+    # Where something hidden can be the reason for the land.
+    secret = {spots[key] for key, item in by_key.items() if key in spots and not item.known}
+    # The start comes first, as it was there before the others.
+    here = name_key(blueprint.start.location)
+    first = {spots[here]: by_key[here]} if here in spots else {}
+    found: list[Issue] = []
+
+    def warn(path: str, message: str, *, spoiler: bool) -> None:
+        found.append(Issue(path=path, message=message, spoiler=spoiler))
+
+    for number, item in enumerate(blueprint.locations):
+        key, path, hidden = name_key(item.name), f"locations.{number}.map", not item.known
+        if item.type in AREAS:
+            continue
+        if key not in spots:
+            if item.map is not None:
+                message = f'"{item.name}" has no position, so it is left off the map'
+                warn(path, message, spoiler=hidden)
+            continue
+        place = spots[key]
+        if not _shares_on_purpose(item):
+            other = first.setdefault(place, item)
+            if other is not item:
+                message = f'"{item.name}" is in the same hex as "{other.name}"'
+                warn(path, message, spoiler=hidden or not other.known)
+        own = _own_terrain(item)
+        if own is not None and painted[place] != own[1]:
+            message = f'"{item.name}" needs {own[1]}, but its hex became {painted[place]}'
+            warn(path, message, spoiler=place in secret)
+        region = _region_of(item, by_key, regions)
+        if region is not None:
+            steps = distance(place, (region.q, region.r))
+            if steps > region.radius:
+                message = (
+                    f'"{item.name}" is {steps} hexes from the middle of "{region.name}", '
+                    f"beyond its radius of {region.radius}"
+                )
+                is_known = by_key[name_key(region.name)].known
+                warn(path, message, spoiler=hidden or not is_known)
+
+    wanted = blueprint.start.terrain
+    if wanted and painted[start] != wanted:
+        message = f"The story begins in {painted[start]} instead, as what is there needs it"
+        warn("start.terrain", message, spoiler=start in secret)
+    return found
 
 
 # --- Choosing a seed ---------------------------------------------------------

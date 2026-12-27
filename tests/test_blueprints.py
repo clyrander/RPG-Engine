@@ -262,6 +262,7 @@ def test_everything_needs_a_session(anon):
     assert anon.get(API).status_code == 401
     assert anon.get(f"{API}/the_dark_lighthouse").status_code == 401
     assert anon.post(f"{API}/validate", json=draft()).status_code == 401
+    assert anon.post(f"{API}/map", json=draft()).status_code == 401
     assert anon.post(f"{API}/apply", json={"blueprint": draft()}).status_code == 401
 
 

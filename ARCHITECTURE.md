@@ -311,8 +311,10 @@ stores nothing: the draft is sent with the request, and only the sections asked 
   known, as other parts refer to it.
 - Lines, veils, the rating, the ruleset, house rules, limits, the seed and the style of pictures
   are the player's own choices, so they are never drafted. Nor is what is not used in play yet, or
-  `map`, as the wizard cannot show where the places end up.
-  **Consequence:** a field that comes into use has to be added to `draft_forms.FORMS`.
+  the exact place `map.at`, which is meant for imported maps.
+- A place that is on the map already is never moved, in any mode. If the LLM measures places from
+  each other in a circle, its own are taken off the map. Without a world, it places nothing.
+- **Consequence:** a field that comes into use has to be added to `draft_forms.FORMS`.
   `tests/test_draft_forms.py` compares it with the schema and the marks in the wizard.
 - The author's text is never cut, but the LLM's is shortened after a sentence or a word. An
   entry that cannot be read, or would keep a campaign from being made, is left out by itself.
@@ -459,9 +461,9 @@ stores nothing: the draft is sent with the request, and only the sections asked 
   when repeated adjectives and realm goals are swapped for the least used ones.
 - `world_hexes.turn_id` makes undoing a turn forget the hexes it discovered. It is null for
   those the player moved the party to.
-- `world_service.preview()` and `set_up()` choose the start with the same functions, so a
-  new campaign gets the world that was previewed. The preview stores nothing and contains
-  only terrain, as places and realms are for the party to find.
+- The previews and `set_up()` choose the world with the same function, `_choose_world()`, so a
+  new campaign gets the world that was previewed. A preview stores nothing. It has terrain and the
+  author's known places, as generated places and realms are for the party to find.
 - A seed chosen by the player is never swapped for another. If it lacks the wanted terrain
   near the origin, the answer is a 409 that says so.
 - New campaigns get a world unless the player declines. Migration v8 gives older ones a
@@ -508,8 +510,14 @@ A blueprint with `map` on any location makes a world with `generator_version` 2.
   holds checksums. `world_layout` can change, as its result is stored.
 - Known places are on the map from the start with the source `generated`, so they can be renamed
   but not deleted. Another world, or one turned on later, is an ordinary one without them.
-- **Limits:** the wizard still previews the world without the places. Hidden places are in the
-  layout, but the party cannot find them yet. Realms are still made from the seed.
+- `POST /api/blueprints/map` previews it. The map grows up to `MAX_PREVIEW_RADIUS` to show known
+  places. Hidden ones are only named in warnings marked `spoiler`, which the wizard counts while
+  spoilers are off. The land that was made for them is shown.
+- `world_layout.review()` warns about places left off the map, in the same hex by accident, without
+  the land they need or beyond their region's radius. **Consequence:** a warning that tells of
+  something hidden needs `spoiler`, also if it is about a known place.
+- **Limits:** hidden places are in the layout, but the party cannot find them yet. Realms are still
+  made from the seed.
 
 ## Content rating
 
@@ -684,6 +692,8 @@ A blueprint with `map` on any location makes a world with `generator_version` 2.
   kept in memory, so not after a reload.
 - A draft can be exported once it follows the format, also with errors from `blueprint_check`.
 - Only a seed typed by the player is kept in the draft. The last step sends the previewed one.
+- The World step makes a new preview if places on the map have changed in Review. Without any, other
+  edits keep the world that is shown.
 - Species limits are advice. Class limits and names shared with NPCs are also checked by the
   server.
 - The `?` buttons are native popovers, so they work by tap, mouse and keyboard. They sit
@@ -892,6 +902,7 @@ Errors look like `{"error": {"code": "...", "message": "..."}}`. Everything unde
 | `GET`, `POST /api/campaigns` | List; create with its world and party, or not at all |
 | `GET /api/blueprints`, `/api/blueprints/{id}` | List the presets; read a whole one |
 | `POST /api/blueprints/validate` | Check a blueprint and fill in its defaults |
+| `POST /api/blueprints/map` | Preview the world of a blueprint, with its known places |
 | `POST /api/blueprints/generate` | Let the LLM write sections of a blueprint; waits for the answer |
 | `POST /api/blueprints/apply` | Make a campaign from a blueprint and a party, or not at all |
 | `GET /api/world-preview` | The land around the start of a world, by `terrain` and `seed` |

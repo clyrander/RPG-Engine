@@ -14,7 +14,7 @@ from collections.abc import Collection, Iterable
 from typing import Any
 
 from app.errors import Conflict, Forbidden, NotFound
-from app.schemas.blueprint import Blueprint
+from app.schemas.blueprint import Blueprint, BlueprintMap, MapPlace
 from app.schemas.world import (
     MAX_VIEW_RADIUS,
     Attitude,
@@ -54,6 +54,8 @@ START_ZONE = 8
 # Seeds tried for a start with the terrain the player wants.
 MAX_SEEDS = 60
 PREVIEW_RADIUS = 5
+# As far as it grows to show the author's places.
+MAX_PREVIEW_RADIUS = 12
 # Put before a name that is already in use.
 NAME_WORDS = ("New", "Far", "Lesser", "Upper", "Lower")
 
@@ -338,29 +340,67 @@ def _find_world(seed: int, terrain: str | None) -> tuple[Atlas, Hex]:
     raise Conflict("No world with that starting terrain was found; try again")
 
 
-def preview(*, terrain: str | None = None, seed: int | None = None) -> WorldPreview:
-    """The land around the start of a world, which set_up() makes from the same seed and
-    terrain. Nothing is stored, and what there is to find is not revealed."""
-    if seed is None:
-        atlas, start = _find_world(_new_seed(), terrain)
-    else:
-        atlas = Atlas(seed)
-        start = _start_in(atlas, terrain)
-    return WorldPreview(
-        seed=atlas.seed,
-        position=Position(q=start[0], r=start[1]),
-        terrain=atlas.terrain_at(start),
-        hexes=[
-            PreviewHex(q=place[0], r=place[1], terrain=atlas.terrain_at(place))
-            for place in in_range(start, PREVIEW_RADIUS)
-        ],
-    )
-
-
 def _anchored_world(blueprint: Blueprint, seed: int | None) -> AnchoredAtlas:
     """The world with the blueprint's places. A seed the player chose is never swapped."""
     seeds = [seed] if seed is not None else (_new_seed() for _ in range(MAX_SEEDS))
     return AnchoredAtlas(*world_layout.find(blueprint, seeds))
+
+
+def _choose_world(
+    *,
+    terrain: str | None,
+    seed: int | None,
+    blueprint: Blueprint | None = None,
+    first: int | None = None,
+) -> tuple[Atlas, Hex]:
+    """The world and where in it to start, the same for a preview as for a campaign.
+
+    seed is the player's choice, while first is only where the search for a plain world begins.
+    """
+    if blueprint is not None and world_layout.is_anchored(blueprint):
+        atlas = _anchored_world(blueprint, seed)
+        return atlas, atlas.find_start(None)
+    if seed is None:
+        return _find_world(_new_seed() if first is None else first, terrain)
+    atlas = Atlas(seed)
+    return atlas, _start_in(atlas, terrain)
+
+
+def _land(atlas: Atlas, start: Hex, radius: int) -> dict[str, Any]:
+    """The fields of WorldPreview."""
+    return {
+        "seed": atlas.seed,
+        "position": Position(q=start[0], r=start[1]),
+        "terrain": atlas.terrain_at(start),
+        "hexes": [
+            PreviewHex(q=place[0], r=place[1], terrain=atlas.terrain_at(place))
+            for place in in_range(start, radius)
+        ],
+    }
+
+
+def preview(*, terrain: str | None = None, seed: int | None = None) -> WorldPreview:
+    """The land around the start of a world, which set_up() makes from the same seed and
+    terrain. Nothing is stored, and what there is to find is not revealed."""
+    atlas, start = _choose_world(terrain=terrain, seed=seed)
+    return WorldPreview(**_land(atlas, start, PREVIEW_RADIUS))
+
+
+def preview_blueprint(blueprint: Blueprint) -> BlueprintMap:
+    """As preview(), with the places from the blueprint that the players know."""
+    wanted = blueprint.start
+    atlas, start = _choose_world(terrain=wanted.terrain, seed=wanted.seed, blueprint=blueprint)
+    if not isinstance(atlas, AnchoredAtlas):
+        return BlueprintMap(**_land(atlas, start, PREVIEW_RADIUS), places=[], warnings=[])
+    # Hidden places must not be counted, or the size of the map would give them away.
+    known = [item for item in atlas.layout.places if item.known]
+    steps = [distance(start, (item.q, item.r)) for item in known]
+    radius = max([PREVIEW_RADIUS, *(n for n in steps if n <= MAX_PREVIEW_RADIUS)])
+    return BlueprintMap(
+        **_land(atlas, start, radius),
+        places=[MapPlace(name=i.name, kind=i.kind, q=i.q, r=i.r) for i in known],
+        warnings=world_layout.review(blueprint, atlas.layout),
+    )
 
 
 def _add_authored(conn: sqlite3.Connection, layout: Layout) -> bool:
@@ -391,16 +431,9 @@ def set_up(
     old, was_set_up = read_world(conn), _is_set_up(conn)
     if was_set_up and not replace:
         raise Conflict("This campaign already has a world")
-    layout = None
-    if blueprint is not None and world_layout.is_anchored(blueprint):
-        atlas = _anchored_world(blueprint, seed)
-        layout, start = atlas.layout, atlas.find_start(None)
-    elif seed is None:
-        first = _new_seed() if old is None or was_set_up else old.seed
-        atlas, start = _find_world(first, terrain)
-    else:
-        atlas = Atlas(seed)
-        start = _start_in(atlas, terrain)
+    first = None if old is None or was_set_up else old.seed
+    atlas, start = _choose_world(terrain=terrain, seed=seed, blueprint=blueprint, first=first)
+    layout = atlas.layout if isinstance(atlas, AnchoredAtlas) else None
 
     for table in ("world_hexes", "world_landmarks", "world_realms", "world_events", "world"):
         conn.execute(f"DELETE FROM {table}")

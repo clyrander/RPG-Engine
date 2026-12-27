@@ -118,13 +118,17 @@ def _additions(path: str, entries: list[Json], taken: set[Any]) -> list[Json]:
 
 
 def _rewritten(old: Json, new: Json, form: Json) -> Json:
-    """An entry written again. What is never drafted, such as the place on the map, stays."""
-    return {**{key: value for key, value in old.items() if key not in form}, **new}
+    """An entry written again. What is never drafted stays, and so does a place on the map."""
+    kept = {key: value for key, value in old.items() if key not in form}
+    if old.get("map") is not None:
+        kept["map"] = old["map"]
+    return {**new, **kept}
 
 
 def _merge(path: str, old: Any, new: Any, form: Any, mode: str) -> Any:
     """The new value of a part. What the LLM left out stays as it was."""
-    if is_empty(new):
+    if is_empty(new) or (path == "locations.map" and old is not None):
+        # A place on the map is never moved, nor half of its position filled in.
         return old
     if isinstance(form, dict):
         if old is None:
@@ -146,16 +150,37 @@ def _merge(path: str, old: Any, new: Any, form: Any, mode: str) -> Any:
     return new if mode == "regenerate" or is_empty(old) else old
 
 
+def _tidy_pins(blueprint: DraftBlueprint, before: DraftBlueprint) -> None:
+    """Leave out what a new place on the map has no use for, as LLMs like to fill in every field."""
+    placed = {name_key(item.name) for item in before.locations if item.map}
+    start = name_key(blueprint.start.location)
+    for item in blueprint.locations:
+        key, pin = name_key(item.name), item.map
+        if pin is None or key in placed:
+            continue
+        if item.type != "region":
+            pin.radius = None
+        if key == start:
+            pin.from_ = pin.direction = pin.distance = None
+        if is_empty(pin.model_dump()):
+            item.map = None
+
+
 def _open_circles(blueprint: DraftBlueprint, before: DraftBlueprint) -> None:
-    """Take places out of each other if the LLM put them inside themselves."""
-    parents = {name_key(item.name): item.parent for item in before.locations}
+    """Take places out of each other if the LLM put them inside themselves, and off the map if
+    it measured them from themselves."""
+    old = {name_key(item.name): item for item in before.locations}
     errors, _ = blueprint_check.review(blueprint)
     for issue in errors:
         section, _, rest = issue.path.partition(".")
-        if section == "locations" and rest.endswith(".parent"):
-            place = blueprint.locations[int(rest.partition(".")[0])]
-            if parents.get(name_key(place.name)) != place.parent:
-                place.parent = ""
+        if section != "locations":
+            continue
+        place = blueprint.locations[int(rest.partition(".")[0])]
+        known = old.get(name_key(place.name))
+        if rest.endswith(".parent") and (known is None or known.parent != place.parent):
+            place.parent = ""
+        elif rest.endswith(".map.from") and (known is None or known.map is None):
+            place.map = None
 
 
 def _dump(blueprint: DraftBlueprint, *, only_set: bool = False) -> Json:
@@ -206,6 +231,7 @@ def apply(request: DraftRequest, reply: Json) -> tuple[DraftBlueprint, list[str]
     combine = _with_sections if request.entry is None else _with_entry
     # Checked again, as lists may have grown too long. New entries are last, so only they go.
     blueprint = _valid(combine(request, prune(reply, form), form))
+    _tidy_pins(blueprint, request.blueprint)
     _open_circles(blueprint, request.blueprint)
     old, new = _dump(request.blueprint), _dump(blueprint)
     sections = [key for key in form if new[key] != old[key]]

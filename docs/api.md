@@ -89,6 +89,7 @@ Delete `cookies.txt` afterwards, as it gives access to the account.
 | `GET /api/blueprints` | List the presets |
 | `GET /api/blueprints/{preset_id}` | A whole preset, secrets included |
 | `POST /api/blueprints/validate` | Check a blueprint; returns it with defaults, `errors` and `warnings` |
+| `POST /api/blueprints/map` | Preview the world of a blueprint. Stores nothing |
 | `POST /api/blueprints/generate` | Let the LLM write `sections`. Waits for the answer |
 | `POST /api/blueprints/apply` | Make a campaign: `blueprint`, `characters`, `confirm_mature` |
 
@@ -100,6 +101,13 @@ then answers `422 invalid_blueprint`. With the rating `nsfw` or `explicit` and w
 If any location has a `map`, `apply` puts the locations on the world map and fits the land to them.
 Without a `seed` in `start`, it looks for one that fits, which can take a few seconds.
 `GET /api/world-preview` does not show these places.
+
+`map` takes a blueprint, as `validate` does, and answers with `seed`, `position`, `terrain`,
+`hexes`, `places` and `warnings`. To get the same world from `apply`, send the `seed` in `start`.
+`places` has only those the players know, also if they are beyond `hexes`. The `warnings` are about
+where places ended up and stop nothing. Those with `spoiler` tell something hidden. A blueprint that
+cannot be applied gets `422 invalid_blueprint`. One without a world gets `409 conflict`, and so does
+one without places on the map if its `seed` lacks the starting terrain.
 
 `generate` takes these fields and stores nothing:
 
