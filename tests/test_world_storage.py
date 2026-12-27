@@ -44,7 +44,7 @@ def travel(conn, turn_id):
     """Walk ten hexes, whatever is there."""
     world = world_service.read_world(conn)
     path = [(world.q + number, world.r) for number in range(1, 11)]
-    world_service.visit(conn, world.seed, path, turn_id)
+    world_service.visit(conn, world_service.read_atlas(conn), path, turn_id)
     world_service.write_position(conn, path[-1])
 
 
@@ -126,5 +126,5 @@ def test_visits_find_what_is_there_and_nothing_twice(conn):
     assert len(visited(conn)) == 11
     before = state_service.read_state(conn)
     with transaction(conn):
-        world_service.visit(conn, seed, visited(conn), turn_id)
+        world_service.visit(conn, world_service.read_atlas(conn), visited(conn), turn_id)
     assert state_service.read_state(conn) == before

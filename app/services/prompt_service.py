@@ -29,6 +29,7 @@ from app.services import (
 from app.services.context_budget import Part, Prompt
 from app.services.names import name_key
 from app.services.state_service import AMBIENCE_TRACKS
+from app.services.world_atlas import Atlas
 
 # Limits in characters, so long campaigns still fit the model's context. If its size is
 # known, context_budget cuts further.
@@ -714,12 +715,14 @@ def build_prompt(
     exchange: combat_service.Exchange | None = None,
     context: int | None = None,
     bible: Blueprint | None = None,
+    atlas: Atlas | None = None,
 ) -> TurnPrompt:
+    """Everything for one turn. atlas is needed if the state has a world."""
     present, met = _relationships(state, history, player_text, turns_played)
     # Only what the player has seen. Looking for names in the notebook would let secrets
     # decide what is recalled.
     recent = _recent_text(history, player_text)
-    world = _world(world_brief.describe(state, lambda name: _mention(name, recent)))
+    world = _world(world_brief.describe(state, atlas, lambda name: _mention(name, recent)))
     items = [
         (item.name, _with_note(f"{item.quantity} x {item.name}", item.note))
         for item in state.items
@@ -879,8 +882,10 @@ def build_plan_prompt(
     summary: str | None,
     context: int | None = None,
     bible: Blueprint | None = None,
+    atlas: Atlas | None = None,
 ) -> Prompt:
-    """Ask for the secret plan, from everything the story has settled so far."""
+    """Ask for the secret plan, from everything the story has settled so far. atlas is needed
+    if the state has a world."""
     # Nobody is left out for not being in the latest scene.
     feelings = _list(
         "Relationships",
@@ -891,7 +896,7 @@ def build_plan_prompt(
         MAX_RELATIONSHIPS,
     )
     characters = state.characters or []
-    world = _world(world_brief.describe(state))
+    world = _world(world_brief.describe(state, atlas))
     earlier, story = _story(summary, history)
     # Without the rules for playing.
     profiles = _profiles(characters, "Character profiles:")

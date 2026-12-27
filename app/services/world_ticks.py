@@ -15,6 +15,7 @@ from app.schemas.world import MAX_MINUTES, Clock, Landmark, Realm, Relation, Rum
 from app.services import world_generator as generator
 from app.services import world_service
 from app.services.hexgrid import MAX_COORDINATE, Hex, distance
+from app.services.world_atlas import Atlas
 from app.services.world_service import DAY
 
 # Turns without a new day before the world moves on anyway.
@@ -33,8 +34,8 @@ def _limit(value: int, limit: int) -> int:
     return max(-limit, min(value, limit))
 
 
-def _center(realm: Realm, seed: int) -> Hex:
-    q, r = generator.realm_info(seed, (realm.cell_x, realm.cell_y)).center
+def _center(realm: Realm, atlas: Atlas) -> Hex:
+    q, r = atlas.realm_info((realm.cell_x, realm.cell_y)).center
     return _limit(q, MAX_COORDINATE), _limit(r, MAX_COORDINATE)
 
 
@@ -61,11 +62,11 @@ def _move_relation(conn: sqlite3.Connection, world: World, tick: int, minutes: i
     """Change how two realms get along, and spread the word. Whether anything happened."""
     stored = world_service.read_realms(conn)
     realms = {realm.id: realm for realm in stored.realms}
-    here = (world.q, world.r)
+    atlas, here = world_service.read_atlas(conn), (world.q, world.r)
 
     def border(item: Relation) -> Hex:
         a, b = realms[item.realm_a], realms[item.realm_b]
-        return _border(_center(a, world.seed), _center(b, world.seed))
+        return _border(_center(a, atlas), _center(b, atlas))
 
     near = [item for item in stored.relations if distance(here, border(item)) <= NEWS_RADIUS]
     if not near:

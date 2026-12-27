@@ -14,9 +14,9 @@ from app.schemas.state import StateChanges
 from app.schemas.world import MAX_MINUTES, Clock, Landmark, Position, World
 from app.schemas.world_changes import NewLandmark, Travel
 from app.services import relationship_service, world_service, world_ticks
-from app.services import world_generator as generator
 from app.services.hexgrid import HEX_MILES, Hex, direction_to, in_bounds, walk
 from app.services.names import name_key
+from app.services.world_atlas import Atlas
 
 # The party walks this long in a day and rests for the remainder.
 WALKING_HOURS = 8
@@ -48,7 +48,7 @@ def _add_landmarks(conn: sqlite3.Connection, items: Iterable[NewLandmark], here:
 
 
 def _find_way(
-    conn: sqlite3.Connection, seed: int, travel: Travel, here: Hex
+    conn: sqlite3.Connection, atlas: Atlas, travel: Travel, here: Hex
 ) -> tuple[list[Hex], str | None]:
     """The hexes on the way, and why the party does not get further."""
     target = _named(world_service.read_landmarks(conn), travel.to) if travel.to else None
@@ -58,7 +58,7 @@ def _find_way(
         # Straight on, as far as it goes.
         path: list[Hex] = []
         for place in walk(here, travel.direction, travel.distance):
-            if generator.hours_to_enter(seed, place, boat=travel.boat) is None:
+            if atlas.hours_to_enter(place, boat=travel.boat) is None:
                 return path, "Water blocks the way" if in_bounds(place) else "The world ends here"
             path.append(place)
         return path, None
@@ -66,15 +66,15 @@ def _find_way(
         end, name = (travel.q, travel.r), "that place"
     else:
         return [], f"{travel.to} is not on the map, so the party stays where it is"
-    route = generator.find_route(seed, here, end, boat=travel.boat)
+    route = atlas.find_route(here, end, boat=travel.boat)
     return (route, None) if route is not None else ([], f"The party finds no way to {name}")
 
 
-def _shorten(seed: int, path: list[Hex], *, boat: bool) -> tuple[list[Hex], int]:
+def _shorten(atlas: Atlas, path: list[Hex], *, boat: bool) -> tuple[list[Hex], int]:
     """As much of the way as one turn allows, and the hours it takes."""
     hours = 0
     for index, place in enumerate(path):
-        more = generator.hours_to_enter(seed, place, boat=boat)
+        more = atlas.hours_to_enter(place, boat=boat)
         if hours + more > MAX_TRAVEL_HOURS:
             return path[:index], hours
         hours += more
@@ -90,15 +90,15 @@ def _travel(
     conn: sqlite3.Connection, world: World, travel: Travel, turn_id: int
 ) -> tuple[Hex, int, str | None]:
     """Move the party. Returns where it is, the minutes it took and a line about it."""
-    here = (world.q, world.r)
-    way, problem = _find_way(conn, world.seed, travel, here)
-    path, hours = _shorten(world.seed, way, boat=travel.boat)
+    atlas, here = world_service.read_atlas(conn), (world.q, world.r)
+    way, problem = _find_way(conn, atlas, travel, here)
+    path, hours = _shorten(atlas, way, boat=travel.boat)
     if len(path) < len(way):
         problem = "The rest of the way is left for later"
     if not path:
         return here, 0, problem
     end = path[-1]
-    world_service.visit(conn, world.seed, path, turn_id)
+    world_service.visit(conn, atlas, path, turn_id)
     world_service.write_position(conn, end)
     hexes = "1 hex" if len(path) == 1 else f"{len(path)} hexes"
     note = (

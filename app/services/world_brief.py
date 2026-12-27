@@ -6,9 +6,9 @@ from collections.abc import Callable, Iterable
 
 from app.schemas.state import CampaignState
 from app.schemas.world import Landmark
-from app.services import world_generator as generator
 from app.services import world_service
 from app.services.hexgrid import HEX_MILES, STEPS, Hex, direction_to, distance, neighbours
+from app.services.world_atlas import Atlas
 
 MAX_WORLD = 3_000
 MAX_PLACES = 8
@@ -33,9 +33,9 @@ def _short(text: str) -> str:
     return text if len(text) <= MAX_NOTE else f"{text[: MAX_NOTE - 1].rstrip()}…"
 
 
-def _terrain(seed: int, here: Hex) -> str:
+def _terrain(atlas: Atlas, here: Hex) -> str:
     around = zip(STEPS, neighbours(here), strict=True)
-    return ", ".join(f"{name} {generator.terrain_at(seed, place)}" for name, place in around)
+    return ", ".join(f"{name} {atlas.terrain_at(place)}" for name, place in around)
 
 
 def _place(item: Landmark, where: str = "") -> str:
@@ -66,8 +66,8 @@ def _places(
     )
 
 
-def _realm(state: CampaignState, here: Hex) -> str:
-    cell = generator.realm_at(state.world_seed, here)
+def _realm(state: CampaignState, atlas: Atlas, here: Hex) -> str:
+    cell = atlas.realm_at(here)
     realms = world_service.realms_out(state.realms)
     ids = {(item.cell_x, item.cell_y): item.id for item in state.realms.realms}
     realm = next((item for item in realms if item.id == ids.get(cell)), None)
@@ -92,21 +92,24 @@ def _rumors(state: CampaignState, here: Hex) -> Iterable[str]:
 
 
 def describe(
-    state: CampaignState, mention: Callable[[str], int] = lambda name: 0
+    state: CampaignState, atlas: Atlas | None, mention: Callable[[str], int] = lambda name: 0
 ) -> str | None:
-    """None while the world is off. mention tells how well a name matches the latest story,
-    with 0 for not at all."""
+    """None while the world is off, and only then can atlas be None. mention tells how well a
+    name matches the latest story, with 0 for not at all."""
     if state.world_seed is None:
         return None
-    seed, here = state.world_seed, (state.position.q, state.position.r)
+    if atlas is None:
+        # Making one from the seed could describe another map than the player sees.
+        raise ValueError("A world that is on needs its atlas")
+    here = (state.position.q, state.position.r)
     minutes = state.clock.minutes
-    weather = generator.weather_at(seed, here, minutes // world_service.DAY)
+    weather = atlas.weather_at(here, minutes // world_service.DAY)
     near, recalled = _places(state, here, mention)
     lines = [
         f"Time: {world_service.describe_time(minutes)}. Weather: {weather}",
-        f"The party is in {generator.terrain_at(seed, here)} at hex ({here[0]}, {here[1]})",
-        f"Next to it: {_terrain(seed, here)}",
-        _realm(state, here),
+        f"The party is in {atlas.terrain_at(here)} at hex ({here[0]}, {here[1]})",
+        f"Next to it: {_terrain(atlas, here)}",
+        _realm(state, atlas, here),
         # Before those nearby, as the end is cut if this gets too long.
         *(["Other known places, mentioned lately:", *recalled] if recalled else []),
         "Places nearby:",

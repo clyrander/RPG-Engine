@@ -1,6 +1,6 @@
 """The world as the party knows it: position, clock, landmarks, realms and rumors.
 
-Terrain, weather and places nobody has found are calculated by world_generator and never
+Terrain, weather and places nobody has found are calculated by world_atlas and never
 stored. Hexes are stored when visited, and their neighbours count as seen.
 
 Functions that write must run inside the caller's transaction().
@@ -40,6 +40,7 @@ from app.services import relationship_service
 from app.services import world_generator as generator
 from app.services.hexgrid import Hex, direction_to, distance, in_bounds, in_range, neighbours
 from app.services.names import name_key
+from app.services.world_atlas import Atlas
 
 DAY = 24 * 60
 # The first day begins in the morning.
@@ -65,6 +66,12 @@ def read_world(conn: sqlite3.Connection) -> World | None:
 def read_active(conn: sqlite3.Connection) -> World | None:
     world = read_world(conn)
     return world if world and world.enabled else None
+
+
+def read_atlas(conn: sqlite3.Connection) -> Atlas | None:
+    """What is on the map, also while the world is off. None if the world's row is missing."""
+    world = read_world(conn)
+    return Atlas(world.seed) if world else None
 
 
 def _rows(conn: sqlite3.Connection, table: str) -> list[dict[str, Any]]:
@@ -204,12 +211,12 @@ def _least_used(options: list[str], first: str, texts: Collection[str]) -> str:
     return min(ordered, key=lambda option: sum(option in text for text in texts))
 
 
-def _find_places(conn: sqlite3.Connection, seed: int, area: Iterable[Hex]) -> None:
+def _find_places(conn: sqlite3.Connection, atlas: Atlas, area: Iterable[Hex]) -> None:
     landmarks = read_landmarks(conn)
     known = {(item.q, item.r) for item in landmarks if item.source == "generated"}
     names = [item.name for item in landmarks]
     for place in dict.fromkeys(area):
-        found = generator.place_at(seed, place)
+        found = atlas.place_at(place)
         if found and place not in known:
             name = found.name
             if found.kind not in generator.SETTLEMENTS:
@@ -222,15 +229,15 @@ def _find_places(conn: sqlite3.Connection, seed: int, area: Iterable[Hex]) -> No
             names.append(name)
 
 
-def _find_realms(conn: sqlite3.Connection, seed: int, area: Iterable[Hex]) -> None:
+def _find_realms(conn: sqlite3.Connection, atlas: Atlas, area: Iterable[Hex]) -> None:
     """Store realms not heard of before, and how they get along with those beside them."""
     realms = read_realms(conn).realms
     known = {(item.cell_x, item.cell_y): item.id for item in realms}
     notes = [item.note for item in realms]
-    for cell in dict.fromkeys(generator.realm_at(seed, place) for place in area):
+    for cell in dict.fromkeys(atlas.realm_at(place) for place in area):
         if cell is None or cell in known:
             continue
-        info = generator.realm_info(seed, cell)
+        info = atlas.realm_info(cell)
         # No goal returns until all have been used.
         note = f"It {_least_used(generator.TABLES['realm_goals'], info.goal, notes)}."
         notes.append(note)
@@ -250,13 +257,15 @@ def _find_realms(conn: sqlite3.Connection, seed: int, area: Iterable[Hex]) -> No
                 relation = Relation(
                     realm_a=min(realm_id, other_id),
                     realm_b=max(realm_id, other_id),
-                    tension=generator.base_tension(seed, cell, other),
+                    tension=atlas.base_tension(cell, other),
                 )
                 _insert(conn, "world_relations", relation)
         known[cell] = realm_id
 
 
-def visit(conn: sqlite3.Connection, seed: int, places: Iterable[Hex], turn_id: int | None) -> None:
+def visit(
+    conn: sqlite3.Connection, atlas: Atlas, places: Iterable[Hex], turn_id: int | None
+) -> None:
     """Mark hexes as visited and find what is there and beside them.
 
     Undoing the turn that first visited a hex forgets it. Without a turn, the player moved
@@ -272,8 +281,8 @@ def visit(conn: sqlite3.Connection, seed: int, places: Iterable[Hex], turn_id: i
             {"q": place[0], "r": place[1], "turn": turn_id},
         )
         seen |= dict.fromkeys([place, *filter(in_bounds, neighbours(place))])
-    _find_places(conn, seed, seen)
-    _find_realms(conn, seed, seen)
+    _find_places(conn, atlas, seen)
+    _find_realms(conn, atlas, seen)
 
 
 # --- Setting up --------------------------------------------------------------
@@ -287,22 +296,23 @@ def _new_seed() -> int:
     return secrets.randbelow(generator.MAX_SEED + 1)
 
 
-def _start_in(seed: int, terrain: str | None) -> Hex:
+def _start_in(atlas: Atlas, terrain: str | None) -> Hex:
     """Where a campaign starts in the world of a seed the player chose."""
-    start = generator.find_start(seed, terrain)
+    start = atlas.find_start(terrain)
     if start is None:
         wanted = terrain or "good starting place"
         raise Conflict(f"This seed has no {wanted} near its middle. Try another seed or terrain")
     return start
 
 
-def _find_world(seed: int, terrain: str | None) -> tuple[int, Hex]:
-    """A seed with the wanted start, trying this one first. Not every world has every
+def _find_world(seed: int, terrain: str | None) -> tuple[Atlas, Hex]:
+    """A world with the wanted start, trying this seed first. Not every world has every
     terrain near its origin."""
     for _ in range(MAX_SEEDS):
-        start = generator.find_start(seed, terrain)
+        atlas = Atlas(seed)
+        start = atlas.find_start(terrain)
         if start is not None:
-            return seed, start
+            return atlas, start
         seed = _new_seed()
     raise Conflict("No world with that starting terrain was found; try again")
 
@@ -311,15 +321,16 @@ def preview(*, terrain: str | None = None, seed: int | None = None) -> WorldPrev
     """The land around the start of a world, which set_up() makes from the same seed and
     terrain. Nothing is stored, and what there is to find is not revealed."""
     if seed is None:
-        seed, start = _find_world(_new_seed(), terrain)
+        atlas, start = _find_world(_new_seed(), terrain)
     else:
-        start = _start_in(seed, terrain)
+        atlas = Atlas(seed)
+        start = _start_in(atlas, terrain)
     return WorldPreview(
-        seed=seed,
+        seed=atlas.seed,
         position=Position(q=start[0], r=start[1]),
-        terrain=generator.terrain_at(seed, start),
+        terrain=atlas.terrain_at(start),
         hexes=[
-            PreviewHex(q=place[0], r=place[1], terrain=generator.terrain_at(seed, place))
+            PreviewHex(q=place[0], r=place[1], terrain=atlas.terrain_at(place))
             for place in in_range(start, PREVIEW_RADIUS)
         ],
     )
@@ -338,9 +349,10 @@ def set_up(
         raise Conflict("This campaign already has a world")
     if seed is None:
         first = _new_seed() if old is None or was_set_up else old.seed
-        seed, start = _find_world(first, terrain)
+        atlas, start = _find_world(first, terrain)
     else:
-        start = _start_in(seed, terrain)
+        atlas = Atlas(seed)
+        start = _start_in(atlas, terrain)
 
     for table in ("world_hexes", "world_landmarks", "world_realms", "world_events", "world"):
         conn.execute(f"DELETE FROM {table}")
@@ -350,23 +362,23 @@ def set_up(
         VALUES (1, ?, ?, 1, ?, ?, ?, ?)
         """,
         (
-            seed,
-            generator.GENERATOR_VERSION,
+            atlas.seed,
+            atlas.version,
             *start,
             START_MINUTES,
             relationship_service.turns_played(conn),
         ),
     )
-    here = generator.place_at(seed, start)
+    here = atlas.place_at(start)
     if here is None or here.kind not in generator.SETTLEMENTS:
-        home = generator.home_at(seed, start)
+        home = atlas.home_at(start)
         note = "Where the story began."
         add_landmark(conn, home.name, home.kind, start, note=note, source="player")
     # The realm of the start first, then outwards from there.
     zone = sorted(in_range(start, START_ZONE), key=lambda place: distance(start, place))
-    _find_places(conn, seed, zone)
-    _find_realms(conn, seed, zone)
-    visit(conn, seed, [start], None)
+    _find_places(conn, atlas, zone)
+    _find_realms(conn, atlas, zone)
+    visit(conn, atlas, [start], None)
 
 
 def set_enabled(conn: sqlite3.Connection, enabled: bool) -> None:
@@ -427,7 +439,7 @@ def realms_out(stored: Realms) -> list[RealmOut]:
 
 
 def _hexes_out(
-    conn: sqlite3.Connection, seed: int, center: Hex, radius: int, realm_ids: dict[Hex, int]
+    conn: sqlite3.Connection, atlas: Atlas, center: Hex, radius: int, realm_ids: dict[Hex, int]
 ) -> list[HexOut]:
     """The discovered hexes in an area. One step more is read, as neighbours are seen."""
     rows = conn.execute(
@@ -443,9 +455,9 @@ def _hexes_out(
         HexOut(
             q=place[0],
             r=place[1],
-            terrain=generator.terrain_at(seed, place),
+            terrain=atlas.terrain_at(place),
             visited=place in visited,
-            realm_id=realm_ids.get(generator.realm_at(seed, place)),
+            realm_id=realm_ids.get(atlas.realm_at(place)),
         )
         for place in sorted(seen)
         if in_bounds(place) and distance(center, place) <= radius
@@ -453,7 +465,7 @@ def _hexes_out(
 
 
 def _map(conn: sqlite3.Connection, world: World, center: Hex | None, radius: int) -> MapOut:
-    here = (world.q, world.r)
+    atlas, here = read_atlas(conn), (world.q, world.r)
     center = center or here
     stored = read_realms(conn)
     realm_ids = {(realm.cell_x, realm.cell_y): realm.id for realm in stored.realms}
@@ -468,10 +480,10 @@ def _map(conn: sqlite3.Connection, world: World, center: Hex | None, radius: int
         position=Position(q=world.q, r=world.r),
         center=Position(q=center[0], r=center[1]),
         time=describe_time(world.minutes),
-        weather=generator.weather_at(world.seed, here, world.minutes // DAY),
-        terrain=generator.terrain_at(world.seed, here),
-        realm_id=realm_ids.get(generator.realm_at(world.seed, here)),
-        hexes=_hexes_out(conn, world.seed, center, radius, realm_ids),
+        weather=atlas.weather_at(here, world.minutes // DAY),
+        terrain=atlas.terrain_at(here),
+        realm_id=realm_ids.get(atlas.realm_at(here)),
+        hexes=_hexes_out(conn, atlas, center, radius, realm_ids),
         landmarks=sorted(landmarks, key=lambda item: (item.distance, item.id)),
         realms=realms_out(stored),
         rumors=rumors[::-1],
@@ -501,8 +513,8 @@ def _require_active(conn: sqlite3.Connection) -> World:
 
 def move_party(conn: sqlite3.Connection, place: Hex) -> None:
     """Put the party anywhere. It takes no time, as it corrects the map."""
-    world = _require_active(conn)
-    visit(conn, world.seed, [place], None)
+    _require_active(conn)
+    visit(conn, read_atlas(conn), [place], None)
     write_position(conn, place)
 
 

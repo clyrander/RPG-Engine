@@ -19,6 +19,7 @@ from app.schemas.state import CampaignState
 from app.services import llm_service, notebook_service, prompt_service
 from app.services.llm_parser import parse_plan
 from app.services.settings_service import LlmConnection
+from app.services.world_atlas import Atlas
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +42,7 @@ def prepare(
     turns_played: int,
     options: dict[str, float | int],
     bible: Blueprint | None = None,
+    atlas: Atlas | None = None,
 ) -> Notebook:
     """The notebook to play with, planned now if needed and possible.
 
@@ -52,7 +54,13 @@ def prepare(
         return notebook
     try:
         request = prompt_service.build_plan_prompt(
-            campaign, state, history, summary=summary, context=connection.context, bible=bible
+            campaign,
+            state,
+            history,
+            summary=summary,
+            context=connection.context,
+            bible=bible,
+            atlas=atlas,
         )
         raw = llm_service.chat(connection, model, request, options=options)
         if raw.cut_off:

@@ -42,6 +42,7 @@ from app.services import (
     scene_image_service,
     settings_service,
     state_service,
+    world_service,
 )
 from app.services.llm_parser import parse_changes, parse_reply
 from app.services.settings_service import LlmConnection
@@ -480,7 +481,13 @@ def _play(
     )
     try:
         scene_image_service.remove_file(settings, campaign["slug"], old_image)
-        state = state_service.read_state(db)
+        # One read transaction, as the player can start another world at any time.
+        db.execute("BEGIN")
+        try:
+            state = state_service.read_state(db)
+            atlas = world_service.read_atlas(db)
+        finally:
+            db.execute("ROLLBACK")
         # Only worked out here for the prompt; _complete() stores the result.
         # Talking to the Dungeon Master takes no time, so nobody gets closer to death.
         dying = [] if ooc else state.characters or []
@@ -525,6 +532,7 @@ def _play(
                     turns_played=played,
                     options=settings_service.get_generation(conn, "plan"),
                     bible=bible,
+                    atlas=atlas,
                 )
             if rest is None:
                 lead = notebook_service.choose_lead(
@@ -545,6 +553,7 @@ def _play(
                 ooc=ooc,
                 context=connection.context,
                 bible=bible,
+                atlas=atlas,
             )
             # If it had to be left out, a threat must not move on unseen either.
             moves_notebook = prompt.has_notebook

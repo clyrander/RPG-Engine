@@ -52,7 +52,8 @@ The world uses these:
 | Service | Responsibility |
 |---|---|
 | `hexgrid` | Distances, directions and areas of hexes |
-| `world_generator` | Calculates terrain, realms, places, weather and routes |
+| `world_generator` | Calculates terrain, realms, places, weather and routes from a seed |
+| `world_atlas` | What is on the map of one world. All others ask it, never the generator |
 | `world_service` | Stores what is known, sets up worlds and applies player edits |
 | `world_travel` | Applies a turn's travel, new places and time |
 | `world_ticks` | Moves realms on and makes rumors |
@@ -440,6 +441,12 @@ stores nothing: the draft is sent with the request, and only the sections asked 
 
 - The world follows from `world.seed`. `world_generator` calculates terrain, realms, places
   and weather for any hex, and `hexgrid` does the geometry. Neither uses the database.
+- `world_service.read_atlas()` gives the `Atlas` of a campaign, which the map, travel, ticks and
+  prompts all use. **Consequence:** a service that calls the generator's map functions with a seed
+  could show another map than the rest, so `tests/test_world_atlas.py` fails if one does. The
+  generator's numbers and tables may be used directly.
+- The prompts get the atlas read together with the state. Without one, `world_brief` raises an
+  error instead of making its own from the seed.
 - Hexes are pointy-top with axial coordinates `(q, r)`, 6 miles across, up to 10,000 from
   the origin. No neighbour lies straight north or south, so going there zigzags.
 - **Consequence:** changing the generator or `app/data/world.json` redraws existing maps.
