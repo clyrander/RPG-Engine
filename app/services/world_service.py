@@ -20,6 +20,7 @@ from app.schemas.world import (
     Attitude,
     Clock,
     HexOut,
+    Journeys,
     Landmark,
     LandmarkOut,
     MapOut,
@@ -37,7 +38,7 @@ from app.schemas.world import (
     WorldOut,
     WorldPreview,
 )
-from app.schemas.world_layout import Layout
+from app.schemas.world_layout import Layout, LayoutPlace
 from app.services import relationship_service, world_layout
 from app.services import world_generator as generator
 from app.services.hexgrid import Hex, direction_to, distance, in_bounds, in_range, neighbours
@@ -112,6 +113,17 @@ def read_rumors(conn: sqlite3.Connection) -> list[Rumor]:
     return [Rumor(**row) for row in _rows(conn, "world_events")]
 
 
+def read_journeys(conn: sqlite3.Connection) -> Journeys:
+    row = conn.execute("SELECT data FROM world_journeys WHERE id = 1").fetchone()
+    return Journeys.model_validate_json(row["data"]) if row else Journeys()
+
+
+def place_keys(landmarks: Iterable[Landmark] | None) -> set[str]:
+    """The keys of the places on the map, also under the names they have in the blueprint."""
+    names = (name for item in landmarks or () for name in (item.name, item.origin))
+    return {name_key(name) for name in names if name}
+
+
 def read_parts(conn: sqlite3.Connection) -> dict[str, Any]:
     """The world as fields of CampaignState. Empty while the world is off."""
     world = read_active(conn)
@@ -124,6 +136,7 @@ def read_parts(conn: sqlite3.Connection) -> dict[str, Any]:
         "landmarks": read_landmarks(conn),
         "realms": read_realms(conn),
         "rumors": read_rumors(conn),
+        "journeys": read_journeys(conn),
     }
 
 
@@ -133,6 +146,7 @@ def check_all(conn: sqlite3.Connection) -> None:
     if not is_anchored and _read_layout(conn) is not None:
         raise ValueError("There is a layout for another world")
     read_rumors(conn)
+    read_journeys(conn)
     for item in (*read_landmarks(conn), *read_realms(conn).realms):
         # A wrong key would allow two places with the same name.
         if not item.name_key or item.name_key != name_key(item.name):
@@ -173,6 +187,16 @@ def write_clock(conn: sqlite3.Connection, clock: Clock) -> None:
     )
 
 
+def write_journeys(conn: sqlite3.Connection, journeys: Journeys) -> None:
+    conn.execute(
+        """
+        INSERT INTO world_journeys (id, data) VALUES (1, ?)
+        ON CONFLICT (id) DO UPDATE SET data = excluded.data
+        """,
+        (journeys.model_dump_json(),),
+    )
+
+
 def restore(conn: sqlite3.Connection, parts: Collection[str], before: dict[str, Any]) -> None:
     """Put back these parts, as returned by read_parts()."""
     if "position" in parts:
@@ -187,6 +211,8 @@ def restore(conn: sqlite3.Connection, parts: Collection[str], before: dict[str, 
         _replace(conn, "world_relations", before["realms"].relations)
     if "rumors" in parts:
         _replace(conn, "world_events", before["rumors"])
+    if "journeys" in parts:
+        write_journeys(conn, before["journeys"])
 
 
 def insert_rumor(conn: sqlite3.Connection, rumor: Rumor) -> None:
@@ -196,9 +222,12 @@ def insert_rumor(conn: sqlite3.Connection, rumor: Rumor) -> None:
 # --- Discovering -------------------------------------------------------------
 
 
-def _free_name(conn: sqlite3.Connection, table: str, name: str) -> str:
-    """The name, or a variation of it if it is in use."""
+def _free_name(
+    conn: sqlite3.Connection, table: str, name: str, reserved: Iterable[str] = ()
+) -> str:
+    """The name, or a variation of it if it is in use or reserved for something else."""
     taken = {row["name_key"] for row in conn.execute(f"SELECT name_key FROM {table}")}
+    taken.update(map(name_key, reserved))
     article, rest = ("The ", name[4:]) if name.startswith("The ") else ("", name)
     options = [name, *(f"{article}{word} {rest}" for word in NAME_WORDS)]
     for option in options:
@@ -211,7 +240,14 @@ def _free_name(conn: sqlite3.Connection, table: str, name: str) -> str:
 
 
 def add_landmark(
-    conn: sqlite3.Connection, name: str, kind: str, place: Hex, *, note: str = "", source: Source
+    conn: sqlite3.Connection,
+    name: str,
+    kind: str,
+    place: Hex,
+    *,
+    note: str = "",
+    source: Source,
+    origin: str = "",
 ) -> int:
     item = Landmark(
         id=0,
@@ -222,6 +258,7 @@ def add_landmark(
         r=place[1],
         note=note,
         source=source,
+        origin=origin,
     )
     return _insert(conn, "world_landmarks", item)
 
@@ -247,7 +284,7 @@ def _find_places(conn: sqlite3.Connection, atlas: Atlas, area: Iterable[Hex]) ->
                 _, adjective, noun = name.split()
                 adjective = _least_used(generator.TABLES["adjectives"], adjective, names)
                 name = f"The {adjective} {noun}"
-            name = _free_name(conn, "world_landmarks", name)
+            name = _free_name(conn, "world_landmarks", name, atlas.place_names)
             add_landmark(conn, name, found.kind, place, source="generated")
             names.append(name)
 
@@ -261,10 +298,16 @@ def _find_realms(conn: sqlite3.Connection, atlas: Atlas, area: Iterable[Hex]) ->
         if cell is None or cell in known:
             continue
         info = atlas.realm_info(cell)
-        # No goal returns until all have been used.
-        note = f"It {_least_used(generator.TABLES['realm_goals'], info.goal, notes)}."
-        notes.append(note)
-        name = _free_name(conn, "world_realms", info.name)
+        note, name = "", info.name
+        # One of the author's regions has no goal, and keeps its name.
+        if info.goal:
+            # No goal returns until all have been used.
+            note = f"It {_least_used(generator.TABLES['realm_goals'], info.goal, notes)}."
+            notes.append(note)
+            name = _free_name(conn, "world_realms", name, atlas.realm_names)
+        else:
+            # Unless the player has given it to another realm.
+            name = _free_name(conn, "world_realms", name)
         realm = Realm(
             id=0,
             name=name,
@@ -276,7 +319,7 @@ def _find_realms(conn: sqlite3.Connection, atlas: Atlas, area: Iterable[Hex]) ->
         )
         realm_id = _insert(conn, "world_realms", realm)
         for other, other_id in known.items():
-            if max(abs(cell[0] - other[0]), abs(cell[1] - other[1])) == 1:
+            if atlas.are_neighbours(cell, other):
                 relation = Relation(
                     realm_a=min(realm_id, other_id),
                     realm_b=max(realm_id, other_id),
@@ -286,10 +329,69 @@ def _find_realms(conn: sqlite3.Connection, atlas: Atlas, area: Iterable[Hex]) ->
         known[cell] = realm_id
 
 
+def hidden_places(conn: sqlite3.Connection, atlas: Atlas) -> list[LayoutPlace]:
+    """The author's places that the party has not found. Never tell the player."""
+    if not isinstance(atlas, AnchoredAtlas):
+        return []
+    found = {name_key(item.origin) for item in read_landmarks(conn) if item.origin}
+    return [
+        item for item in atlas.layout.places if not item.known and name_key(item.name) not in found
+    ]
+
+
+def reveal(conn: sqlite3.Connection, place: LayoutPlace, note: str = "") -> str:
+    """Put a hidden place on the map where the author has it, and return its name there."""
+    key = name_key(place.name)
+    for item in read_landmarks(conn):
+        if item.name_key == key and item.source != "generated":
+            # Somebody guessed the name, but only the author knows where it is.
+            conn.execute(
+                """
+                UPDATE world_landmarks SET kind = ?, q = ?, r = ?, source = 'generated', origin = ?
+                WHERE id = ?
+                """,
+                (place.kind, place.q, place.r, place.name, item.id),
+            )
+            return item.name
+    name = _free_name(conn, "world_landmarks", place.name)
+    add_landmark(
+        conn,
+        name,
+        place.kind,
+        (place.q, place.r),
+        note=note,
+        source="generated",
+        origin=place.name,
+    )
+    return name
+
+
+def _find_hidden(
+    conn: sqlite3.Connection, atlas: Atlas, path: Collection[Hex], came_from: Hex
+) -> list[str]:
+    """Reveal what the party enters or passes beside. It did not notice what was beside it when
+    it set out, so leaving does not give that away."""
+    found = []
+    for item in hidden_places(conn, atlas):
+        spot = item.q, item.r
+        is_beside = any(distance(spot, place) == 1 for place in path)
+        if spot in path or (is_beside and distance(spot, came_from) > 1):
+            found.append(reveal(conn, item))
+    return found
+
+
 def visit(
-    conn: sqlite3.Connection, atlas: Atlas, places: Iterable[Hex], turn_id: int | None
-) -> None:
+    conn: sqlite3.Connection,
+    atlas: Atlas,
+    places: Collection[Hex],
+    turn_id: int | None,
+    *,
+    came_from: Hex | None = None,
+) -> list[str]:
     """Mark hexes as visited and find what is there and beside them.
+
+    Returns the names of the author's hidden places among it. Without came_from, where the
+    party set out, they stay hidden.
 
     Undoing the turn that first visited a hex forgets it. Without a turn, the player moved
     the party, and the hex is kept.
@@ -306,6 +408,7 @@ def visit(
         seen |= dict.fromkeys([place, *filter(in_bounds, neighbours(place))])
     _find_places(conn, atlas, seen)
     _find_realms(conn, atlas, seen)
+    return [] if came_from is None else _find_hidden(conn, atlas, places, came_from)
 
 
 # --- Setting up --------------------------------------------------------------
@@ -412,7 +515,9 @@ def _add_authored(conn: sqlite3.Connection, layout: Layout) -> bool:
             note = "" if has_home or place != start else "Where the story began."
             has_home = has_home or place == start
             # As generated, since they are part of the world and cannot be deleted.
-            add_landmark(conn, item.name, item.kind, place, note=note, source="generated")
+            add_landmark(
+                conn, item.name, item.kind, place, note=note, source="generated", origin=item.name
+            )
     return has_home
 
 
@@ -435,7 +540,8 @@ def set_up(
     atlas, start = _choose_world(terrain=terrain, seed=seed, blueprint=blueprint, first=first)
     layout = atlas.layout if isinstance(atlas, AnchoredAtlas) else None
 
-    for table in ("world_hexes", "world_landmarks", "world_realms", "world_events", "world"):
+    tables = ("hexes", "landmarks", "realms", "events", "journeys")
+    for table in (*(f"world_{name}" for name in tables), "world"):
         conn.execute(f"DELETE FROM {table}")
     conn.execute("DELETE FROM campaign_meta WHERE key = ?", (LAYOUT_KEY,))
     if layout is not None:
@@ -461,7 +567,7 @@ def set_up(
     here = atlas.place_at(start)
     if not has_home and (here is None or here.kind not in generator.SETTLEMENTS):
         home = atlas.home_at(start)
-        name = _free_name(conn, "world_landmarks", home.name)
+        name = _free_name(conn, "world_landmarks", home.name, atlas.place_names)
         note = "Where the story began."
         add_landmark(conn, name, home.kind, start, note=note, source="player")
     # The realm of the start first, then outwards from there.
@@ -499,7 +605,7 @@ def attitude(tension: int) -> Attitude:
 def _landmark_out(item: Landmark, here: Hex) -> LandmarkOut:
     place = (item.q, item.r)
     return LandmarkOut(
-        **item.model_dump(exclude={"name_key"}),
+        **item.model_dump(exclude={"name_key", "origin"}),
         distance=distance(here, place),
         direction=direction_to(here, place),
     )
@@ -603,8 +709,9 @@ def _require_active(conn: sqlite3.Connection) -> World:
 
 def move_party(conn: sqlite3.Connection, place: Hex) -> None:
     """Put the party anywhere. It takes no time, as it corrects the map."""
-    _require_active(conn)
-    visit(conn, read_atlas(conn), [place], None)
+    world = _require_active(conn)
+    here = world.q, world.r
+    visit(conn, read_atlas(conn), [place], None, came_from=here if place != here else None)
     write_position(conn, place)
 
 

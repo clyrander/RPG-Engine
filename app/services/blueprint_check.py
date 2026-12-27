@@ -79,6 +79,7 @@ def _check_locations(found: _Findings, blueprint: Blueprint) -> set[str]:
         for item in locations
         if item.map and item.map.from_ and not item.map.at and name_key(item.name) != start
     }
+    has_map = blueprint.start.world and any(item.map for item in locations)
     nested, measured = _in_circles(parents), _in_circles(origins)
     for number, item in enumerate(locations):
         path, key, hidden = f"locations.{number}", name_key(item.name), not item.known
@@ -89,6 +90,9 @@ def _check_locations(found: _Findings, blueprint: Blueprint) -> set[str]:
         elif _SIZES[types.get(name_key(item.parent), "continent")] > _SIZES[item.type]:
             message = f'A {item.type} is inside the smaller "{item.parent}"'
             found.warn(f"{path}.parent", message, spoiler=hidden)
+        if item.encounters and not has_map:
+            message = "Encounters happen after travel, so they need places on the world map"
+            found.warn(f"{path}.encounters", message, spoiler=True)
         if (pin := item.map) is None:
             continue
         found.refer(f"{path}.map.from", pin.from_, keys, "locations", spoiler=hidden)

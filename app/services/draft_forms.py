@@ -2,8 +2,7 @@
 
 FORMS is both what the LLM is shown and what is read from its reply, so whatever is not in it
 is never drafted: boundaries, limits, rules and the style of pictures are the player's own
-choices. Exact places on the map are meant for imported maps, and the rest is not used in play
-yet.
+choices. Exact places on the map are meant for imported maps.
 """
 
 from __future__ import annotations
@@ -53,6 +52,19 @@ FORMS: dict[str, Any] = {
                 "distance": 3,
                 "radius": 4,
             },
+            "rumors": [
+                {
+                    "text": "Something people say here, for 1 or 2 places in all",
+                    "truth": "What is behind it, which can be nothing",
+                }
+            ],
+            "encounters": [
+                {
+                    "text": "What travellers can meet here, such as wreckers who want no "
+                    "witnesses. 2 or 3 for a region, and none for most other places",
+                    "weight": 1,
+                }
+            ],
         }
     ],
     "factions": [
@@ -157,6 +169,8 @@ FORMS: dict[str, Any] = {
         ],
     },
 }
+# Of a location, what means nothing without a map.
+NEEDS_WORLD = ("map", "encounters")
 # What the rest of the blueprint knows an entry by, and whether the player does. These stay
 # when a single entry is written again.
 KEPT = ("name", "title", "era", "between", "known")
@@ -193,8 +207,8 @@ def _unfilled(form: Any, value: Any, *, growing: bool) -> Any:
     return form if is_growing else None
 
 
-def _without_map(form: dict[str, Any]) -> dict[str, Any]:
-    return {key: item for key, item in form.items() if key != "map"}
+def _without(form: dict[str, Any], *keys: str) -> dict[str, Any]:
+    return {key: item for key, item in form.items() if key not in keys}
 
 
 def form_for(request: DraftRequest) -> dict[str, Any]:
@@ -204,9 +218,11 @@ def form_for(request: DraftRequest) -> dict[str, Any]:
         keys, index = split_entry(request.entry)
         (fields,) = follow(FORMS, keys)
         if keys == ["locations"]:
-            # Whatever is on the map stays there; see draft_reply.
-            is_placed = blueprint.locations[index].map is not None
-            fields = _without_map(fields) if is_placed or not blueprint.start.world else fields
+            if not blueprint.start.world:
+                fields = _without(fields, *NEEDS_WORLD)
+            elif blueprint.locations[index].map is not None:
+                # Whatever is on the map stays there; see draft_reply.
+                fields = _without(fields, "map")
         form: Any = [{key: item for key, item in fields.items() if key not in KEPT}]
         for key in reversed(keys):
             form = {key: form}
@@ -222,7 +238,7 @@ def form_for(request: DraftRequest) -> dict[str, Any]:
         named = bool(blueprint.metadata.title)
         form["metadata"] = about if named else FORMS["metadata"]
     if "locations" in form and not blueprint.start.world:
-        form["locations"] = [_without_map(form["locations"][0])]
+        form["locations"] = [_without(form["locations"][0], *NEEDS_WORLD)]
     if "start" in form and (not blueprint.start.world or blueprint.start.seed is not None):
         # The player has chosen the land already, and a seed may lack another terrain.
         form["start"] = {k: v for k, v in form["start"].items() if k == "location"}

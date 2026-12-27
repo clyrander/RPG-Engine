@@ -12,11 +12,6 @@ from tests.test_blueprints import API, check, draft, make
 
 FIELDS = "/static/js/blueprintfields.json"
 SCHEMA = Blueprint.model_json_schema(by_alias=True)
-# In the file, but not used by the game yet. Remove them here as they come into use.
-UNUSED = {
-    "locations.rumors",
-    "locations.encounters",
-}
 SPOILERS = {
     "locations.secret",
     "locations.rumors.truth",
@@ -117,8 +112,7 @@ def marked(field, mark, path=()):
         yield from marked(field["of"], mark, path)
 
 
-def test_what_is_secret_or_not_used_yet_is_marked(table):
-    assert set(marked(table, "unused")) == UNUSED
+def test_what_is_secret_is_marked(table):
     assert set(marked(table, "spoiler")) == SPOILERS
 
 

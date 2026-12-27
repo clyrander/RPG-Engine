@@ -39,7 +39,7 @@ def full():
                 "type": "settlement",
                 "parent": "coast",
                 "secret": f"{SECRET} cellar",
-                "rumors": [{"text": "Bells", "truth": f"{SECRET} bells"}],
+                "rumors": [{"text": "Bells", "truth": f"{SECRET} smugglers"}],
             },
             {
                 "name": f"{SECRET} cave",

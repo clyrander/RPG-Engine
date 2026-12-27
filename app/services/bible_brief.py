@@ -187,6 +187,18 @@ def _add_places(found: Scene, places: list[Location], known: set[str]) -> None:
             found.secret.append(_entry(title, **parts, secret=place.secret))
 
 
+def _add_rumors(found: Scene, places: list[Location], known: set[str]) -> None:
+    """What people say at the places, apart from hidden ones, and what is behind it."""
+    for place in places:
+        if name_key(place.name) not in known:
+            continue
+        for rumor in place.rumors:
+            text = _flat(rumor.text)
+            found.public.append(f"- Rumor at {place.name}: {text}")
+            if rumor.truth:
+                found.secret.append(f'- Behind the rumor "{text}": {_flat(rumor.truth)}')
+
+
 def _add_nearby(
     found: Scene, people: list[CastMember], met: set[str], known_places: set[str]
 ) -> None:
@@ -258,11 +270,14 @@ def scene(
     found = Scene([], [])
     _add_people(found, people, met, known)
     by_key = {name_key(item.name): item for item in bible.locations}
-    _add_places(found, _with_parents(here, by_key), known)
+    places = _with_parents(here, by_key)
+    _add_places(found, places, known)
     _add_nearby(found, others, met, known)
     _add_factions(found, bible, _best(bible.factions, faction_score, MAX_FACTIONS))
     eras = _best(bible.setting.history, lambda item: mention(item.era), MAX_ERAS)
     found.public.extend(_entry(item.era, history=item.text) for item in eras)
+    # Last, as the end is cut if this gets too long.
+    _add_rumors(found, places, known)
     return Scene(_fitting(found.public, MAX_SCENE), _fitting(found.secret, MAX_SCENE))
 
 

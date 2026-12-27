@@ -62,6 +62,7 @@ which takes the write lock at once.
 | `story_summaries` | Summaries, each tied to the last turn it covers |
 | `scene_images` | Picture file and prompt per turn |
 | `world`, `world_hexes`, `world_landmarks`, `world_realms`, `world_relations`, `world_events` | The map, its clock and rumors |
+| `world_journeys` | One row with the number of journeys and a secret encounter that waits, as JSON |
 | `dm_notebook` | One row with the secret notebook as JSON |
 | `combat` | One row with the fight going on as JSON |
 | `campaign_meta` | Key and value table. `bible` is the blueprint the campaign was made from, and `world_layout` is where its places are |
@@ -69,7 +70,7 @@ which takes the write lock at once.
 ## Migrations
 
 The version is SQLite's `PRAGMA user_version`. `app/db/migrations.py` has one tuple per
-database type: 3 migrations for `global.db` and 16 for `campaign.db`.
+database type: 3 migrations for `global.db` and 17 for `campaign.db`.
 
 | Campaign version | Added |
 |---|---|
@@ -86,6 +87,7 @@ database type: 3 migrations for `global.db` and 16 for `campaign.db`.
 | 14 | Character profiles |
 | 15 | The secret notebook |
 | 16 | Turn order and enemies |
+| 17 | Journeys, and the author's names of places |
 
 - An existing database is copied to `data/backups/` before it is migrated.
 - Each migration commits together with its version number.
@@ -193,6 +195,19 @@ The notebook gives the Dungeon Master a plan without showing it to the player.
 the notebook. If a reply cannot be read, the text from `dm_notebook` on is cut before it is
 shown. The notebook is **not encrypted**: it is readable in `campaign.db` and in exported
 zip files. That the story itself does not give secrets away is only an instruction to the LLM.
+
+## What the author put on the map
+
+A campaign made from a blueprint with places on the map also has these:
+
+- **Hidden places** appear when the party enters or passes beside them, or when the LLM names them.
+  Python knows where they are, so the LLM cannot put them anywhere else.
+- **Regions** that the players know are realms. The land outside them has generated ones.
+- **Rumors** are heard on the first visit to a place and as days pass. What is behind them is only
+  told to the LLM.
+- **Encounters** are rolled by Python after a journey, with a chance of 30%. The LLM gets the result
+  in the next ordinary turn. Regenerate makes the same roll again. One that waits is as secret as
+  the notebook, and is rolled back with the turn.
 
 ## Images
 

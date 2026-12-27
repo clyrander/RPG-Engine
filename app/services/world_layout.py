@@ -86,7 +86,15 @@ def _regions(blueprint: Blueprint, found: dict[str, Hex]) -> list[LayoutRegion]:
             q, r = found[name_key(item.name)]
             radius = item.map.radius or DEFAULT_RADIUS
             regions.append(
-                LayoutRegion(name=item.name, q=q, r=r, radius=radius, terrain=item.map.terrain)
+                LayoutRegion(
+                    name=item.name,
+                    q=q,
+                    r=r,
+                    radius=radius,
+                    terrain=item.map.terrain,
+                    # A hidden one only shapes the land.
+                    realm=item.known,
+                )
             )
     return regions
 

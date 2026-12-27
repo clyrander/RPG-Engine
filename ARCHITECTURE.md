@@ -310,12 +310,12 @@ stores nothing: the draft is sent with the request, and only the sections asked 
   `entry`, such as `npcs.2`, only that entry is replaced. It keeps its name and whether it is
   known, as other parts refer to it.
 - Lines, veils, the rating, the ruleset, house rules, limits, the seed and the style of pictures
-  are the player's own choices, so they are never drafted. Nor is what is not used in play yet, or
-  the exact place `map.at`, which is meant for imported maps.
+  are the player's own choices, so they are never drafted. Nor is the exact place `map.at`, which
+  is meant for imported maps.
 - A place that is on the map already is never moved, in any mode. If the LLM measures places from
   each other in a circle, its own are taken off the map. Without a world, it places nothing.
 - **Consequence:** a field that comes into use has to be added to `draft_forms.FORMS`.
-  `tests/test_draft_forms.py` compares it with the schema and the marks in the wizard.
+  `tests/test_draft_forms.py` compares it with the schema.
 - The author's text is never cut, but the LLM's is shortened after a sentence or a word. An
   entry that cannot be read, or would keep a campaign from being made, is left out by itself.
 - Boundaries, the rating and `CONTENT_LIMITS` are never cut. If they do not fit the context, the
@@ -344,9 +344,9 @@ stores nothing: the draft is sent with the request, and only the sections asked 
   an instruction to the Dungeon Master.
 - The planner gets the whole bible in short, secrets too. Pictures get only the boundaries, the
   tone and style, and what the people and places that the player knows look like.
-- **Not used in play yet:** rumors and encounters. The wizard marks them with `unused` in
-  `blueprintfields.json`, which has to go once they are used. For `map`, see
-  [Anchored worlds](#anchored-worlds).
+- The rumors of a place in the scene come with it, and what is behind them is secret. Those of a
+  hidden place are left out until it is found. How rumors and encounters come up on the map is
+  under [Anchored worlds](#anchored-worlds).
 
 ## Scene images
 
@@ -484,7 +484,7 @@ stores nothing: the draft is sent with the request, and only the sections asked 
 - People, items and places named in the player's text or the last two turns are the last to
   be cut from their lists. **Consequence:** `_mention()` must only be given text the player
   has seen, never the notebook, or secrets would decide what is recalled.
-- Undo treats position, time, places, realms and rumors as separate parts. A snapshot
+- Undo treats position, time, places, realms, rumors and journeys as separate parts. A snapshot
   without a world, or from another seed, leaves the world alone.
 
 ### Anchored worlds
@@ -516,8 +516,25 @@ A blueprint with `map` on any location makes a world with `generator_version` 2.
 - `world_layout.review()` warns about places left off the map, in the same hex by accident, without
   the land they need or beyond their region's radius. **Consequence:** a warning that tells of
   something hidden needs `spoiler`, also if it is about a known place.
-- **Limits:** hidden places are in the layout, but the party cannot find them yet. Realms are still
-  made from the seed.
+- A hidden place appears when the party enters its hex or passes beside it, or when the Dungeon
+  Master names it in `travel` or `new_landmarks`. It is always put where the author has it. What was
+  beside the party when it set out stays hidden, or leaving town would give it away. Turns out of
+  character reveal nothing, as the player could be guessing.
+- `world_landmarks.origin` is the name in the blueprint. It keeps a renamed place from being found
+  twice, and ties it to the bible. It is not in the API.
+- A known region is the realm of the land it covers, and the smallest one wins. Its cell is
+  `(AUTHORED_CELL, its number in the layout)`. It gets no goal and no relations, as those could
+  contradict the author. Realms outside are generated. Layouts from before this have no `realm` in
+  their regions, so existing maps keep their realms.
+- `world_authored` picks rumors and encounters. A rumor by the author is heard where the party
+  arrives for the first time, and about half of the later news at the author's places is by them.
+- An encounter is rolled after each journey, with `ENCOUNTER_CHANCE`, from the places the party
+  knows in its hex, what they are inside and the regions there. The roll depends on the seed and the
+  number of the journey, so Regenerate cannot change it, though another destination has other
+  encounters.
+- The encounter waits in `world_journeys` and is told in the next ordinary turn, not during a rest,
+  a fight or out of character. If it does not fit the prompt, it goes on waiting. It is a part of
+  the state for Undo and as secret as the notebook, so it never causes a warning.
 
 ## Content rating
 

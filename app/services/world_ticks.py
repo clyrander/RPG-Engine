@@ -13,7 +13,7 @@ import sqlite3
 
 from app.schemas.world import MAX_MINUTES, Clock, Landmark, Realm, Relation, Rumor, World
 from app.services import world_generator as generator
-from app.services import world_service
+from app.services import world_authored, world_service
 from app.services.hexgrid import MAX_COORDINATE, Hex, distance
 from app.services.world_atlas import Atlas
 from app.services.world_service import DAY
@@ -26,7 +26,7 @@ RUMORS_KEPT = 30
 # Rumors are about realms and places this near.
 NEWS_RADIUS = 30
 # These keep the choices of a tick independent.
-_RELATION, _CHANGE, _EVENT, _TEXT, _PLACE, _AMOUNT = range(100, 106)
+_RELATION, _CHANGE, _EVENT, _TEXT, _PLACE, _AMOUNT, _AUTHORED = range(100, 107)
 TEXTS = generator.TABLES["events"]
 
 
@@ -109,6 +109,10 @@ def _local_event(conn: sqlite3.Connection, world: World, tick: int, minutes: int
     if not places:
         return
     place = generator.pick(places, generator.number(world.seed, _PLACE, tick))
+    value = generator.number(world.seed, _AUTHORED, tick)
+    # Half of what is said at the author's places is by the author, if there is something left.
+    if value % 2 == 0 and world_authored.hear(conn, place, value >> 1, minutes):
+        return
     peopled = place.kind in generator.SETTLEMENTS
     kinds = ("trade", "trade", "trouble", "omen") if peopled else ("trouble", "omen")
     kind = generator.pick(kinds, generator.number(world.seed, _EVENT, tick))

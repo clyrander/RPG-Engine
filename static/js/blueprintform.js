@@ -73,8 +73,6 @@ function settle() {
   syncAll();
 }
 
-const unusedMark = () => element("span", "badge badge-quiet", "saved, not yet used in play");
-
 /** The buttons that let the LLM write a section, by whether it has anything yet. */
 function draftTools(field, holder) {
   const { key, label } = field;
@@ -139,7 +137,6 @@ function makeField(field, holder, key, path) {
   const label = element("label", field.type === "check" ? "check" : "");
   const input = makeInput(field);
   const title = element("span", "", field.label);
-  if (field.unused) title.append(unusedMark());
   label.append(...(field.type === "check" ? [input, title] : [title, input]));
   // Without maxlength, as the browser would then cut what is pasted without saying so.
   const tooLong = element("p", "error small");
@@ -201,7 +198,7 @@ function makeClasses(field, holder, key, path) {
 
 /** A folded section for a group, list or entry. title() gives its heading, and fill(body)
  *  makes what is in it, after any buttons from tools(). */
-function makeSection({ value, path, title, unused, tools, fill }) {
+function makeSection({ value, path, title, tools, fill }) {
   const node = element("details", "draft-part");
   node.dataset.path = path;
   const summary = element("summary", "");
@@ -210,7 +207,6 @@ function makeSection({ value, path, title, unused, tools, fill }) {
     heading.textContent = title();
   });
   summary.append(heading, " ", element("span", "issue-count"));
-  if (unused) summary.append(unusedMark());
   const body = element("div", "draft-body stack");
   body.append(element("div", "issues"));
   node.append(summary, body);
@@ -258,7 +254,6 @@ function makeGroup(field, holder, key, path) {
     const node = element("div", "draft-field");
     node.dataset.path = path;
     const title = element("p", "", field.label);
-    if (field.unused) title.append(unusedMark());
     const add = button("Add", `Add: ${field.label}`, () => {
       holder[key] = newValue(field);
       const next = redraw(node);
@@ -274,7 +269,6 @@ function makeGroup(field, holder, key, path) {
     value,
     path,
     title: () => field.label,
-    unused: field.unused,
     tools: SECTIONS.includes(path) ? () => draftTools(field, holder) : null,
     fill(body) {
       if (field.hint) body.append(element("p", "muted small", field.hint));
@@ -393,7 +387,7 @@ function makeList(field, holder, key, path) {
   const count = () => (entries.length && !field.exactly ? ` (${entries.length})` : "");
   const title = () => `${field.label}${count()}`;
   const tools = SECTIONS.includes(path) ? () => draftTools(field, holder) : null;
-  return makeSection({ value: entries, path, title, unused: field.unused, tools, fill });
+  return makeSection({ value: entries, path, title, tools, fill });
 }
 
 function makePart(field, holder, key, path) {

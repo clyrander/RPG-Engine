@@ -28,6 +28,7 @@ from app.services import (
     settings_service,
     state_service,
     turn_service,
+    world_service,
 )
 from app.services.settings_service import ImageConnection, ImageOptions, LlmConnection
 
@@ -156,7 +157,7 @@ def illustrate(
             looks = bible_brief.looks(
                 bible,
                 met={npc.name_key for npc in state.npcs},
-                places={item.name_key for item in state.landmarks or []},
+                places=world_service.place_keys(state.landmarks),
             )
         request = prompt_service.build_image_prompt(
             painter.instructions,

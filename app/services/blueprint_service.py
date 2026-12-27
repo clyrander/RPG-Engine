@@ -34,6 +34,7 @@ from app.services import (
     quest_service,
     relationship_service,
     state_service,
+    world_authored,
     world_service,
 )
 from app.services.names import name_key
@@ -136,6 +137,8 @@ def _unpack(db: sqlite3.Connection, blueprint: Blueprint) -> None:
     notebook = notebook_service.from_story(blueprint.story)
     if notebook.main or notebook.side_plots or notebook.threats:
         notebook_service.write(db, notebook)
+    # The world is there already, and the story begins with what people say in its first place.
+    world_authored.arrive(db)
 
 
 def apply(conn: sqlite3.Connection, settings: Settings, body: BlueprintApply) -> dict[str, Any]:

@@ -14,10 +14,20 @@ from functools import cached_property
 
 from app.schemas.world_layout import Layout, LayoutRegion
 from app.services import world_generator as generator
-from app.services.hexgrid import Hex, distance, in_bounds, neighbours, to_plane
+from app.services.hexgrid import (
+    MAX_COORDINATE,
+    Hex,
+    distance,
+    in_bounds,
+    neighbours,
+    to_plane,
+)
 from app.services.world_generator import PlaceInfo, RealmInfo, Terrain
 
 ANCHORED_VERSION = 2
+# The first number of the cells of the author's regions, and the second is their place in the
+# layout. The cells of generated realms never get this far from the origin.
+AUTHORED_CELL = MAX_COORDINATE
 # Keeps the weather independent of other uses of the same numbers.
 _WEATHER = 200
 
@@ -32,6 +42,15 @@ class Atlas:
     def version(self) -> int:
         """Of the generator, as stored with the world."""
         return generator.GENERATOR_VERSION
+
+    @property
+    def place_names(self) -> list[str]:
+        """Those that nothing generated may have. They can be secret."""
+        return []
+
+    @property
+    def realm_names(self) -> list[str]:
+        return []
 
     # --- Terrain and weather ---
 
@@ -65,6 +84,10 @@ class Atlas:
         """How the realms of two cells get along at first."""
         return generator.base_tension(self.seed, a, b)
 
+    def are_neighbours(self, a: Hex, b: Hex) -> bool:
+        """Whether the realms of two cells have anything to do with each other."""
+        return max(abs(a[0] - b[0]), abs(a[1] - b[1])) == 1
+
     # --- Travel ---
 
     def hours_to_enter(self, place: Hex, *, boat: bool = False) -> int | None:
@@ -90,6 +113,14 @@ class AnchoredAtlas(Atlas):
     @property
     def version(self) -> int:
         return ANCHORED_VERSION
+
+    @property
+    def place_names(self) -> list[str]:
+        return [item.name for item in self.layout.places]
+
+    @property
+    def realm_names(self) -> list[str]:
+        return [item.name for item in self.layout.regions if item.realm]
 
     # --- Terrain and weather ---
 
@@ -160,9 +191,34 @@ class AnchoredAtlas(Atlas):
         kind = "harbor" if self.terrain_at(place) == "coast" else "village"
         return PlaceInfo(generator.home_at(self.seed, place).name, kind)
 
+    @cached_property
+    def _realms(self) -> list[tuple[Hex, LayoutRegion]]:
+        """The author's regions that are realms, by their cells. The smallest comes first."""
+        cells = (
+            ((AUTHORED_CELL, number), item)
+            for number, item in enumerate(self.layout.regions)
+            if item.realm
+        )
+        return sorted(cells, key=lambda pair: pair[1].radius)
+
+    def realm_info(self, cell: Hex) -> RealmInfo:
+        # An imported snapshot can have any cell.
+        if cell[0] != AUTHORED_CELL or not 0 <= cell[1] < len(self.layout.regions):
+            return super().realm_info(cell)
+        region = self.layout.regions[cell[1]]
+        # What it wants is for the author to say.
+        return RealmInfo(region.name, "region", "", (region.q, region.r))
+
+    def are_neighbours(self, a: Hex, b: Hex) -> bool:
+        # An invented war could contradict the author's story.
+        return AUTHORED_CELL not in (a[0], b[0]) and super().are_neighbours(a, b)
+
     def realm_at(self, place: Hex) -> Hex | None:
         if self.terrain_at(place) == "water":
             return None
+        for authored, region in self._realms:
+            if distance((region.q, region.r), place) <= region.radius:
+                return authored
         cell = generator.realm_at(self.seed, place)
         if cell is not None:
             return cell

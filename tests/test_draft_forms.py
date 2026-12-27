@@ -7,7 +7,7 @@ from typing import get_args
 
 from app.schemas.blueprint import ENTRY_LISTS, Section
 from app.services.draft_forms import FORMS
-from tests.test_blueprint_form import SCHEMA, UNUSED, resolved
+from tests.test_blueprint_form import SCHEMA, resolved
 
 # The player's own choices, and what follows from them.
 OWN = {
@@ -47,7 +47,7 @@ def left_out(form, schema, path=()):
 
 
 def test_every_field_is_drafted_or_left_out_on_purpose():
-    assert set(left_out(FORMS, SCHEMA)) == OWN | UNUSED | IMPORTED
+    assert set(left_out(FORMS, SCHEMA)) == OWN | IMPORTED
     assert tuple(FORMS) == get_args(Section)
 
 

@@ -12,7 +12,7 @@ from app.schemas.common import LlmModel, Name, Note
 from app.schemas.notebook import Notebook
 from app.schemas.quest import Quest, QuestUpdates
 from app.schemas.relationship import Relationship, RelationshipUpdates
-from app.schemas.world import Clock, Landmark, Position, Realms, Rumor
+from app.schemas.world import Clock, Journeys, Landmark, Position, Realms, Rumor
 from app.schemas.world_changes import HoursPassed, NewLandmarks, TravelChange
 from app.services.rules_engine import parse_dice
 
@@ -174,3 +174,5 @@ class CampaignState(BaseModel):
     landmarks: list[Landmark] | None = None
     realms: Realms | None = None
     rumors: list[Rumor] | None = None
+    # Secret: never shown to the player. None also in snapshots made before migration v17.
+    journeys: Journeys | None = None

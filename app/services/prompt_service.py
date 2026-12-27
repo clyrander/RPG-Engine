@@ -25,6 +25,7 @@ from app.services import (
     rules_engine,
     story_acts,
     world_brief,
+    world_service,
 )
 from app.services.context_budget import Part, Prompt
 from app.services.names import name_key
@@ -306,6 +307,13 @@ SUMMARY_WORDS = 700
 # A careful guess, so that the summary is not cut off in a small context.
 TOKENS_PER_WORD = 3
 
+# Added to the first ordinary turn after a journey on which something happens.
+ENCOUNTER_RULES = """\
+THIS HAPPENS NOW, AT THE END OF THE JOURNEY
+The app has rolled an encounter, and the player does not know of it yet. Bring it into this
+scene in a way that fits where the party is and what the player does. Stop where the party can
+react, and never decide how it ends:"""
+
 # Added to the turn when the party rests.
 REST_RULES = """\
 THE PARTY RESTS THIS TURN
@@ -414,7 +422,9 @@ Secrets of the scene:
 - Let them guide what people do and what can be found. Reveal one only when the player's own
   actions uncover it.
 - The player does not know the names of people they have not met, or of hidden places.
-  Introduce those only when the story leads there."""
+  Introduce those only when the story leads there.
+- When the party finds a hidden place, report it in new_landmarks by its exact name. The app
+  knows where it is."""
 
 PLAN_RULES = """\
 You are the Dungeon Master of a tabletop role-playing game, preparing in secret. Write the
@@ -697,6 +707,8 @@ class TurnPrompt:
     warning: str | None
     # Whether the Dungeon Master sees the secret notebook. Never tell the player.
     has_notebook: bool
+    # Whether the encounter that was waiting is in it.
+    has_encounter: bool
 
 
 def build_prompt(
@@ -751,7 +763,7 @@ def build_prompt(
             bible,
             lambda name: _mention(name, recent),
             met={npc.name_key for npc in state.npcs},
-            places={item.name_key for item in state.landmarks or []},
+            places=world_service.place_keys(state.landmarks),
             current=_last_place(bible, history, summary is not None),
         )
         if not summary and all(turn.kind == "ooc" for turn in history):
@@ -765,6 +777,10 @@ def build_prompt(
         keep="first",
         rules=SCENE_SECRET_RULES,
     )
+    # It waits until the party is free to meet it. turn_service leaves it out of rests.
+    is_free = not ooc and not state.in_combat
+    waiting = state.journeys.waiting if state.journeys and is_free else None
+    encounter = Part(ENCOUNTER_RULES, [f"- {waiting}"] if waiting else [], keep="all")
     profiles = _profiles(state.characters or [])
     earlier, story = _story(summary, history)
     sheets = _party(state.characters or [])
@@ -822,7 +838,7 @@ def build_prompt(
                 f"Ambience: {state.ambience or 'none'}",
                 *([fight, COMBAT_RULES] if fight else []),
                 *_texts(world, lore, sheets, inventory, people, feelings, quests, journal),
-                *_texts(hidden, notebook),
+                *_texts(hidden, notebook, encounter),
                 *(
                     [
                         "\n".join(
@@ -844,12 +860,15 @@ def build_prompt(
     # What matters least goes first. The story is last, as turns that are not yet in the
     # summary are found nowhere else.
     order = (
-        journal, world, lore, profiles, people, feelings, hidden, notebook, quests, inventory,
-        sheets, guide, earlier, story,
+        journal, world, lore, profiles, people, feelings, hidden, encounter, notebook, quests,
+        inventory, sheets, guide, earlier, story,
     )  # fmt: skip
     messages = context_budget.fit(assemble, order, context)
     return TurnPrompt(
-        messages, context_budget.warning(messages, context), bool(notebook.entries)
+        messages,
+        context_budget.warning(messages, context),
+        has_notebook=bool(notebook.entries),
+        has_encounter=bool(encounter.entries),
     )
 
 

@@ -11,9 +11,10 @@ import sqlite3
 from collections.abc import Iterable
 
 from app.schemas.state import StateChanges
-from app.schemas.world import MAX_MINUTES, Clock, Landmark, Position, World
+from app.schemas.world import MAX_MINUTES, Clock, Landmark, Position
 from app.schemas.world_changes import NewLandmark, Travel
-from app.services import relationship_service, world_service, world_ticks
+from app.schemas.world_layout import LayoutPlace
+from app.services import relationship_service, world_authored, world_service, world_ticks
 from app.services.hexgrid import HEX_MILES, Hex, direction_to, in_bounds, walk
 from app.services.names import name_key
 from app.services.world_atlas import Atlas
@@ -31,13 +32,41 @@ def _bare(name: str) -> str:
 
 
 def _named(landmarks: Iterable[Landmark], name: str) -> Landmark | None:
-    """A place by its name, with or without an article."""
-    return next((item for item in landmarks if _bare(item.name) == _bare(name)), None)
+    """A place by its name, or else by that in the blueprint, with or without an article."""
+    places, wanted = list(landmarks), _bare(name)
+    return next(
+        (
+            item
+            for field in ("name", "origin")
+            for item in places
+            # Most places have no origin, which must not match a name without visible characters.
+            if wanted and _bare(getattr(item, field) or "") == wanted
+        ),
+        None,
+    )
 
 
-def _add_landmarks(conn: sqlite3.Connection, items: Iterable[NewLandmark], here: Hex) -> None:
-    """Store new places seen from a hex. A name already in use keeps its place."""
+def _hidden(conn: sqlite3.Connection, atlas: Atlas, name: str) -> LayoutPlace | None:
+    places = world_service.hidden_places(conn, atlas)
+    return next((item for item in places if _bare(item.name) == _bare(name)), None)
+
+
+def _discovered(names: Iterable[str]) -> list[str]:
+    return [f"Discovered {name}" for name in names]
+
+
+def _add_landmarks(
+    conn: sqlite3.Connection, atlas: Atlas, items: Iterable[NewLandmark], here: Hex, *, ooc: bool
+) -> list[str]:
+    """Store new places seen from a hex. A name already in use keeps its place, and one of the
+    author's hidden places appears where the author has it. Returns lines about those."""
+    names = []
     for item in items:
+        if hidden := _hidden(conn, atlas, item.name):
+            # Out of character, the name can only be the player's own guess.
+            if not ooc:
+                names.append(world_service.reveal(conn, hidden, item.note))
+            continue
         steps = walk(here, item.direction, item.distance) if item.direction else []
         place = steps[-1] if steps else here
         known = _named(world_service.read_landmarks(conn), item.name)
@@ -45,6 +74,7 @@ def _add_landmarks(conn: sqlite3.Connection, items: Iterable[NewLandmark], here:
             world_service.add_landmark(
                 conn, item.name, item.kind, place, note=item.note, source="dm"
             )
+    return _discovered(names)
 
 
 def _find_way(
@@ -87,25 +117,41 @@ def _with_rests(hours: int) -> int:
 
 
 def _travel(
-    conn: sqlite3.Connection, world: World, travel: Travel, turn_id: int
-) -> tuple[Hex, int, str | None]:
-    """Move the party. Returns where it is, the minutes it took and a line about it."""
-    atlas, here = world_service.read_atlas(conn), (world.q, world.r)
+    conn: sqlite3.Connection, atlas: Atlas, here: Hex, travel: Travel, turn_id: int, *, ooc: bool
+) -> tuple[Hex, int, list[str]]:
+    """Move the party. Returns where it is, the minutes it took and lines about it."""
+    names = []
+    if travel.to and not ooc and (hidden := _hidden(conn, atlas, travel.to)):
+        names.append(world_service.reveal(conn, hidden))
     way, problem = _find_way(conn, atlas, travel, here)
     path, hours = _shorten(atlas, way, boat=travel.boat)
     if len(path) < len(way):
         problem = "The rest of the way is left for later"
     if not path:
-        return here, 0, problem
+        return here, 0, [*_discovered(names), *([problem] if problem else [])]
     end = path[-1]
-    world_service.visit(conn, atlas, path, turn_id)
+    names += world_service.visit(conn, atlas, path, turn_id, came_from=None if ooc else here)
     world_service.write_position(conn, end)
+    if not ooc:
+        world_authored.roll_encounter(conn, atlas, end)
     hexes = "1 hex" if len(path) == 1 else f"{len(path)} hexes"
     note = (
         f"Travelled {hexes} {direction_to(here, end)} ({len(path) * HEX_MILES} miles), "
         f"{hours} hours on the way"
     )
-    return end, _with_rests(hours) * 60, f"{note}. {problem}" if problem else note
+    note = f"{note}. {problem}" if problem else note
+    return end, _with_rests(hours) * 60, [note, *_discovered(names)]
+
+
+def _is_ooc(conn: sqlite3.Connection, turn_id: int) -> bool:
+    row = conn.execute("SELECT kind FROM turns WHERE id = ?", (turn_id,)).fetchone()
+    return row is not None and row["kind"] == "ooc"
+
+
+def _is_first_visit(conn: sqlite3.Connection, turn_id: int, place: Hex) -> bool:
+    """Whether the party has come to a hex in this turn and never before."""
+    query = "SELECT 1 FROM world_hexes WHERE q = ? AND r = ? AND turn_id = ?"
+    return conn.execute(query, (*place, turn_id)).fetchone() is not None
 
 
 def apply_changes(
@@ -119,7 +165,8 @@ def apply_changes(
     world = world_service.read_active(conn)
     if world is None:
         return []
-    here = (world.q, world.r)
+    atlas, here = world_service.read_atlas(conn), (world.q, world.r)
+    ooc = _is_ooc(conn, turn_id)
     travel, notes, minutes = changes.travel, [], 0
     if travel and seen is not None and (seen.q, seen.r) != here:
         travel = None
@@ -132,11 +179,12 @@ def apply_changes(
         return item.direction is not None or not (travel.direction or travel.has_hex)
 
     first = [item for item in changes.new_landmarks if is_destination(item)]
-    _add_landmarks(conn, first, here)
+    others = [item for item in changes.new_landmarks if item not in first]
+    notes += _add_landmarks(conn, atlas, first, here, ooc=ooc)
     if travel:
-        here, minutes, note = _travel(conn, world, travel, turn_id)
-        notes += [note] if note else []
-    _add_landmarks(conn, (item for item in changes.new_landmarks if item not in first), here)
+        here, minutes, lines = _travel(conn, atlas, here, travel, turn_id, ooc=ooc)
+        notes += lines
+    notes += _add_landmarks(conn, atlas, others, here, ooc=ooc)
 
     # The reported time may include the travel, so the two are not added up.
     reported = TURN_MINUTES if changes.hours_passed is None else round(changes.hours_passed * 60)
@@ -146,6 +194,8 @@ def apply_changes(
         tick_turn=world.tick_turn,
     )
     world_service.write_clock(conn, clock)
+    if _is_first_visit(conn, turn_id, here):
+        world_authored.arrive(conn)
     number = relationship_service.number_of_turn(conn, turn_id)
     world_ticks.advance(conn, number, world.minutes)
     return notes

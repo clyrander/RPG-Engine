@@ -122,11 +122,12 @@ def test_regenerate_replaces_only_its_target(write):
     found = write(reply, old, mode="regenerate")
     assert set(found) == {"npcs"} and names(found["npcs"]) == ["Ada", "Cid"]
     assert found["npcs"][0]["secrets"]["motive"] == ""
-    # Never drafted, so it cannot be written again either.
+    # What the new version leaves out is gone, apart from what is never drafted.
+    old["locations"][1]["map"] = PIN
     (place,) = write({"locations": [{"name": "Hamn"}]}, old, ["locations"], mode="regenerate")[
         "locations"
     ]
-    assert place["rumors"] == old["locations"][1]["rumors"] and place["secret"] == ""
+    assert (place["rumors"], place["secret"]) == ([], "") and pins([place]) == {"Hamn": PIN}
 
 
 def test_one_entry_keeps_its_name_and_the_rest_stays(write):

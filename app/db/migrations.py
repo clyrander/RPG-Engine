@@ -378,6 +378,32 @@ CAMPAIGN_MIGRATIONS: tuple[Migration, ...] = (
         ) STRICT
         """,
     ),
+    # The name an authored place has in the blueprint, as the player can rename it. Until now
+    # the known ones were always stored first, in the order of the layout. The journeys are
+    # JSON, and the row is missing until the first one.
+    (
+        "ALTER TABLE world_landmarks ADD COLUMN origin TEXT NOT NULL DEFAULT ''",
+        """
+        UPDATE world_landmarks SET origin = COALESCE((
+            SELECT name FROM (
+                SELECT json_extract(place.value, '$.name') AS name,
+                       ROW_NUMBER() OVER (ORDER BY place.key) AS number
+                FROM json_each(
+                    (SELECT value FROM campaign_meta WHERE key = 'world_layout'), '$.places'
+                ) AS place
+                WHERE json_extract(place.value, '$.known')
+            )
+            WHERE number = world_landmarks.id
+        ), '')
+        WHERE source = 'generated'
+        """,
+        """
+        CREATE TABLE world_journeys (
+            id   INTEGER PRIMARY KEY CHECK (id = 1),
+            data TEXT NOT NULL
+        ) STRICT
+        """,
+    ),
 )
 
 

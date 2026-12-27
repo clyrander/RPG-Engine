@@ -45,11 +45,11 @@
           { "key": "r", "label": "r", "type": "number", "default": 0, "least": -1000, "most": 1000 }
         ] }
       ] },
-      { "key": "rumors", "label": "Rumors", "noun": "rumor", "type": "list", "max": 12, "title": "text", "unused": true, "of": { "type": "group", "fields": [
+      { "key": "rumors", "label": "Rumors", "noun": "rumor", "type": "list", "max": 12, "title": "text", "of": { "type": "group", "fields": [
         { "key": "text", "label": "What people say", "type": "area", "max": 500, "required": true },
         { "key": "truth", "label": "The truth", "type": "area", "max": 500, "spoiler": true }
       ] } },
-      { "key": "encounters", "label": "Encounters", "noun": "encounter", "type": "list", "max": 20, "title": "text", "unused": true, "spoiler": true, "of": { "type": "group", "fields": [
+      { "key": "encounters", "label": "Encounters", "noun": "encounter", "type": "list", "max": 20, "title": "text", "spoiler": true, "of": { "type": "group", "fields": [
         { "key": "text", "label": "What happens", "type": "area", "max": 500, "required": true },
         { "key": "weight", "label": "Weight", "hint": "Higher is more common.", "type": "number", "default": 1, "least": 1, "most": 100 }
       ] } }

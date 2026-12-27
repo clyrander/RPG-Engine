@@ -521,7 +521,6 @@ h2[tabindex]:focus { outline: none; } /* focused by the script, so that it is re
 .memory-kind { margin-right: .5rem; color: var(--muted); font: .8rem var(--sans); }
 .memory-major { color: var(--brass); }
 .badge { margin-left: .5rem; padding: .05rem .5rem; border: 1px solid var(--danger); border-radius: 1rem; color: var(--danger); font-size: .8rem; }
-.badge-quiet { border-color: var(--border); color: var(--muted); font-weight: 400; }
 
 /* The map; see world.js. Every kind of terrain has a colour. */
 .map-scroll { max-height: min(24rem, 45dvh); overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: .35rem; background: var(--bg-deep); }

@@ -47,6 +47,8 @@ STARTING_CP = 1500
 SNAPSHOTS_KEPT = 20
 # Rolled back like any part, but never named to the player, who cannot edit it.
 NOTEBOOK = "notebook"
+JOURNEYS = "journeys"
+SECRET_PARTS = frozenset({NOTEBOOK, JOURNEYS})
 # The parts of the state that are rolled back separately, as the player knows them.
 PART_NAMES = {
     "total_cp": "coins",
@@ -64,10 +66,11 @@ PART_NAMES = {
     "landmarks": "places",
     "realms": "realms",
     "rumors": "rumors",
+    JOURNEYS: "journeys",
 }
 # Not part of the state, but edited by the player and lost with the turn all the same.
 EDITED_ANSWER = "the Dungeon Master's answer"
-WORLD_PARTS = frozenset({"position", "clock", "landmarks", "realms", "rumors"})
+WORLD_PARTS = frozenset({"position", "clock", "landmarks", "realms", "rumors", JOURNEYS})
 
 
 def _clamp(value: int, low: int, high: int) -> int:
@@ -429,6 +432,14 @@ def _load_snapshot(raw: str) -> CampaignState:
         raise Conflict("The saved state for this turn is damaged") from exc
 
 
+def _fill_origins(state: CampaignState, now: CampaignState) -> None:
+    """Snapshots from before migration v17 do not say which places are the author's."""
+    known = {item.id: item.origin for item in now.landmarks or [] if item.source == "generated"}
+    for item in state.landmarks or []:
+        if item.origin is None:
+            item.origin = known.get(item.id, "") if item.source == "generated" else ""
+
+
 def _comparable(state: CampaignState, part: str) -> Any:
     """A part without portraits and profiles, which turns never change and undoing leaves
     alone."""
@@ -469,9 +480,10 @@ def plan_rollback(conn: sqlite3.Connection, turn_id: int) -> Rollback:
 
     before = _load_snapshot(latest["state_before"])
     now = _read_without_journal(conn)
-    # A snapshot from before characters, quests or the notebook existed says nothing about
+    _fill_origins(before, now)
+    # A snapshot from before characters, quests, the notebook or journeys existed says nothing about
     # them, and one from another world, or from when there was none, nothing about this one.
-    added = ("characters", "quests", NOTEBOOK)
+    added = ("characters", "quests", NOTEBOOK, JOURNEYS)
     unknown = {part for part in added if getattr(before, part) is None}
     if before.world_seed is None or before.world_seed != now.world_seed:
         unknown |= WORLD_PARTS
@@ -479,11 +491,12 @@ def plan_rollback(conn: sqlite3.Connection, turn_id: int) -> Rollback:
     if latest["state_after"] is None:
         return Rollback(before, tuple(known), None)
     after = _load_snapshot(latest["state_after"])
+    _fill_origins(after, now)
     parts = [part for part in known if _comparable(before, part) != _comparable(after, part)]
     edited = [
         part
         for part in parts
-        if part != NOTEBOOK and _comparable(after, part) != _comparable(now, part)
+        if part not in SECRET_PARTS and _comparable(after, part) != _comparable(now, part)
     ]
     reworded = "SELECT 1 FROM messages WHERE turn_id = ? AND edited = 1"
     if conn.execute(reworded, (turn_id,)).fetchone():

@@ -26,7 +26,8 @@ StartTerrain = Literal[
     "coast", "grassland", "forest", "hills", "mountains", "swamp", "desert", "tundra"
 ]
 Source = Literal["generated", "dm", "player"]
-RumorKind = Literal["conflict", "diplomacy", "trade", "trouble", "omen"]
+# The last one is by the author of the campaign.
+RumorKind = Literal["conflict", "diplomacy", "trade", "trouble", "omen", "local"]
 Attitude = Literal["Allied", "Friendly", "Wary", "Hostile", "At war"]
 
 
@@ -57,6 +58,9 @@ class Landmark(BaseModel):
     r: Coordinate
     note: Note
     source: Source
+    # The name in the blueprint, or an empty text for a place that is not the author's. None
+    # only in snapshots made before migration v17, until they are loaded.
+    origin: Annotated[str, StringConstraints(max_length=120)] | None = None
 
 
 class Realm(BaseModel):
@@ -91,6 +95,16 @@ class Rumor(BaseModel):
     r: Coordinate
     minutes: Minutes
     expires: Minutes
+
+
+class Journeys(BaseModel):
+    """How many journeys the party has made, and what waits to happen after the latest one.
+
+    Secret: never add it to a response model or a log.
+    """
+
+    count: Counter = 0
+    waiting: Annotated[str, StringConstraints(min_length=1, max_length=500)] | None = None
 
 
 class World(BaseModel):

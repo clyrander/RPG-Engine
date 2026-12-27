@@ -35,6 +35,9 @@ class LayoutRegion(Position):
     radius: Annotated[int, Field(ge=1, le=10)]
     # None leaves the land as the seed made it.
     terrain: Terrain | None
+    # Whether it is a realm that the players can hear of. Older layouts do not say, and their
+    # campaigns keep the realms they have.
+    realm: bool = False
 
 
 class Layout(BaseModel):

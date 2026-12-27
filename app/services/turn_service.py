@@ -42,6 +42,7 @@ from app.services import (
     scene_image_service,
     settings_service,
     state_service,
+    world_authored,
     world_service,
 )
 from app.services.llm_parser import parse_changes, parse_reply
@@ -278,6 +279,7 @@ def _complete(
     lead_id: int | None,
     was_in_combat: bool,
     moves_notebook: bool,
+    told_encounter: bool,
     note: str | None,
 ) -> None:
     with transaction(db):
@@ -289,6 +291,9 @@ def _complete(
         # Without readable changes, the turns in the fight have not been played.
         if exchange is not None and reply.status in ("ok", "repaired"):
             combat_service.advance(db, exchange)
+        if told_encounter:
+            # Before a journey in this turn, which can lead to another one.
+            world_authored.finish_encounter(db)
         notes = state_service.apply_changes(db, turn_id, reply.changes, position)
         if moves_notebook:
             # Before the outcome is saved, or it would look like an edit by the player.
@@ -503,7 +508,10 @@ def _play(
         note = None
         # Talking to the Dungeon Master leaves the plot alone.
         moves_notebook = not ooc
+        told_encounter = False
         if rest is not None:
+            # Nothing happens on the road while the party sleeps.
+            state.journeys = None
             state.characters, rest_notes = rest_service.rest_party(state.characters, rest)
         if is_quiet:
             raw, reply = None, ParsedReply(status=None, messages=[], changes=StateChanges())
@@ -557,6 +565,7 @@ def _play(
             )
             # If it had to be left out, a threat must not move on unseen either.
             moves_notebook = prompt.has_notebook
+            told_encounter = prompt.has_encounter
             options = settings_service.get_generation(conn, "turn")
             raw, reply, note = _ask(connection, model, campaign["slug"], prompt, options)
             unstructured, checks = party_service.count_checks(reply.messages, state.characters)
@@ -601,6 +610,7 @@ def _play(
             lead_id=lead.id if lead else None,
             was_in_combat=state.in_combat,
             moves_notebook=moves_notebook,
+            told_encounter=told_encounter,
             note=note,
         )
     except BaseException as exc:
