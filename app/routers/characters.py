@@ -19,6 +19,7 @@ from app.services import (
     avatar_service,
     campaign_service,
     character_service,
+    combat_service,
     level_service,
     state_service,
 )
@@ -56,6 +57,7 @@ def delete_character(
 ) -> None:
     with campaign_service.editing(conn, settings, slug) as db:
         character = character_service.delete(db, character_id)
+        combat_service.remove_character(db, character_id)
     avatar_service.remove_file(settings, slug, character.avatar_path)
 
 

@@ -63,12 +63,13 @@ which takes the write lock at once.
 | `scene_images` | Picture file and prompt per turn |
 | `world`, `world_hexes`, `world_landmarks`, `world_realms`, `world_relations`, `world_events` | The map, its clock and rumors |
 | `dm_notebook` | One row with the secret notebook as JSON |
+| `combat` | One row with the fight going on as JSON |
 | `campaign_meta` | Key and value table from the first migration |
 
 ## Migrations
 
 The version is SQLite's `PRAGMA user_version`. `app/db/migrations.py` has one tuple per
-database type: 2 migrations for `global.db` and 15 for `campaign.db`.
+database type: 2 migrations for `global.db` and 16 for `campaign.db`.
 
 | Campaign version | Added |
 |---|---|
@@ -84,6 +85,7 @@ database type: 2 migrations for `global.db` and 15 for `campaign.db`.
 | 12–13 | Edited messages; dice per message |
 | 14 | Character profiles |
 | 15 | The secret notebook |
+| 16 | Turn order and enemies |
 
 - An existing database is copied to `data/backups/` before it is migrated.
 - Each migration commits together with its version number.

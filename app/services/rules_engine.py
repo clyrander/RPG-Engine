@@ -264,7 +264,12 @@ def spell_save_dc(class_name: str, abilities: Mapping[str, int], level: int) -> 
     return None if modifier is None else 8 + modifier
 
 
-# --- Death saving throws -----------------------------------------------------
+# --- Hit points and death saving throws --------------------------------------
+
+
+def is_bloodied(hit_points: int, max_hit_points: int) -> bool:
+    """At half the hit points or fewer, but still standing."""
+    return 0 < hit_points <= max_hit_points // 2
 
 
 def condition(hit_points: int, successes: int, failures: int) -> Condition:

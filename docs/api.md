@@ -113,6 +113,9 @@ for failed turns.
 | `POST /journal` | Add a note |
 | `PATCH /journal/{entry_id}`, `DELETE /journal/{entry_id}` | Edit or delete a note of the player's own |
 | `GET /summary`, `PATCH /summary` | Read or correct the summary |
+| `POST /combat/next` | Move on to the next combatant who can act |
+| `POST /combat/end` | End the fight |
+| `POST /combat/enemies/{combatant_id}/hp` | Correct an enemy's hit points by `delta` |
 | `POST /quests` | Add a quest |
 | `PATCH /quests/{quest_id}`, `DELETE /quests/{quest_id}` | Edit or delete a quest |
 | `POST /relationships` | Add a relationship |

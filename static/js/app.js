@@ -3,7 +3,7 @@ import { api, isUnclear, runAction, showMessage } from "./api.js";
 import { setUpAvatars } from "./avatars.js";
 import { renderTurn, showSpeakers } from "./bubbles.js";
 import { setUpCoins, showCoins } from "./coins.js";
-import { showCombat } from "./combat.js";
+import { setUpCombat, showCombat } from "./combat.js";
 import { sendWithConsent } from "./consent.js";
 import { rollDice, setUpDice } from "./dice3d.js";
 import { actions, button } from "./dom.js";
@@ -458,6 +458,12 @@ if (window.visualViewport) {
 }
 
 setUpCoins(`${campaignUrl}/coins`, () => run(refreshState));
+setUpCombat((path, body) =>
+  run(async () => {
+    await api("POST", `${campaignUrl}/combat${path}`, body);
+    await refreshState();
+  }),
+);
 setUpDrawers(campaignUrl, { onChange: () => run(refreshState), showTurn });
 
 setUpRest(takeRest);

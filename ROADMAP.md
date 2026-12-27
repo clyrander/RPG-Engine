@@ -33,6 +33,8 @@ numbered up to v1.1.3a. They are older, despite the higher numbers.
 - Ollama models unloaded before a local server makes a picture
 - A secret notebook for the Dungeon Master: a main plot that waits for the player, side
   plots, threats that move on by themselves, and hidden facts
+- Initiative, turn order and enemies tracked by the app, with the *Bloodied* and the defeated
+  marked in the combat strip
 
 ## Planned
 
@@ -40,8 +42,6 @@ These are plans, not promises, and there are no dates.
 
 ### Next up
 
-- **Combat HUD polish:** initiative order, whose turn it is, and marking the *Bloodied*.
-  This includes tracking monsters, which have no sheets or hit points in the app yet.
 - **Swappable UI themes:** looks with subtle textures, such as Tavern, Modern and Sci-Fi.
 - **Custom currencies:** names and values of coins chosen per campaign, instead of always
   platinum, gold, silver and copper.

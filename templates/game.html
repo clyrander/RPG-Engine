@@ -28,8 +28,13 @@
     <button type="button" popovertarget="menu" aria-label="Menu" title="Menu">☰</button>
   </header>
 
-  <section id="combat" class="combat" aria-label="Party status" hidden>
-    <ul id="combat-list" class="combat-list"></ul>
+  <section id="combat" class="combat" aria-label="Combat and party status" hidden>
+    <div id="combat-bar" class="combat-bar" hidden>
+      <span id="combat-round" class="combat-round"></span>
+      <button id="combat-next" type="button" title="Move on to the next in turn order. Your next message does this too.">Next turn</button>
+      <button id="combat-end" type="button">End fight</button>
+    </div>
+    <ol id="combat-list" class="combat-list"></ol>
     <p id="combat-hint" class="muted" hidden>Death saves are rolled with your next turn.</p>
   </section>
 

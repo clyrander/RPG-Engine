@@ -13,6 +13,7 @@ from pydantic import (
 )
 
 from app.schemas.character import CharacterOut
+from app.schemas.combat import CombatOut
 from app.schemas.common import Name, Note, StrictModel
 from app.schemas.dice import Dice
 from app.schemas.quest import QuestOut
@@ -169,6 +170,8 @@ class StateOut(BaseModel):
 
     coins: CoinsOut
     in_combat: bool
+    # None without a fight.
+    combat: CombatOut | None
     ambience: str | None
     items: list[ItemOut]
     npcs: list[NpcOut]

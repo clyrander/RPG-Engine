@@ -16,6 +16,7 @@ from app.schemas.relationship import RelationshipOut
 from app.schemas.state import CampaignState
 from app.services import (
     character_service,
+    combat_service,
     context_budget,
     notebook_brief,
     relationship_service,
@@ -72,6 +73,7 @@ Reply with a single JSON object and nothing else, in this form:
     "relationship_updates": [{"name": "NPC name", "toward": "party", "delta": 1, "kind": "minor", "event": "Liked the joke"}],
     "quest_updates": [{"title": "Quest", "status": "active", "note": "What to do next"}],
     "in_combat": null,
+    "enemies": [],
     "ambience": null
   }
 }
@@ -93,7 +95,10 @@ State changes:
 - journal_entry is one short note, only for events worth remembering.
 - quest_updates are for goals the party takes on, makes progress in or ends. Reuse the
   exact title of a listed quest. status is active, completed or failed.
-- in_combat is true when a fight starts and false when it ends.
+- in_combat is true when a fight starts and false when it ends. When it starts, list every
+  enemy once in enemies, with the hit points of each and the initiative bonus:
+  {"name": "Goblin", "count": 2, "hp": 7, "ac": 15, "initiative": 2}
+  The app rolls initiative and keeps the turn order, so end the reply as the fight begins.
 - ambience is one of: """ + ", ".join(sorted(AMBIENCE_TRACKS)) + """.
 
 Relationships:
@@ -162,7 +167,8 @@ Party:
 - Only checks by those who are not in the list, such as monsters, have a text and no check.
   They use one roll: "Goblin, attack: 9 + 4 = 13 vs AC 15, miss".
 
-state_changes can also hold these, only for characters in the party list:
+state_changes can also hold these, only for characters in the party list. During a fight,
+hp_changes are for the enemies too:
   "hp_changes": [{"character": "Name", "type": "damage", "amount": "2d6+3"}],
   "spell_slots_used": [{"character": "Name", "level": 1}],
   "features_used": [{"character": "Name", "feature": "Rage", "amount": 1}],
@@ -188,6 +194,25 @@ Characters at 0 hp:
   or Spare the Dying, add "stabilized": ["Name"] to state_changes.
 - Healing wakes the dying and the stable. The dead stay dead: only the player can bring
   them back, in the app."""
+
+
+# Added after the turn order during a fight. Not in the system message, which would then change
+# with every fight, so that providers could not cache it.
+COMBAT_RULES = """\
+Rules for the fight:
+- The app keeps the turn order, the round and the hit points of the enemies above. Play the
+  turns it says this reply covers, in that order, and then stop.
+- Report every wound and cure of an enemy in state_changes, with the exact name listed:
+  "hp_changes": [{"character": "Goblin 1", "type": "damage", "amount": "1d8+3"}]
+  type is damage or healing, and amount is dice or a number. The app rolls it.
+- Only the app decides who is Bloodied or defeated. Describe the blow, but never that an
+  enemy dies, falls or is badly hurt before the state says so. Never tell the player an
+  enemy's hit points.
+- The defeated are out of the fight and cannot act.
+- "enemies_left": ["Goblin 2"] is for those who flee, surrender or are taken out without
+  damage. enemies is only for newcomers, with a name that is not listed yet.
+- The app ends the fight when no enemy is left. Set in_combat to false only if it ends in
+  another way, such as by a truce or an escape."""
 
 
 # Added only when someone has a profile. The profiles follow it.
@@ -605,6 +630,7 @@ def build_prompt(
     summary: str | None = None,
     ooc: bool = False,
     lead: Lead | None = None,
+    exchange: combat_service.Exchange | None = None,
     context: int | None = None,
 ) -> TurnPrompt:
     present, met = _relationships(state, history, player_text, turns_played)
@@ -647,6 +673,10 @@ def build_prompt(
     journal = _list(
         "Journal", [entry.text for entry in state.journal if entry.turn_id is not None]
     )
+    # Always kept, as the reply depends on it. Its length is limited by MAX_ENEMIES.
+    fight = None
+    if state.in_combat and state.combat is not None:
+        fight = combat_service.describe(state.combat, state.characters or [], exchange)
     # Rolled once here, as assemble() can run many times. Out of character, no NPC speaks.
     whisper = [] if ooc else _fourth_wall()
 
@@ -676,6 +706,7 @@ def build_prompt(
                 f"Coins: {_coins(state.total_cp)}\n"
                 f"In combat: {'yes' if state.in_combat else 'no'}\n"
                 f"Ambience: {state.ambience or 'none'}",
+                *([fight, COMBAT_RULES] if fight else []),
                 *_texts(world, sheets, inventory, people, feelings, quests, journal, notebook),
                 *(
                     [

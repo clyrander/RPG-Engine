@@ -63,8 +63,9 @@ One turn works like this:
 
 - One admin account. There is no multiplayer.
 - One server process. Locks are held in memory, so do not run several workers or replicas.
-- Monsters have no sheets. The LLM keeps track of them.
-- Initiative and multiclassing are not supported.
+- Monsters have no sheets. The app tracks their hit points during a fight, but the LLM chooses
+  them and rolls their attacks from the app's dice.
+- Conditions such as *prone* are not tracked, and multiclassing is not supported.
 - How well a model follows the JSON format and the rules depends on the model. See
   [local limitations](local-setup.md#limitations-of-local-models).
 

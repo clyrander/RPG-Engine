@@ -30,6 +30,7 @@ from app.services import (
     avatar_service,
     campaign_service,
     character_service,
+    combat_service,
     memory_service,
     notebook_service,
     quest_service,
@@ -258,6 +259,15 @@ def _check_characters(path: Path) -> None:
         raise InvalidArchive("The campaign contains an invalid character") from exc
 
 
+def _check_combat(path: Path) -> None:
+    """The schema cannot check the JSON of a fight, and a bad one would break every turn."""
+    try:
+        with open_db(path) as conn:
+            combat_service.check_all(conn)
+    except (ValueError, sqlite3.Error) as exc:
+        raise InvalidArchive("The campaign contains an invalid fight") from exc
+
+
 def _check_relationships(path: Path) -> None:
     """The schema cannot check names and texts, and a bad one would break every turn."""
     try:
@@ -332,6 +342,7 @@ def import_campaign(
         except MigrationError as exc:
             raise InvalidArchive("The campaign database could not be upgraded") from exc
         _check_characters(staged / DB_FILENAME)
+        _check_combat(staged / DB_FILENAME)
         _check_relationships(staged / DB_FILENAME)
         _check_story(staged / DB_FILENAME)
         _check_world(staged / DB_FILENAME)

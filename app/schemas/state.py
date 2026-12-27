@@ -7,6 +7,7 @@ from typing import Annotated, Any, Literal
 from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringConstraints
 
 from app.schemas.character import MAX_HP, Character
+from app.schemas.combat import Combat, NewEnemy
 from app.schemas.common import LlmModel, Name, Note
 from app.schemas.notebook import Notebook
 from app.schemas.quest import Quest, QuestUpdates
@@ -100,7 +101,11 @@ class StateChanges(LlmModel):
     relationship_updates: RelationshipUpdates = Field(default_factory=list)
     quest_updates: QuestUpdates = Field(default_factory=list)
     in_combat: bool | None = None
+    # Those who join the fight, and those who flee or surrender.
+    enemies: list[NewEnemy] = Field(default_factory=list)
+    enemies_left: CharacterNames = Field(default_factory=list)
     ambience: str | None = None
+    # For characters with a sheet and enemies in the fight.
     hp_changes: list[HpChange] = Field(default_factory=list)
     # Dying characters who were helped without regaining hit points.
     stabilized: CharacterNames = Field(default_factory=list)
@@ -147,6 +152,8 @@ class CampaignState(BaseModel):
 
     total_cp: int = 0
     in_combat: bool = False
+    # Empty without a fight. None only in snapshots made before migration v16.
+    combat: Combat | None = None
     ambience: str | None = None
     items: list[InventoryItem]
     npcs: list[Npc]

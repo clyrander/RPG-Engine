@@ -23,6 +23,7 @@ from app.routers import (
     auth,
     campaigns,
     characters,
+    combat,
     game,
     pages,
     quests,
@@ -107,6 +108,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(transfer.router)
     app.include_router(game.router)
     app.include_router(characters.router)
+    app.include_router(combat.router)
     app.include_router(relationships.router)
     app.include_router(quests.router)
     app.include_router(world.router)

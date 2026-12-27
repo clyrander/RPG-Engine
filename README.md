@@ -24,8 +24,9 @@ up to v1.1.3a; they are older, despite the higher numbers.
 - Checks, damage, healing, spell slots and XP calculated by the app, not the LLM
 - Short and long rests that restore hit points, Hit Dice, spell slots and features such as
   Rage and Channel Divinity, quietly or played as a scene. The buttons are under **Party**
-- Death saving throws rolled by the app each turn, and a slim strip with the party's hit
-  points in combat
+- Death saving throws rolled by the app each turn
+- Fights with initiative and enemies tracked by the app: a slim strip shows the turn order,
+  whose turn it is, and who is *Bloodied* or defeated
 - Coins always in view, and a drawer with the party, the inventory, the journal and the
   people met
 - Species from the SRD, and a personality, backstory, secrets and goals for each character,
@@ -58,7 +59,7 @@ up to v1.1.3a; they are older, despite the higher numbers.
 
 Still to come:
 
-- Next: a more polished combat HUD, other UI themes and custom currencies
+- Next: other UI themes and custom currencies
 - Later: multiplayer and Discord integration
 
 See the [roadmap](ROADMAP.md) for the plan and

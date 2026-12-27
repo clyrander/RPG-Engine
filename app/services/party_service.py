@@ -1,7 +1,7 @@
 """What a turn does to the party: dice checks, death saves, hit points, spell slots and XP.
 
 The Dungeon Master names what happens and Python does the math. Names without a sheet,
-such as monsters, are left to the Dungeon Master.
+such as monsters, are left to combat_service.
 """
 
 from __future__ import annotations
@@ -253,17 +253,28 @@ def apply_death_saves(conn: sqlite3.Connection, rolls: Mapping[int, int]) -> lis
 # --- State changes -----------------------------------------------------------
 
 
+def roll_amount(change: HpChange) -> tuple[int, str, rules.DiceRoll | None]:
+    """The number of hit points, how to show the roll, and the roll if there was one."""
+    if not isinstance(change.amount, str):
+        return change.amount, "", None
+    roll = rules.roll_dice(change.amount)
+    shown = f": {', '.join(map(str, roll.rolls))}" if len(roll.rolls) <= MAX_ROLLS_SHOWN else ""
+    return max(0, roll.total), f" ({change.amount}{shown})", roll
+
+
+def with_dice(note: str, change: HpChange, roll: rules.DiceRoll | None) -> str:
+    """The line with its dice, so that the page can show them roll."""
+    if roll is None or len(roll.rolls) > MAX_ROLLS_SHOWN:
+        return note
+    return Rolled(note, rules.parse_dice(change.amount)[1], roll.rolls)
+
+
 def _change_hp(character: Character, change: HpChange) -> tuple[Character, str | None]:
     if character_service.condition(character) == "dead":
         # Only the player can bring someone back, by editing the sheet.
         healed = change.type == "healing"
         return character, f"{character.name} is dead and cannot be healed" if healed else None
-    amount, rolled, roll = change.amount, "", None
-    if isinstance(amount, str):
-        roll = rules.roll_dice(amount)
-        shown = f": {', '.join(map(str, roll.rolls))}" if len(roll.rolls) <= MAX_ROLLS_SHOWN else ""
-        rolled = f" ({amount}{shown})"
-        amount = max(0, roll.total)
+    amount, rolled, roll = roll_amount(change)
     name, hp_max = character.name, character.hp_max
     hp, temp_hp = character.hp_current, character.temp_hp
     successes, failures = character.death_save_successes, character.death_save_failures
@@ -296,9 +307,7 @@ def _change_hp(character: Character, change: HpChange) -> tuple[Character, str |
     )
     if change.type == "damage" and hp == 0:
         note += f", {_describe_condition(changed)}"
-    if roll is not None and len(roll.rolls) <= MAX_ROLLS_SHOWN:
-        note = Rolled(note, rules.parse_dice(change.amount)[1], roll.rolls)
-    return changed, note
+    return changed, with_dice(note, change, roll)
 
 
 def _stabilize(character: Character) -> tuple[Character, str | None]:

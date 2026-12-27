@@ -29,6 +29,7 @@ from app.schemas.state import StateChanges
 from app.schemas.world import Position
 from app.services import (
     campaign_service,
+    combat_service,
     context_budget,
     llm_service,
     notebook_service,
@@ -271,6 +272,7 @@ def _complete(
     position: Position | None,
     rest: Rest | None,
     *,
+    exchange: combat_service.Exchange | None,
     lead_id: int | None,
     was_in_combat: bool,
     moves_notebook: bool,
@@ -282,6 +284,9 @@ def _complete(
         results = party_service.apply_death_saves(db, death_rolls)
         if rest is not None:
             results += rest_service.apply(db, rest)
+        # Without readable changes, the turns in the fight have not been played.
+        if exchange is not None and reply.status in ("ok", "repaired"):
+            combat_service.advance(db, exchange)
         notes = state_service.apply_changes(db, turn_id, reply.changes, position)
         if moves_notebook:
             # Before the outcome is saved, or it would look like an edit by the player.
@@ -483,6 +488,9 @@ def _play(
             state.characters or [], death_rolls
         )
         lead = None
+        exchange = None
+        if state.in_combat and not ooc:
+            exchange = combat_service.plan_exchange(state.combat, state.characters)
         rest_notes: list[str] = []
         note = None
         # Talking to the Dungeon Master leaves the plot alone.
@@ -524,6 +532,7 @@ def _play(
                 state,
                 history,
                 lead=lead,
+                exchange=exchange,
                 summary=summary["text"] if summary else None,
                 player_text=text,
                 dice_pool=dice,
@@ -575,6 +584,7 @@ def _play(
             death_rolls,
             state.position,
             rest,
+            exchange=exchange,
             lead_id=lead.id if lead else None,
             was_in_combat=state.in_combat,
             moves_notebook=moves_notebook,

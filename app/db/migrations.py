@@ -360,6 +360,15 @@ CAMPAIGN_MIGRATIONS: tuple[Migration, ...] = (
         ) STRICT
         """,
     ),
+    # The fight going on, as JSON. The row is missing until the first one.
+    (
+        """
+        CREATE TABLE combat (
+            id   INTEGER PRIMARY KEY CHECK (id = 1),
+            data TEXT NOT NULL
+        ) STRICT
+        """,
+    ),
 )
 
 

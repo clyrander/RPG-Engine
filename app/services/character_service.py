@@ -108,6 +108,7 @@ def to_out(character: Character) -> CharacterOut:
     return CharacterOut(
         **character.model_dump(),
         condition=condition(character),
+        bloodied=rules.is_bloodied(character.hp_current, character.hp_max),
         species_traits=rules.species_traits(character.species),
         proficiency_bonus=rules.proficiency_bonus(level),
         ability_modifiers={

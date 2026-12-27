@@ -220,7 +220,7 @@ h2[tabindex]:focus { outline: none; } /* focused by the script, so that it is re
   white-space: nowrap;
 }
 
-/* The party's hit points and death saves; see combat.js. */
+/* The turn order, hit points and death saves; see combat.js. */
 .combat {
   max-height: 25dvh;
   padding: .4rem 1rem;
@@ -231,8 +231,19 @@ h2[tabindex]:focus { outline: none; } /* focused by the script, so that it is re
   font-variant-numeric: tabular-nums;
 }
 .combat > * { width: min(100%, 48rem); margin-inline: auto; }
-.combat-list { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
-.combatant { display: flex; flex-wrap: wrap; gap: 0 .5rem; min-width: 0; }
+.combat-bar { display: flex; align-items: center; gap: .5rem; margin-bottom: .35rem; }
+.combat-round { flex: 1; color: var(--brass); font-weight: 600; }
+.combat-bar button { min-height: 2rem; padding: .15rem .75rem; font-size: .875rem; }
+.combat-list { display: flex; flex-wrap: wrap; gap: .25rem .5rem; padding: 0; list-style: none; }
+.combatant { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .5rem; min-width: 0; padding: .1rem .5rem; border: 1px solid transparent; border-radius: .35rem; }
+.combatant-active { border-color: var(--brass); background: var(--surface); box-shadow: inset 3px 0 var(--brass); }
+.combatant-enemy { --accent: var(--danger); }
+.combatant-out { opacity: .6; }
+.combatant-out .combatant-name { text-decoration: line-through; }
+.combatant button { min-height: 0; padding: 0; border: 0; text-align: left; }
+.combatant button:hover { text-decoration: underline; }
+.combatant .badge { margin-left: 0; }
+.initiative { color: var(--muted); }
 .combatant-name { min-width: 0; color: var(--accent); font-weight: 600; overflow-wrap: anywhere; }
 .condition { display: inline-flex; flex-wrap: wrap; gap: 0 .5rem; }
 .condition-dying, .condition-dead { color: var(--danger); }
@@ -578,7 +589,7 @@ progress::-moz-progress-bar { background: #a8503c; }
 /* Fingers need larger targets than a mouse. */
 @media (pointer: coarse) {
   .game .topbar button { min-height: 2.75rem; min-width: 2.75rem; }
-  .entry .actions button, .drawer-header .actions button, .turn > .actions button, .scene > button, .hex-details button { min-height: 2.75rem; }
+  .entry .actions button, .drawer-header .actions button, .turn > .actions button, .scene > button, .hex-details button, .combat-bar button, .combatant button { min-height: 2.75rem; }
 }
 
 /* Room for the sound button as well on the narrowest phones. */

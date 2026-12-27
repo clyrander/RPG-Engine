@@ -285,6 +285,7 @@ class CharacterOut(Character):
     """A sheet together with the values the rules engine calculates from it."""
 
     condition: Condition
+    bloodied: bool
     # Size, speed and traits. Empty for species outside the SRD.
     species_traits: list[str]
     proficiency_bonus: int

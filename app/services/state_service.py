@@ -15,6 +15,7 @@ from pydantic import ValidationError
 from app.db.connection import utc_now
 from app.errors import Conflict, EditsWouldBeLost, Forbidden, NotFound
 from app.schemas.character import PROFILE_FIELDS, Character, CharacterOut
+from app.schemas.combat import Combat
 from app.schemas.game import (
     CoinsOut,
     ItemOut,
@@ -27,6 +28,7 @@ from app.schemas.state import CampaignState, ItemChange, NpcUpdate, StateChanges
 from app.schemas.world import Position
 from app.services import (
     character_service,
+    combat_service,
     notebook_service,
     party_service,
     quest_service,
@@ -48,7 +50,8 @@ NOTEBOOK = "notebook"
 # The parts of the state that are rolled back separately, as the player knows them.
 PART_NAMES = {
     "total_cp": "coins",
-    "in_combat": "combat",
+    # Together with in_combat, as neither makes sense without the other.
+    "combat": "combat",
     "ambience": "ambience",
     "items": "items",
     "npcs": "people",
@@ -78,6 +81,7 @@ def _read_without_journal(conn: sqlite3.Connection) -> CampaignState:
     ).fetchone()
     return CampaignState(
         **(dict(row) if row else {}),
+        combat=combat_service.read(conn),
         items=[dict(r) for r in conn.execute("SELECT * FROM inventory_items ORDER BY id")],
         npcs=[dict(r) for r in conn.execute("SELECT * FROM npcs ORDER BY id")],
         journal=[],
@@ -122,6 +126,7 @@ def read_overview(conn: sqlite3.Connection) -> StateOut:
     return StateOut(
         coins=to_coins(state.total_cp),
         in_combat=state.in_combat,
+        combat=combat_service.to_out(state.combat, state.characters) if state.in_combat else None,
         ambience=state.ambience,
         items=[item.model_dump() for item in state.items],
         npcs=[npc.model_dump() for npc in state.npcs],
@@ -233,10 +238,14 @@ def apply_changes(
     if state.total_cp + delta_cp < 0:
         cost, held = to_coins(-delta_cp).label, to_coins(state.total_cp).label
         notes.append(f"The party could not afford {cost}: it only had {held}")
+    fighting = changes.in_combat
+    if fighting is None:
+        # Enemies are only listed for a fight, even if the reply forgets to say so.
+        fighting = state.in_combat or bool(changes.enemies)
     _write_scalars(
         conn,
         _clamp(state.total_cp + delta_cp, 0, MAX_TOTAL_CP),
-        state.in_combat if changes.in_combat is None else changes.in_combat,
+        fighting,
         changes.ambience if changes.ambience in AMBIENCE_TRACKS else state.ambience,
     )
     # Add first, so something gained and used in the same turn is used up.
@@ -253,7 +262,12 @@ def apply_changes(
             "INSERT INTO journal_entries (turn_id, text, created_at) VALUES (?, ?, ?)",
             (turn_id, changes.journal_entry, utc_now()),
         )
+    notes += combat_service.apply_changes(
+        conn, changes, was_fighting=state.in_combat, fighting=fighting
+    )
     notes += party_service.apply_changes(conn, changes)
+    # Last, as an enemy can have a sheet too.
+    notes += combat_service.settle(conn)
     notes += quest_service.apply_updates(conn, changes.quest_updates)
     return notes + world_travel.apply_changes(conn, turn_id, changes, seen_position)
 
@@ -414,6 +428,9 @@ def _comparable(state: CampaignState, part: str) -> Any:
     """A part without portraits and profiles, which turns never change and undoing leaves
     alone."""
     value = getattr(state, part)
+    if part == "combat":
+        # Before migration v16 a fight had no details.
+        return state.in_combat, value or Combat()
     if part != "characters" or value is None:
         return value
     return [item.model_dump(exclude={"avatar_path", *PROFILE_FIELDS}) for item in value]
@@ -527,12 +544,14 @@ def roll_back(conn: sqlite3.Connection, turn_id: int, *, discard_edits: bool = F
         raise EditsWouldBeLost(_lost_edits_message(plan.edited))
 
     before, now = plan.before, _read_without_journal(conn)
-    total_cp, in_combat, ambience = (
-        getattr(before if part in plan.parts else now, part)
-        for part in ("total_cp", "in_combat", "ambience")
+    total_cp, ambience = (
+        getattr(before if part in plan.parts else now, part) for part in ("total_cp", "ambience")
     )
+    fight = before if "combat" in plan.parts else now
     try:
-        _write_scalars(conn, total_cp, in_combat, ambience)
+        _write_scalars(conn, total_cp, fight.in_combat, ambience)
+        if "combat" in plan.parts:
+            combat_service.write(conn, before.combat or Combat())
         if "items" in plan.parts:
             conn.execute("DELETE FROM inventory_items")
             conn.executemany(

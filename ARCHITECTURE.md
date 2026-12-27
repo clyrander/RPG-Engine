@@ -7,7 +7,7 @@ This file describes what is built: **Phases 0 to 9** and what was added after th
 
 Python and SQLite own rules, state and math. The LLM only narrates and returns JSON that
 Python validates and applies. It still chooses DCs, which dice a wound or a cure takes,
-and everything about monsters, as they have no sheets.
+and the hit points, armor class and attacks of monsters, as they have no sheets.
 
 ## Layout
 
@@ -96,7 +96,7 @@ data/
   `global.db`, protected by those permissions and masked by the API.
 - `campaign.db` holds `turns`, `messages`, `campaign_state` (coins, combat, ambience),
   `inventory_items`, `npcs`, `journal_entries`, `characters`, `scene_images`,
-  `relationships`, `relationship_events`, `quests`, `story_summaries`, `dm_notebook`, `world` and the
+  `relationships`, `relationship_events`, `quests`, `story_summaries`, `dm_notebook`, `combat`, `world` and the
   `world_*` tables. These tables
   are `STRICT`.
 - Items, NPCs and characters are matched by `name_key`, folded in Python because SQLite's
@@ -397,9 +397,10 @@ the player does not know.
   | XP and level-ups | Enforced, with a limit per turn | `test_party_prompt.py`, `test_level_up.py` |
   | Coins and items | Never below 0; a shortage is told, but what was bought is kept | `test_state.py` |
   | DCs, and which checks are made | Instruction | none |
-  | Attacks, hit points and deaths of monsters | Instruction | none |
+  | Initiative, turn order, and monsters' hit points and defeat | Enforced in the state; that the story follows is an instruction | `test_combat.py`, `test_combat_flow.py` |
+  | Attacks of monsters | Instruction | none |
   | Conditions, concentration, actions per turn | Not tracked | none |
-- Initiative is not built yet, and multiclassing is not supported.
+- Multiclassing is not supported.
 - Before the first completed turn, each new player character adds `STARTING_CP` to the purse.
 
 ### Profiles
@@ -442,6 +443,30 @@ the player does not know.
 - The counters are reset above 0 hit points. A `CHECK` in the database refuses anything
   else, so code that changes `hp_current` must reset them.
 
+### Fights
+
+- `combat` holds one JSON document: the round, whose turn it is and the combatants. Monsters
+  only exist there. Party members are named by id, so their hit points stay on the sheet.
+- Bloodied is half the hit points or fewer, but above 0. It and defeat are calculated when
+  read, never stored, and never taken from the story.
+- The LLM lists `enemies` with hit points and an initiative bonus, and the app rolls. Wounds
+  are `hp_changes`, matched with sheets first and then with enemies. A target that is
+  unknown or unclear changes nothing, and a line in the turn says so.
+- One reply plays the turns from whoever is up, through the next player character, to the one
+  after that. `plan_exchange()` tells the LLM which, and `advance()` moves on when the reply is
+  saved. Turns out of character and replies without readable changes do not move the fight on.
+- `COMBAT_RULES` follow the turn order in the user message, because the system message has to
+  stay the same between turns for providers to cache it.
+- If the player moves the turn or ends the fight while the LLM is answering, that stands.
+- The fight ends when no enemy can act, unless others join in the same reply.
+- For Undo, `in_combat` and `combat` are one part. **Consequence:** they must be written and
+  compared together, or a fight could come back without its flag.
+- The player never gets an enemy's hit points or armor class, only `status`. Damage is shown.
+- Initiative and damage are rolled after a correction, so it cannot reroll them. Regenerate
+  does. As damage is rolled after the story is written, no check finds a story that kills
+  an enemy too early.
+- Deleting a character also removes them from the fight, because SQLite reuses the id.
+
 ## Wizards
 
 | File in `static/js/` | Responsibility |
@@ -479,7 +504,7 @@ the player does not know.
 | `bubbles.js` | Renders a turn |
 | `images.js` | The picture below a turn: shows it, asks for it and waits for it |
 | `coins.js` | Coin badge and dialog |
-| `combat.js` | The strip below the header with hit points in combat and death saves |
+| `combat.js` | The strip below the header with the turn order in combat and death saves |
 | `consent.js` | Asks before undoing discards the player's own edits |
 | `editturn.js` | Rewords the latest answer |
 | `rest.js` | The rest buttons and their dialog |
@@ -503,8 +528,8 @@ the player does not know.
 - The drawer is one `<dialog>`: beside the story from 64rem, a modal sheet below that.
 - The map is only fetched while one of its views is open. It is an SVG that scrolls
   inside the drawer, and the list of places has the same places as text.
-- The combat strip shows the party during a fight, and otherwise only those at 0 hit points.
-  It is hidden when there is nobody to show.
+- The combat strip shows the turn order during a fight, and otherwise only party members at
+  0 hit points. It is hidden when there is nobody to show.
 - Forms are outside the lists they edit, so new state never clears what is being typed.
 - The newest journal entry seen is kept in `localStorage`, per browser and campaign.
   SQLite reuses the ids of deleted entries, so after Regenerate the page looks up the new
