@@ -36,6 +36,9 @@ Errors look like this:
 | 502 | `llm_error`, `image_error` |
 | 503 | `campaign_unavailable` |
 
+A `validation_error` also has `issues`, a list with the `path` and `message` of each invalid
+field, such as `npcs.2.name`. The submitted values are never repeated.
+
 Errors from the framework itself, such as an unknown address, have the code `http_error`.
 
 ### Example with curl

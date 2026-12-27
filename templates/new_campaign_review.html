@@ -1,0 +1,63 @@
+{# The step where the blueprint is edited; blueprintform.js makes the sections. No field has
+   maxlength, as the browser would then cut what is pasted without saying so. #}
+{% from "help.html" import help %}
+  <form id="review-form" class="card stack" data-step="review" autocomplete="off" novalidate hidden>
+    <h2 tabindex="-1">Review and edit</h2>
+    <p id="review-status" class="notice" role="status" hidden></p>
+    <div data-path="metadata.title">
+      <label>Name <input name="display_name" required></label>
+      <div class="issues"></div>
+    </div>
+    <div data-path="premise">
+      <div class="field">
+        <label for="description">Premise</label>
+        {% call help("premise", "Premise") %}What the story is about: the place, the mood and what is at stake. The Dungeon Master reads it every turn, so a few clear sentences work best. You can change it later under Edit.{% endcall %}
+        <textarea id="description" class="wide" name="description" rows="5" placeholder="A foggy harbor town where the lighthouse has gone dark, and nobody will say why."></textarea>
+      </div>
+      <div class="issues"></div>
+    </div>
+    <div class="field">
+      <label>Ruleset
+        <select name="ruleset">
+          <option value="dnd5e">D&amp;D 5e</option>
+          <option value="other">Other</option>
+        </select>
+      </label>
+      {% call help("ruleset", "Ruleset") %}With D&amp;D 5e, the app calculates checks, hit points, spell slots and levels. For another ruleset, the Dungeon Master is only told its name, and character sheets still use 5e rules.{% endcall %}
+    </div>
+    <div id="own-ruleset" data-path="system_tag" hidden>
+      <label>Short name of the ruleset
+        <input name="system_tag" placeholder="pathfinder2e" autocapitalize="none" spellcheck="false">
+      </label>
+      <p class="muted small">Lowercase letters a to z, digits, - and _</p>
+      <div class="issues"></div>
+    </div>
+    <div data-path="content_rating">
+      <div class="field">
+        <label>Content rating
+          <select name="content_rating">{% include "rating_options.html" %}</select>
+        </label>
+        {% call help("rating", "Content rating") %}How far the story and its pictures may go. General is PG-13. Sensitive allows dark themes and strong language. NSFW adds graphic violence and nudity, but sex fades to black. Explicit also allows sexual content between adults. Your provider's own rules still apply.{% endcall %}
+      </div>
+      <div class="issues"></div>
+    </div>
+    <div class="stack">
+      <h3>Everything else (optional)</h3>
+      <label class="check"><input id="show-spoilers" type="checkbox"> Show spoilers</label>
+      <p class="muted small">Off, the plot, the secrets and whatever the players do not know yet stay out of sight, so you can play a campaign that somebody else wrote.</p>
+    </div>
+    <div id="draft-sections" class="stack"></div>
+    <datalist id="draft-suggestions"></datalist>
+    <div id="issue-panel" class="stack" hidden>
+      <h3>To look at</h3>
+      <ul id="issue-list"></ul>
+      <p id="issue-hidden" class="muted small" hidden></p>
+    </div>
+    <p id="review-error" class="error" role="alert" hidden></p>
+    <div class="actions">
+      <button class="primary">Next</button>
+      <button id="check-draft" type="button">Check</button>
+      <button id="export-draft" type="button">Export .json</button>
+      <button type="button" data-go="start">Back</button>
+    </div>
+  </form>

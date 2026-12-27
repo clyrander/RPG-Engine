@@ -77,11 +77,13 @@ async def handle_http_error(_: Request, exc: HTTPException) -> Response:
 
 async def handle_validation_error(_: Request, exc: RequestValidationError) -> Response:
     # Name the field but never echo the submitted value: it may be a password.
-    problems = [
-        f"{'.'.join(str(part) for part in error['loc'][1:]) or 'body'}: {error['msg']}"
+    # As a list too, so that a form can show each problem beside its field.
+    issues = [
+        {"path": ".".join(str(part) for part in error["loc"][1:]), "message": error["msg"]}
         for error in exc.errors()
     ]
-    return error_response(422, "validation_error", "; ".join(problems))
+    message = "; ".join(f"{issue['path'] or 'body'}: {issue['message']}" for issue in issues)
+    return error_response(422, "validation_error", message, issues=issues)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:

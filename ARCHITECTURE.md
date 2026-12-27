@@ -240,8 +240,8 @@ the player does not know.
 
 ## Campaign blueprints
 
-A blueprint is a portable JSON file that a new campaign can be made from. So far it is only used
-through the API: the New Campaign wizard does not know it yet.
+A blueprint is a portable JSON file that a new campaign can be made from. The New Campaign
+wizard makes every campaign from one, also a blank one; see [Wizards](#wizards).
 
 | File | Responsibility |
 |---|---|
@@ -287,8 +287,8 @@ through the API: the New Campaign wizard does not know it yet.
   an instruction to the Dungeon Master.
 - The planner gets the whole bible in short, secrets too. Pictures get only the boundaries.
 - **Not used in play yet:** milestones, `if_failed` and escalation, rumors, encounters, visual
-  tags, the style, `map`, and what is written for the players about their characters. The world
-  is still made from the seed and terrain in `start`.
+  tags, the style and `map`. The world is still made from the seed and terrain in `start`. The
+  wizard marks them with `unused` in `blueprintfields.json`, which has to go once they are used.
 
 ## Scene images
 
@@ -538,8 +538,13 @@ through the API: the New Campaign wizard does not know it yet.
 | `setup.js` | The setup wizard at `/setup`: account, two-factor authentication and summary |
 | `setupproviders.js` | Its steps for the LLM and scene images |
 | `newcampaign.js` | The New Campaign wizard at `/campaigns/new` |
+| `campaignstart.js` | Its first step: blank, preset or file. Also exports the draft |
+| `draft.js` | The blueprint being written: storage, spoilers and renaming |
+| `blueprintfields.json` | Labels, limits, references and marks of every field |
+| `blueprintform.js` | Makes the sections of the Review step from that table |
+| `blueprintissues.js` | Checks the draft and shows errors and warnings by field |
 | `worldpreview.js` | Its choice of terrain and seed, with the preview |
-| `partyform.js` | Its character forms |
+| `partyform.js` | Its character forms, limits and backstory ties |
 | `wizard.js` | Moves between steps, and asks before unsaved input is lost |
 | `help.js` | Places the texts of the `?` buttons, made with the macro in `help.html` |
 | `session.js` | Signing in, also used by the login page |
@@ -551,9 +556,21 @@ through the API: the New Campaign wizard does not know it yet.
   Recovery codes must be confirmed as saved before the wizard goes on.
 - The browser drops a `Secure` cookie sent over plain HTTP. `signIn()` therefore checks that
   the session lasted, and otherwise explains `RPG_COOKIE_SECURE`.
-- The New Campaign wizard saves nothing until its last step. `campaign_service.create()`
-  then builds the world and the party in the staging folder, so an invalid character leaves
-  no half-made campaign behind.
+- The New Campaign wizard saves nothing on the server until its last step, which sends the draft
+  to `/api/blueprints/apply`. `campaign_service.create()` then builds the world and the party in
+  the staging folder, so an invalid character leaves no half-made campaign behind.
+- The draft is in `sessionStorage`: it survives a reload, but not the tab, as it is full of
+  secrets. Signing out removes it too. Characters are not kept.
+- A new field in `schemas/blueprint.py` must be added to `blueprintfields.json`.
+  `tests/test_blueprint_form.py` compares them, as no test runs the scripts.
+- References follow an entry to its new name when the player leaves the field. While that name is
+  empty or used twice they keep the old one, so that two entries are never mixed up.
+- With spoilers off, secret fields, unknown entries and issues about them are left out, and only
+  counted. Text that is too long is shown as an error, never cut with `maxlength`.
+- A draft can be exported once it follows the format, also with errors from `blueprint_check`.
+- Only a seed typed by the player is kept in the draft. The last step sends the previewed one.
+- Species limits are advice. Class limits and names shared with NPCs are also checked by the
+  server.
 - The `?` buttons are native popovers, so they work by tap, mouse and keyboard. They sit
   beside the label, as a tap inside it would go to the field.
 - `llm_warning.html` is shown in the campaign list and the game while `llm_ready` is false.

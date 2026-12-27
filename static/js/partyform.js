@@ -1,6 +1,7 @@
 /** The party of a new campaign: the player's character and any companions. */
 
 import { element } from "./dom.js";
+import { nameKey } from "./draft.js";
 import {
   ABILITIES,
   POINT_BUY,
@@ -20,7 +21,11 @@ const addButton = $("#add-companion");
 const MAX_PARTY = 12; // the same as in schemas/campaigns.py
 const SUBCLASS_LEVEL = 3;
 
+const MAX_BACKSTORY = 2000; // the same as Note in schemas/common.py
+
 let rules = null;
+let campaign = null; // what the blueprint says about its characters
+const owners = new WeakMap(); // backstory tie -> the card it is given to
 let made = 0;
 const species = new WeakMap(); // card -> how to read its species
 
@@ -109,6 +114,82 @@ function showClass(card) {
   showSkillCount(card);
 }
 
+// --- What the campaign asks for ---------------------------------------------
+
+const isOutside = ({ mode, names }, isListed) =>
+  (mode === "allow" && !names.some(isListed)) || (mode === "forbid" && names.some(isListed));
+
+function showNote(card, name, text) {
+  const note = field(card, name);
+  note.textContent = text;
+  note.hidden = !text;
+}
+
+/** Flag choices that do not fit the campaign. They are never replaced, as the player may
+ *  prefer to change the limits. */
+function checkCard(card) {
+  const { classes, species: speciesLimit, cast } = campaign;
+  const select = field(card, "class_name");
+  const isBarred = (name) => isOutside(classes, (item) => item === name);
+  for (const option of select.options) option.disabled = option.value && isBarred(option.value);
+  const barred = select.value && isBarred(select.value);
+  const problem = barred ? `${select.value} is not allowed in this campaign.` : "";
+  select.setCustomValidity(problem);
+  showNote(card, "class-note", problem);
+
+  const own = species.get(card).read();
+  const isOdd = own && isOutside(speciesLimit, (item) => nameKey(item) === nameKey(own));
+  // The server allows it, so this is only advice.
+  showNote(card, "species-note", isOdd ? `${own} does not fit this campaign's guidelines.` : "");
+
+  const name = field(card, "name");
+  const taken = cast.has(nameKey(name.value));
+  // Without saying who it is, as they may be a secret.
+  const clash = taken ? "This name is already used in the campaign. Choose another." : "";
+  name.setCustomValidity(clash);
+  showNote(card, "name-note", clash);
+}
+
+const nameOf = (card, index) =>
+  field(card, "name").value.trim() || (index === 0 ? "Your character" : `Companion ${index}`);
+
+/** Offer each tie to everyone in the party. */
+function showTies() {
+  const cards = [...list.children];
+  const options = () => [
+    new Option("Nobody", ""),
+    ...cards.map((card, index) => new Option(nameOf(card, index), index)),
+  ];
+  $("#party-ties").hidden = campaign.ties.length === 0;
+  $("#tie-list").replaceChildren(
+    ...campaign.ties.map((tie) => {
+      const label = element("label", "", tie.text);
+      if (tie.for) label.append(element("span", "muted small", `Suits ${tie.for}`));
+      const select = element("select", "");
+      select.append(...options());
+      const index = cards.indexOf(owners.get(tie));
+      select.value = index < 0 ? "" : index;
+      select.addEventListener("change", () => {
+        if (select.value) owners.set(tie, cards[Number(select.value)]);
+        else owners.delete(tie);
+      });
+      label.append(select);
+      return label;
+    }),
+  );
+}
+
+function withTies(card, backstory) {
+  const ties = campaign.ties.filter((tie) => owners.get(tie) === card).map((tie) => tie.text);
+  const text = [backstory, ...ties].filter(Boolean).join("\n\n");
+  const extra = [...text].length - MAX_BACKSTORY;
+  if (extra > 0) {
+    const name = nameOf(card, [...list.children].indexOf(card));
+    throw new Error(`${name}: with its ties, the backstory is ${extra} characters too long.`);
+  }
+  return text;
+}
+
 const canHaveSubclass = (card) => Number(field(card, "level").value) >= SUBCLASS_LEVEL;
 
 function showLevel(card) {
@@ -150,19 +231,24 @@ function addMember(role) {
     if (target.matches("[data-ability], [data-skill]")) delete card.dataset.quick;
     showPoints(card);
     showSkillCount(card);
+    checkCard(card);
   });
+  field(card, "name").addEventListener("input", showTies);
   const remove = field(card, "remove");
   remove.hidden = role === "pc";
   remove.addEventListener("click", () => {
     card.remove();
     updateAddButton();
+    showTies();
     addButton.focus();
   });
 
   list.append(card);
   showClass(card);
   showLevel(card);
+  checkCard(card);
   updateAddButton();
+  showTies();
   return card;
 }
 
@@ -180,7 +266,7 @@ function readMember(card) {
     species: species.get(card).read(),
     languages: field(card, "languages").value.trim(),
     personality: field(card, "personality").value.trim(),
-    backstory: field(card, "backstory").value.trim(),
+    backstory: withTies(card, field(card, "backstory").value.trim()),
     secrets: field(card, "secrets").value.trim(),
     // Hidden and unchanged for the player's own character.
     starting_disposition: field(card, "starting_disposition").value,
@@ -191,13 +277,28 @@ function readMember(card) {
 export const readParty = () => [...list.children].map(readMember);
 
 /** Whether the player has begun to describe someone. */
-export const hasParty = () => readParty().some((member) => member.name || member.class_name);
+export const hasParty = () =>
+  [...list.children].some((card) => field(card, "name").value || field(card, "class_name").value);
 
-/** Fetch the rules and show the first form, once. */
-export async function openParty() {
-  if (rules) return;
-  rules = await fetchRules();
+function showGuide(name, text) {
+  $(`#guide-${name}`).textContent = text;
+  $(`#guide-${name}`).parentElement.hidden = !text;
+}
+
+/** Show the forms, with what the blueprint says about its characters. */
+export async function openParty({ players, npcs }) {
+  rules ??= await fetchRules();
+  campaign = {
+    classes: players.classes,
+    species: players.species,
+    ties: players.backstory_ties,
+    cast: new Set(npcs.map((npc) => nameKey(npc.name))),
+  };
+  showGuide("session", players.session_zero);
+  showGuide("characters", players.character_guidance);
   if (list.children.length === 0) addMember("pc");
+  for (const card of list.children) checkCard(card);
+  showTies();
 }
 
 export function setUpParty() {

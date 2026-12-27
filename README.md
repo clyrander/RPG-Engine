@@ -17,8 +17,10 @@ up to v1.1.3a; they are older, despite the higher numbers.
 
 ## Features
 
-- A setup wizard for the first start, and a three-step wizard for new campaigns with a map
-  preview and quick-fill for characters. Tap **?** for help with a field
+- A setup wizard for the first start, and a wizard for new campaigns with a map preview and
+  quick-fill for characters. Tap **?** for help with a field
+- Start a campaign blank, from a ready-made one or from a `.json` file, and write as much of its
+  places, people, factions and plot as you like. Secrets stay hidden until you ask for them
 - Chat with separate bubbles for the Dungeon Master, each character and dice checks
 - D&D 5e character sheets for levels 1 to 20, with level-ups by XP or milestone
 - Checks, damage, healing, spell slots and XP calculated by the app, not the LLM

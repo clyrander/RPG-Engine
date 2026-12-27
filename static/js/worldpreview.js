@@ -78,26 +78,49 @@ async function refresh() {
 
 /** Show a preview unless there is one already. */
 export function openPreview() {
-  if (hasWorld() && !shown) refresh();
+  if (!shown) refresh();
 }
 
-/** The choices as fields of a new campaign, or null if they changed while being checked. */
+/** Fill in the choices of a blueprint. */
+export function loadWorld(start) {
+  terrain.value = start.world ? (start.terrain ?? "") : "none";
+  seed.value = start.seed ?? "";
+  typed = start.seed !== null;
+  requests += 1;
+  shown = null;
+}
+
+/** The choices as the blueprint keeps them. A seed is only kept if the player typed it, so
+ *  that a shared file does not tie everyone to one that was drawn at random. */
+function choices() {
+  if (!hasWorld()) return { world: false };
+  const number = /^\d{1,16}$/.test(seed.value.trim()) ? Number(seed.value) : null;
+  return { world: true, terrain: terrain.value || null, seed: typed ? number : null };
+}
+
+/** The world to create, or null if the choices changed while being checked. */
 export async function readWorld() {
-  if (!hasWorld()) return { world: false, start_terrain: null, seed: null };
+  if (!hasWorld()) return { world: false, terrain: null, seed: null };
   if (!shown && !(await load())) return null;
-  return { world: true, start_terrain: terrain.value || null, seed: shown.seed };
+  return { world: true, terrain: terrain.value || null, seed: shown.seed };
 }
 
-export function setUpPreview() {
-  terrain.addEventListener("change", refresh);
+/** Connect the fields. onChange gets the choices whenever the player changes them. */
+export function setUpPreview(onChange) {
+  terrain.addEventListener("change", () => {
+    onChange(choices());
+    refresh();
+  });
   seed.addEventListener("input", () => {
     typed = seed.value.trim() !== "";
     requests += 1; // an answer on its way must not replace what is being typed
     shown = null;
+    onChange(choices());
   });
   seed.addEventListener("change", refresh);
   $("#reroll").addEventListener("click", () => {
     typed = false;
+    onChange(choices());
     refresh();
   });
 }

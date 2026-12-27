@@ -1,8 +1,9 @@
 export class ApiError extends Error {
-  constructor(status, code, message) {
+  constructor(status, code, message, issues = []) {
     super(message);
     this.status = status;
     this.code = code;
+    this.issues = issues; // the path and message of each invalid field
   }
 }
 
@@ -35,6 +36,7 @@ export async function api(method, path, body) {
       response.status,
       data?.error?.code ?? "unknown",
       data?.error?.message ?? `The request failed (${response.status}).`,
+      data?.error?.issues,
     );
   }
   return data;

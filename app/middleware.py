@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import HTTPException
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import JSONResponse
@@ -23,8 +25,9 @@ SECURITY_HEADERS = {
 }
 
 
-def error_response(status: int, code: str, message: str) -> JSONResponse:
-    return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)
+def error_response(status: int, code: str, message: str, **details: Any) -> JSONResponse:
+    error = {"code": code, "message": message, **details}
+    return JSONResponse({"error": error}, status_code=status)
 
 
 class SecurityMiddleware:

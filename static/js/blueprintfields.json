@@ -1,0 +1,168 @@
+{
+  "type": "group",
+  "fields": [
+    { "key": "format", "type": "text", "default": "rpg-engine-campaign", "elsewhere": true },
+    { "key": "schema_version", "type": "number", "default": 1, "elsewhere": true },
+    { "key": "system_tag", "label": "Ruleset", "type": "text", "default": "dnd5e", "elsewhere": true },
+    { "key": "premise", "label": "Premise", "type": "area", "max": 2000, "elsewhere": true },
+    { "key": "content_rating", "label": "Content rating", "type": "choice", "options": ["general", "sensitive", "nsfw", "explicit"], "default": "general", "elsewhere": true },
+    { "key": "tone", "label": "Tone and boundaries", "type": "group", "fields": [
+      { "key": "description", "label": "Tone", "type": "area", "max": 1500 },
+      { "key": "lines", "label": "Lines", "noun": "line", "hint": "What never appears in the story.", "type": "list", "max": 12, "of": { "type": "area", "max": 500 } },
+      { "key": "veils", "label": "Veils", "noun": "veil", "hint": "What may happen, but only out of sight.", "type": "list", "max": 12, "of": { "type": "area", "max": 500 } }
+    ] },
+    { "key": "setting", "label": "Setting", "type": "group", "fields": [
+      { "key": "summary", "label": "Summary", "type": "area", "max": 1500 },
+      { "key": "history", "label": "History", "noun": "era", "type": "list", "max": 20, "title": "era", "of": { "type": "group", "fields": [
+        { "key": "era", "label": "Era", "type": "text", "max": 120, "required": true },
+        { "key": "text", "label": "What happened", "type": "area", "max": 1500 }
+      ] } },
+      { "key": "cosmology", "label": "Gods and cosmology", "type": "area", "max": 4000 },
+      { "key": "magic", "label": "Magic", "type": "area", "max": 4000 },
+      { "key": "technology", "label": "Technology", "type": "area", "max": 4000 },
+      { "key": "calendar", "label": "Calendar", "type": "area", "max": 4000 }
+    ] },
+    { "key": "locations", "label": "Locations", "noun": "location", "type": "list", "max": 150, "title": "name", "group": "locations", "of": { "type": "group", "fields": [
+      { "key": "name", "label": "Name", "type": "text", "max": 120, "required": true },
+      { "key": "type", "label": "Type", "type": "choice", "options": ["continent", "region", "settlement", "poi", "dungeon"], "labels": { "poi": "Point of interest" }, "default": "poi" },
+      { "key": "parent", "label": "Inside", "type": "text", "max": 120, "ref": ["locations"] },
+      { "key": "known", "label": "Known to the players", "type": "check", "default": true },
+      { "key": "description", "label": "Description", "type": "area", "max": 1500 },
+      { "key": "mood", "label": "Mood", "type": "area", "max": 500 },
+      { "key": "dangers", "label": "Dangers", "type": "area", "max": 500 },
+      { "key": "economy", "label": "Economy", "type": "area", "max": 500 },
+      { "key": "secret", "label": "Secret", "type": "area", "max": 1500, "spoiler": true },
+      { "key": "visual_tags", "label": "Visual tags", "type": "area", "max": 500, "unused": true },
+      { "key": "map", "label": "Place on the map", "type": "group", "optional": true, "unused": true, "fields": [
+        { "key": "kind", "label": "Kind of place", "type": "choice", "nullable": true, "options": ["town", "village", "harbor", "castle", "tower", "temple", "ruin", "cave", "camp", "other"] },
+        { "key": "terrain", "label": "Terrain", "type": "choice", "nullable": true, "options": ["water", "coast", "grassland", "forest", "hills", "mountains", "swamp", "desert", "tundra"] },
+        { "key": "from", "label": "Measured from", "hint": "Empty means from the start.", "type": "text", "max": 120, "nullable": true, "ref": ["locations"] },
+        { "key": "direction", "label": "Direction", "type": "choice", "nullable": true, "options": ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] },
+        { "key": "distance", "label": "Distance in hexes", "type": "number", "nullable": true, "least": 0, "most": 40 },
+        { "key": "radius", "label": "Radius in hexes, for a region", "type": "number", "nullable": true, "least": 1, "most": 10 },
+        { "key": "at", "label": "Exact place", "hint": "Hexes from the start. Comes before direction and distance.", "type": "group", "optional": true, "fields": [
+          { "key": "q", "label": "q", "type": "number", "default": 0, "least": -1000, "most": 1000 },
+          { "key": "r", "label": "r", "type": "number", "default": 0, "least": -1000, "most": 1000 }
+        ] }
+      ] },
+      { "key": "rumors", "label": "Rumors", "noun": "rumor", "type": "list", "max": 12, "title": "text", "unused": true, "of": { "type": "group", "fields": [
+        { "key": "text", "label": "What people say", "type": "area", "max": 500, "required": true },
+        { "key": "truth", "label": "The truth", "type": "area", "max": 500, "spoiler": true }
+      ] } },
+      { "key": "encounters", "label": "Encounters", "noun": "encounter", "type": "list", "max": 20, "title": "text", "unused": true, "spoiler": true, "of": { "type": "group", "fields": [
+        { "key": "text", "label": "What happens", "type": "area", "max": 500, "required": true },
+        { "key": "weight", "label": "Weight", "hint": "Higher is more common.", "type": "number", "default": 1, "least": 1, "most": 100 }
+      ] } }
+    ] } },
+    { "key": "factions", "label": "Factions", "noun": "faction", "type": "list", "max": 40, "title": "name", "group": "factions", "of": { "type": "group", "fields": [
+      { "key": "name", "label": "Name", "type": "text", "max": 120, "required": true },
+      { "key": "public_front", "label": "What everyone knows", "type": "area", "max": 1500 },
+      { "key": "goal", "label": "Goal", "type": "area", "max": 500, "spoiler": true },
+      { "key": "hidden_agenda", "label": "Hidden agenda", "type": "area", "max": 1500, "spoiler": true },
+      { "key": "leaders", "label": "Leaders", "noun": "leader", "type": "list", "max": 8, "spoiler": true, "of": { "type": "text", "max": 120, "ref": ["npcs"] } },
+      { "key": "resources", "label": "Resources", "type": "area", "max": 500, "spoiler": true },
+      { "key": "influence", "label": "Influence, 0 to 5", "type": "number", "default": 3, "least": 0, "most": 5, "spoiler": true },
+      { "key": "headquarters", "label": "Headquarters", "type": "text", "max": 120, "ref": ["locations"], "spoiler": true }
+    ] } },
+    { "key": "faction_relations", "label": "Relations between factions", "noun": "relation", "type": "list", "max": 200, "title": "between", "of": { "type": "group", "fields": [
+      { "key": "between", "label": "Between", "type": "list", "noun": "faction", "exactly": 2, "of": { "type": "text", "max": 120, "required": true, "ref": ["factions"] } },
+      { "key": "stance", "label": "Stance", "type": "choice", "options": ["allied", "friendly", "neutral", "rival", "war"], "default": "neutral" },
+      { "key": "note", "label": "What everyone knows", "type": "area", "max": 500 },
+      { "key": "secret", "label": "Secret", "type": "area", "max": 500, "spoiler": true }
+    ] } },
+    { "key": "npcs", "label": "People", "noun": "person", "type": "list", "max": 150, "title": "name", "group": "npcs", "of": { "type": "group", "fields": [
+      { "key": "name", "label": "Name", "type": "text", "max": 120, "required": true },
+      { "key": "role", "label": "Role", "type": "text", "max": 120 },
+      { "key": "age", "label": "Age", "type": "text", "max": 60 },
+      { "key": "known", "label": "The party has met them", "type": "check" },
+      { "key": "disposition", "label": "First attitude to the party", "type": "choice", "options": ["hostile", "wary", "neutral", "friendly", "allied"], "default": "neutral" },
+      { "key": "public", "label": "What everyone knows", "type": "area", "max": 1500 },
+      { "key": "appearance", "label": "Appearance", "type": "area", "max": 1500 },
+      { "key": "voice", "label": "Voice and manner", "type": "area", "max": 500 },
+      { "key": "location", "label": "Location", "type": "text", "max": 120, "ref": ["locations"] },
+      { "key": "factions", "label": "Factions", "noun": "faction", "type": "list", "max": 8, "of": { "type": "text", "max": 120, "ref": ["factions"] } },
+      { "key": "secrets", "label": "Secrets", "type": "group", "spoiler": true, "fields": [
+        { "key": "motive", "label": "Motive", "type": "area", "max": 500 },
+        { "key": "betrayal", "label": "Betrayal", "type": "area", "max": 500 },
+        { "key": "ties", "label": "Hidden ties", "type": "area", "max": 500 }
+      ] },
+      { "key": "visual_tags", "label": "Visual tags", "type": "area", "max": 500, "unused": true }
+    ] } },
+    { "key": "story", "label": "Story", "type": "group", "fields": [
+      { "key": "main", "label": "Main plot", "hint": "Without one, the Dungeon Master plans it in secret.", "type": "group", "optional": true, "spoiler": true, "fields": [
+        { "key": "truth", "label": "What is really going on", "type": "area", "max": 1200 },
+        { "key": "hook", "label": "Hook", "type": "area", "max": 500 },
+        { "key": "actors", "label": "Who wants what", "noun": "actor", "type": "list", "max": 8, "of": { "type": "area", "max": 500 } },
+        { "key": "endings", "label": "Possible endings", "noun": "ending", "type": "list", "max": 8, "of": { "type": "area", "max": 500 } }
+      ] },
+      { "key": "acts", "label": "Acts", "noun": "act", "type": "list", "max": 12, "title": "title", "spoiler": true, "of": { "type": "group", "fields": [
+        { "key": "title", "label": "Title", "type": "text", "max": 120, "required": true },
+        { "key": "summary", "label": "Summary", "type": "area", "max": 1500 },
+        { "key": "reveals", "label": "Discoveries, in order", "noun": "discovery", "type": "list", "max": 12, "of": { "type": "area", "max": 500 } },
+        { "key": "milestones", "label": "Milestones", "noun": "milestone", "type": "list", "max": 12, "title": "text", "unused": true, "of": { "type": "group", "fields": [
+          { "key": "text", "label": "What must happen", "type": "area", "max": 500, "required": true },
+          { "key": "if_failed", "label": "If it fails", "type": "area", "max": 500 }
+        ] } },
+        { "key": "escalation", "label": "Escalation", "type": "group", "unused": true, "fields": [
+          { "key": "trigger", "label": "Trigger", "type": "area", "max": 500 },
+          { "key": "effect", "label": "Effect", "type": "area", "max": 500 }
+        ] }
+      ] } },
+      { "key": "clocks", "label": "Threats", "noun": "threat", "type": "list", "max": 12, "title": "title", "spoiler": true, "of": { "type": "group", "fields": [
+        { "key": "title", "label": "Title", "type": "text", "max": 120, "required": true },
+        { "key": "goal", "label": "Goal", "type": "area", "max": 500 },
+        { "key": "about", "label": "About", "noun": "name", "type": "list", "max": 8, "of": { "type": "text", "max": 120, "ref": ["locations", "npcs", "factions"] } },
+        { "key": "pace", "label": "Pace", "type": "choice", "options": ["fast", "normal", "slow"], "default": "slow" },
+        { "key": "steps", "label": "Visible signs, in order", "noun": "sign", "hint": "The last one is the event itself.", "type": "list", "max": 6, "of": { "type": "area", "max": 500 } }
+      ] } },
+      { "key": "side_quests", "label": "Side quests", "noun": "quest", "type": "list", "max": 60, "title": "title", "of": { "type": "group", "fields": [
+        { "key": "title", "label": "Title", "type": "text", "max": 120, "required": true },
+        { "key": "known", "label": "In the quest list from the start", "type": "check" },
+        { "key": "hook", "label": "Hook", "type": "area", "max": 500 },
+        { "key": "truth", "label": "The truth", "type": "area", "max": 500, "spoiler": true },
+        { "key": "location", "label": "Location", "type": "text", "max": 120, "ref": ["locations"] }
+      ] } }
+    ] },
+    { "key": "players", "label": "Players and characters", "type": "group", "fields": [
+      { "key": "session_zero", "label": "Session zero", "hint": "Shown in the Party step.", "type": "area", "max": 4000 },
+      { "key": "character_guidance", "label": "Advice for making characters", "hint": "Shown in the Party step.", "type": "area", "max": 4000 },
+      { "key": "house_rules", "label": "House rules", "type": "area", "max": 4000 },
+      { "key": "classes", "label": "Class limits", "type": "group", "fields": [
+        { "key": "mode", "label": "Limit", "type": "choice", "options": ["any", "allow", "forbid"], "labels": { "any": "Any class", "allow": "Only these", "forbid": "All but these" }, "default": "any" },
+        { "key": "names", "label": "Classes", "type": "classes", "max": 40 }
+      ] },
+      { "key": "species", "label": "Species limits", "hint": "Only a warning in the Party step.", "type": "group", "fields": [
+        { "key": "mode", "label": "Limit", "type": "choice", "options": ["any", "allow", "forbid"], "labels": { "any": "Any species", "allow": "Only these", "forbid": "All but these" }, "default": "any" },
+        { "key": "names", "label": "Species", "noun": "species", "type": "list", "max": 40, "of": { "type": "text", "max": 120, "suggest": "species" } }
+      ] },
+      { "key": "starting_hook", "label": "How the story begins", "type": "area", "max": 1500 },
+      { "key": "backstory_ties", "label": "Backstory ties", "noun": "tie", "hint": "Given to characters in the Party step.", "type": "list", "max": 20, "title": "text", "of": { "type": "group", "fields": [
+        { "key": "text", "label": "The tie", "type": "area", "max": 500, "required": true },
+        { "key": "for", "label": "Who it suits", "type": "text", "max": 120 }
+      ] } }
+    ] },
+    { "key": "start", "label": "Where it begins", "type": "group", "fields": [
+      { "key": "location", "label": "Starting location", "type": "text", "max": 120, "ref": ["locations"] },
+      { "key": "world", "label": "World map", "type": "check", "default": true, "elsewhere": true },
+      { "key": "terrain", "label": "Starting terrain", "type": "choice", "nullable": true, "options": ["coast", "grassland", "forest", "hills", "mountains", "swamp", "desert", "tundra"], "elsewhere": true },
+      { "key": "seed", "label": "Seed", "type": "number", "nullable": true, "least": 0, "most": 9007199254740991, "elsewhere": true }
+    ] },
+    { "key": "style_profile", "label": "Style of the pictures", "type": "group", "unused": true, "fields": [
+      { "key": "positive", "label": "Show", "type": "area", "max": 2000 },
+      { "key": "negative", "label": "Avoid", "type": "area", "max": 2000 },
+      { "key": "rating_tags", "label": "Add tags for the content rating", "type": "check" },
+      { "key": "checkpoint", "label": "Image model", "type": "text", "max": 200, "nullable": true },
+      { "key": "scene_size", "label": "Size of scenes", "hint": "Such as 1024x768.", "type": "text", "nullable": true },
+      { "key": "portrait_size", "label": "Size of portraits", "type": "text", "nullable": true },
+      { "key": "steps", "label": "Steps", "type": "number", "nullable": true, "least": 1, "most": 150 },
+      { "key": "cfg", "label": "CFG", "type": "number", "nullable": true, "least": 0, "most": 30, "step": "any" }
+    ] },
+    { "key": "metadata", "label": "About the file", "type": "group", "fields": [
+      { "key": "title", "label": "Name", "type": "text", "max": 120, "required": true, "elsewhere": true },
+      { "key": "author", "label": "Author", "type": "text", "max": 120 },
+      { "key": "summary", "label": "Summary", "type": "area", "max": 500 },
+      { "key": "tags", "label": "Tags", "noun": "tag", "type": "list", "max": 20, "of": { "type": "text", "max": 40 } },
+      { "key": "language", "label": "Language code", "type": "text", "max": 35, "default": "en" }
+    ] }
+  ]
+}

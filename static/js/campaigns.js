@@ -1,4 +1,5 @@
 import { api, handleSubmit, runAction, showMessage } from "./api.js";
+import { forgetDraft } from "./draft.js";
 import { setUpImport } from "./importer.js";
 import { clearTotp, setUpTotp, showTotpStep } from "./totp.js";
 
@@ -110,6 +111,7 @@ for (const button of document.querySelectorAll("[data-close]")) {
 $("#logout-button").addEventListener("click", () =>
   run(async () => {
     await api("POST", "/api/auth/logout");
+    forgetDraft(); // it can be full of secrets
     location.assign("/login");
   }),
 );

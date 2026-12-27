@@ -1,48 +1,148 @@
-/** The New Campaign wizard. Nothing is saved until the last step creates everything. */
+/** The New Campaign wizard. The draft stays in the browser until the last step creates
+ *  everything at once. */
 
-import { api, handleSubmit, isUnclear, showMessage } from "./api.js";
+import { api, handleSubmit, isUnclear, runAction, showMessage } from "./api.js";
+import { goToField, renderSections } from "./blueprintform.js";
+import {
+  checkDraft,
+  describeHidden,
+  describeIssues,
+  dropIssues,
+  setUpIssues,
+  showIssues,
+} from "./blueprintissues.js";
+import { exportDraft, setUpStart } from "./campaignstart.js";
+import { element, stats } from "./dom.js";
+import {
+  fetchFields,
+  forgetDraft,
+  getDraft,
+  hasChanged,
+  isHiddenName,
+  restoreDraft,
+  saveDraft,
+  setSpoilers,
+  showsSpoilers,
+} from "./draft.js";
 import "./help.js";
 import { hasParty, openParty, readParty, setUpParty } from "./partyform.js";
+import { fetchRules } from "./rules.js";
 import { guardLeaving, setUpSteps } from "./wizard.js";
-import { openPreview, readWorld, setUpPreview } from "./worldpreview.js";
+import { loadWorld, openPreview, readWorld, setUpPreview } from "./worldpreview.js";
 
 const $ = (selector) => document.querySelector(selector);
-const campaignForm = $("#campaign-form");
+const reviewForm = $("#review-form");
+const reviewError = $("#review-error");
+const reviewStatus = $("#review-status");
 const partyForm = $("#party-form");
 const partyError = $("#party-error");
-const ownRuleset = $("#own-ruleset");
+const spoilerBox = $("#show-spoilers");
+const matureBox = $("#confirm-mature");
 
-let campaign = null;
+const MATURE_RATINGS = ["nsfw", "explicit"]; // the same as in schemas/common.py
+
+let fields = null;
+let rules = null;
+let warnings = [];
 let world = null;
-let unsaved = false;
+let characters = [];
 let creating = false;
+let created = false;
 
 const show = setUpSteps((name) => {
+  if (name === "start") $("#start-continue").hidden = !getDraft();
   if (name === "world") openPreview();
 });
 
-// --- Campaign and tone ------------------------------------------------------
+// --- Review -----------------------------------------------------------------
+
+const inputs = reviewForm.elements;
 
 function showRuleset() {
-  const { ruleset, system_tag: tag } = campaignForm.elements;
-  const own = ruleset.value === "other";
-  ownRuleset.hidden = !own;
-  tag.disabled = !own;
+  const own = inputs.ruleset.value === "other";
+  $("#own-ruleset").hidden = !own;
   $("#ruleset-note").hidden = !own;
 }
 
-campaignForm.elements.ruleset.addEventListener("change", showRuleset);
+/** Show another draft in every step. */
+function openDraft() {
+  const draft = getDraft();
+  inputs.display_name.value = draft.metadata.title;
+  inputs.description.value = draft.premise;
+  const isOwn = draft.system_tag !== "dnd5e";
+  inputs.ruleset.value = isOwn ? "other" : "dnd5e";
+  inputs.system_tag.value = isOwn ? draft.system_tag : "";
+  inputs.content_rating.value = draft.content_rating;
+  matureBox.checked = false;
+  spoilerBox.checked = showsSpoilers();
+  showRuleset();
+  showMessage(reviewError, "");
+  showMessage(reviewStatus, "");
+  dropIssues();
+  renderSections(fields, rules);
+  loadWorld(draft.start);
+  show("review");
+}
 
-handleSubmit(campaignForm, $("#campaign-error"), async (values) => {
-  if (!values.display_name.trim()) throw new Error("Give the campaign a name.");
-  campaign = {
-    display_name: values.display_name,
-    description: values.description,
-    // The field for another ruleset is left out while it is disabled.
-    system_tag: values.system_tag ?? values.ruleset,
-    content_rating: values.content_rating,
-  };
+/** Let a field above the sections change the draft. */
+function connect(name, path, change) {
+  inputs[name].addEventListener("input", () => {
+    change(getDraft(), inputs[name].value);
+    dropIssues(path);
+    saveDraft();
+  });
+}
+
+connect("display_name", "metadata.title", (draft, value) => {
+  draft.metadata.title = value;
+});
+connect("description", "premise", (draft, value) => {
+  draft.premise = value;
+});
+connect("system_tag", "system_tag", (draft, value) => {
+  draft.system_tag = value;
+});
+connect("ruleset", "system_tag", (draft, value) => {
+  draft.system_tag = value === "other" ? inputs.system_tag.value : value;
+  showRuleset();
+});
+connect("content_rating", "content_rating", (draft, value) => {
+  draft.content_rating = value;
+  // The consent was to another rating.
+  matureBox.checked = false;
+});
+
+spoilerBox.addEventListener("change", () => {
+  setSpoilers(spoilerBox.checked);
+  renderSections(fields, rules);
+  showIssues();
+});
+
+// Enter in a field would otherwise leave the step.
+reviewForm.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && event.target.matches("input")) event.preventDefault();
+});
+
+handleSubmit(reviewForm, reviewError, async () => {
+  showMessage(reviewStatus, "");
+  const review = await checkDraft();
+  if (review.errors.length > 0) throw new Error("Correct the errors above to go on.");
+  warnings = review.warnings;
   show("world");
+});
+
+$("#check-draft").addEventListener("click", () =>
+  runAction(reviewError, async () => {
+    showMessage(reviewStatus, "");
+    const review = await checkDraft();
+    if (review.errors.length + review.warnings.length > 0) return;
+    showMessage(reviewStatus, "No problems found.");
+  }),
+);
+
+$("#export-draft").addEventListener("click", () => {
+  showMessage(reviewStatus, "");
+  runAction(reviewError, () => exportDraft(reviewStatus));
 });
 
 // --- World ------------------------------------------------------------------
@@ -50,22 +150,79 @@ handleSubmit(campaignForm, $("#campaign-error"), async (values) => {
 handleSubmit($("#world-form"), $("#world-error"), async () => {
   world = await readWorld();
   if (!world) return;
-  await openParty();
+  await openParty(getDraft());
   show("party");
 });
 
 // --- Party ------------------------------------------------------------------
 
-async function create(characters) {
+handleSubmit(partyForm, partyError, async () => {
+  characters = readParty();
+  openCreate();
+});
+
+// Enter would otherwise go on with a half-filled form.
+partyForm.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && event.target.matches("input")) event.preventDefault();
+});
+
+$("#party-later").addEventListener("click", () => {
+  if (hasParty() && !confirm("Go on without these characters?")) return;
+  showMessage(partyError, "");
+  characters = [];
+  openCreate();
+});
+
+// --- Create -----------------------------------------------------------------
+
+function openCreate() {
+  const draft = getDraft();
+  const rating = inputs.content_rating.selectedOptions[0].textContent;
+  const place = draft.start.location;
+  const rows = [
+    ["Name", draft.metadata.title],
+    ["Content rating", rating],
+    ["World map", world.world ? `Yes, from seed ${world.seed}` : "No"],
+    ["Party", characters.map((member) => member.name).join(", ") || "Added later"],
+  ];
+  if (place) rows.push(["Begins in", isHiddenName(place, ["locations"]) ? "Hidden" : place]);
+  $("#create-summary").replaceChildren(stats(rows, "summary"));
+
+  const { texts, hidden } = describeIssues(warnings);
+  $("#create-warnings").hidden = warnings.length === 0;
+  $("#create-warning-list").replaceChildren(
+    ...texts.map((text) => element("li", "warning", text)),
+  );
+  showMessage($("#create-hidden"), describeHidden(0, hidden));
+
+  const isMature = MATURE_RATINGS.includes(draft.content_rating);
+  $("#mature-field").hidden = !isMature;
+  matureBox.disabled = !isMature;
+  $("#mature-rating").textContent = rating;
+  show("create");
+}
+
+async function create() {
   if (creating) return;
   creating = true;
+  const draft = getDraft();
   try {
-    const made = await api("POST", "/api/campaigns", { ...campaign, ...world, characters });
-    unsaved = false;
+    const made = await api("POST", "/api/blueprints/apply", {
+      // With the seed of the preview, which the draft only has if the player typed it.
+      blueprint: { ...draft, start: { ...draft.start, ...world } },
+      characters,
+      confirm_mature: matureBox.checked && !matureBox.disabled,
+    });
+    created = true;
+    forgetDraft();
     // Still locked, so a second click cannot create another while the page changes.
     location.assign(`/play/${made.slug}`);
   } catch (error) {
     creating = false;
+    // Its message lists the problems, which may be secret.
+    if (error.code === "invalid_blueprint") {
+      throw new Error("The campaign has errors. Go back to Review and press Check.");
+    }
     if (!isUnclear(error)) throw error;
     throw new Error(
       `${error.message} The campaign may still have been created, so check the campaign list before you try again.`,
@@ -73,30 +230,24 @@ async function create(characters) {
   }
 }
 
-handleSubmit(partyForm, partyError, () => create(readParty()));
-
-// Enter would otherwise create the campaign from a half-filled form.
-partyForm.addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && event.target.matches("input")) event.preventDefault();
-});
-
-$("#party-later").addEventListener("click", async () => {
-  if (hasParty() && !confirm("Create the campaign without these characters?")) return;
-  showMessage(partyError, "");
-  try {
-    await create([]);
-  } catch (error) {
-    showMessage(partyError, error.message);
-  }
-});
+handleSubmit($("#create-form"), $("#create-error"), create);
 
 // --- Page -------------------------------------------------------------------
 
-document.addEventListener("input", () => {
-  unsaved = true;
-});
-guardLeaving(() => unsaved);
-setUpPreview();
+guardLeaving(() => !created && (hasChanged() || hasParty()));
+setUpIssues(goToField);
 setUpParty();
-showRuleset();
-show("campaign");
+setUpPreview((choices) => {
+  Object.assign(getDraft().start, choices);
+  saveDraft();
+});
+show("start");
+runAction($("#start-error"), async () => {
+  [fields, rules] = await Promise.all([fetchFields(), fetchRules()]);
+  if (restoreDraft()) {
+    openDraft();
+    const note = "This is your draft from earlier in this tab. Characters are not kept.";
+    showMessage(reviewStatus, note);
+  }
+  await setUpStart(openDraft);
+});

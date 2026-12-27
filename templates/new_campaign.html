@@ -10,40 +10,40 @@
 
 <main class="page stack">
   <ol class="steps" aria-label="Steps">
-    <li data-progress="campaign">Campaign</li>
+    <li data-progress="start">Start</li>
+    <li data-progress="review">Review</li>
     <li data-progress="world">World</li>
     <li data-progress="party">Party</li>
+    <li data-progress="create">Create</li>
   </ol>
 
-  <form id="campaign-form" class="card stack" data-step="campaign" autocomplete="off">
-    <h2 tabindex="-1">Campaign &amp; tone</h2>
-    <label>Name <input name="display_name" required maxlength="120"></label>
-    <div class="field">
-      <label for="description">Premise</label>
-      {% call help("premise", "Premise") %}What the story is about: the place, the mood and what is at stake. The Dungeon Master reads it every turn, so a few clear sentences work best. You can change it later under Edit.{% endcall %}
-      <textarea id="description" class="wide" name="description" rows="5" maxlength="2000" placeholder="A foggy harbor town where the lighthouse has gone dark, and nobody will say why."></textarea>
+  <section id="start-step" class="card stack" data-step="start">
+    <h2 tabindex="-1">Start</h2>
+    <p id="start-error" class="error" role="alert" hidden></p>
+    <div id="start-continue" class="actions" hidden><button class="primary" type="button" data-go="review">Continue with your draft</button></div>
+    <div class="stack">
+      <h3>Blank</h3>
+      <p>Only a name is needed. Write as much or as little of the rest as you like.</p>
+      <div class="actions"><button id="start-blank" type="button">Start blank</button></div>
     </div>
-    <div class="field">
-      <label>Ruleset
-        <select name="ruleset">
-          <option value="dnd5e">D&amp;D 5e</option>
-          <option value="other">Other</option>
-        </select>
-      </label>
-      {% call help("ruleset", "Ruleset") %}With D&amp;D 5e, the app calculates checks, hit points, spell slots and levels. For another ruleset, the Dungeon Master is only told its name, and character sheets still use 5e rules.{% endcall %}
+    <div class="stack">
+      <h3>Ready-made campaigns</h3>
+      <ul id="preset-list"></ul>
     </div>
-    <label id="own-ruleset" hidden>Short name of the ruleset
-      <input name="system_tag" required maxlength="32" pattern="[a-z0-9][a-z0-9_\-]*" title="Lowercase letters a to z, digits, - and _" placeholder="pathfinder2e" autocapitalize="none" spellcheck="false" disabled>
-    </label>
-    <div class="field">
-      <label>Content rating
-        <select name="content_rating">{% include "rating_options.html" %}</select>
-      </label>
-      {% call help("rating", "Content rating") %}How far the story and its pictures may go. General is PG-13. Sensitive allows dark themes and strong language. NSFW adds graphic violence and nudity, but sex fades to black. Explicit also allows sexual content between adults. Your provider's own rules still apply.{% endcall %}
+    <div class="stack">
+      <h3>Campaign file</h3>
+      <p>A .json file exported from this page. A .zip of a campaign that has been played is imported from the campaign list.</p>
+      <div class="actions"><button id="import-blueprint" type="button">Import .json</button></div>
+      <input id="blueprint-file" type="file" accept=".json,application/json" hidden>
     </div>
-    <p id="campaign-error" class="error" role="alert" hidden></p>
-    <div class="actions"><button class="primary">Next</button></div>
-  </form>
+    <div class="stack">
+      <h3>From a pitch</h3>
+      <label>Your idea <textarea rows="2" disabled placeholder="Not available yet"></textarea></label>
+      <p class="muted small">Later, the Dungeon Master will be able to draft a campaign from a few sentences.</p>
+    </div>
+  </section>
+
+{% include "new_campaign_review.html" %}
 
 {% include "new_campaign_world.html" %}
 
@@ -51,13 +51,41 @@
     <h2 tabindex="-1">Party</h2>
     <p class="muted small">Equipment, spells, appearance and other details can be added under Party in the game. Your character starts with 15 gp, in a purse the whole party shares.</p>
     <p id="ruleset-note" class="muted small" hidden>Sheets use D&amp;D 5e rules. For another ruleset, you may want to leave the characters out.</p>
+    <div class="stack" hidden><h3>Session zero</h3><p id="guide-session" class="entry-text"></p></div>
+    <div class="stack" hidden><h3>Advice for making characters</h3><p id="guide-characters" class="entry-text"></p></div>
     <div id="party-members" class="stack"></div>
     <div class="actions"><button id="add-companion" type="button">Add companion</button></div>
+    <fieldset id="party-ties" hidden>
+      <legend>Backstory ties</legend>
+      <p class="muted small">Each one you give away is added to that character's backstory.</p>
+      <div id="tie-list" class="stack"></div>
+    </fieldset>
     <p id="party-error" class="error" role="alert" hidden></p>
     <div class="actions">
-      <button class="primary">Create campaign</button>
+      <button class="primary">Next</button>
       <button id="party-later" type="button">Add characters later</button>
       <button type="button" data-go="world">Back</button>
+    </div>
+  </form>
+
+  <form id="create-form" class="card stack" data-step="create" autocomplete="off" hidden>
+    <h2 tabindex="-1">Create</h2>
+    <div id="create-summary"></div>
+    <div id="create-warnings" class="stack" hidden>
+      <h3>Warnings</h3>
+      <p class="muted small">These do not stop you from creating the campaign.</p>
+      <ul id="create-warning-list"></ul>
+      <p id="create-hidden" class="muted small" hidden></p>
+    </div>
+    <label id="mature-field" class="check" hidden>
+      <input id="confirm-mature" type="checkbox" required disabled>
+      <span>I am 18 or older, and want a campaign with the rating <strong id="mature-rating"></strong></span>
+    </label>
+    <p class="muted small">The campaign keeps a copy of everything you have written. Export the draft from the Review step if you want to use it again.</p>
+    <p id="create-error" class="error" role="alert" hidden></p>
+    <div class="actions">
+      <button class="primary">Create campaign</button>
+      <button type="button" data-go="party">Back</button>
     </div>
   </form>
 </main>
