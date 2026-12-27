@@ -269,6 +269,35 @@ wizard makes every campaign from one, also a blank one; see [Wizards](#wizards).
   A preset is sent whole, as it is meant to be edited.
 - `nsfw` and `explicit` need `confirm_mature`, as a file must not decide this.
 
+### Drafting
+
+`POST /api/blueprints/generate` lets the Dungeon Master's model write parts of a blueprint. It
+stores nothing: the draft is sent with the request, and only the sections asked for come back.
+
+| File | Responsibility |
+|---|---|
+| `draft_forms` | The fields that can be drafted, as shown to the LLM and as read from its reply |
+| `draft_prompt` | Builds the prompt |
+| `draft_reply` | Makes the reply valid and adds it to the blueprint |
+| `draft_service` | Checks the request, asks the LLM and returns the sections |
+
+- `generate` fills what is empty, `expand` also adds entries, and `regenerate` replaces. With
+  `entry`, such as `npcs.2`, only that entry is replaced. It keeps its name and whether it is
+  known, as other parts refer to it.
+- Lines, veils, the rating, the ruleset, house rules, limits and the seed are the player's own
+  choices, so they are never drafted. Nor is what is not used in play yet.
+  **Consequence:** a field that comes into use has to be added to `draft_forms.FORMS`.
+  `tests/test_draft_forms.py` compares it with the schema and the marks in the wizard.
+- The author's text is never cut, but the LLM's is shortened after a sentence or a word. An
+  entry that cannot be read, or would keep a campaign from being made, is left out by itself.
+- Boundaries, the rating and `CONTENT_LIMITS` are never cut. If they do not fit the context, the
+  request is refused before anything is billed.
+- `nsfw` and `explicit` need `confirm_mature` here too.
+- A reply that was cut off is thrown away. **Consequence:** neither logs nor errors may repeat
+  any of a draft, as it is full of secrets.
+
+### In the prompts
+
 `bible_brief` chooses what the prompts get:
 
 | Layer | Contents | Where |
@@ -543,6 +572,7 @@ wizard makes every campaign from one, also a blank one; see [Wizards](#wizards).
 | `blueprintfields.json` | Labels, limits, references and marks of every field |
 | `blueprintform.js` | Makes the sections of the Review step from that table |
 | `blueprintissues.js` | Checks the draft and shows errors and warnings by field |
+| `draftai.js` | Lets the LLM write the draft or parts of it, with Cancel and Undo |
 | `worldpreview.js` | Its choice of terrain and seed, with the preview |
 | `partyform.js` | Its character forms, limits and backstory ties |
 | `wizard.js` | Moves between steps, and asks before unsaved input is lost |
@@ -567,6 +597,14 @@ wizard makes every campaign from one, also a blank one; see [Wizards](#wizards).
   empty or used twice they keep the old one, so that two entries are never mixed up.
 - With spoilers off, secret fields, unknown entries and issues about them are left out, and only
   counted. Text that is too long is shown as an error, never cut with `maxlength`.
+- A whole campaign is drafted from the pitch with two requests: `WORLD` and then `CAST` in
+  `draftai.js`. If the second fails, the first is kept, and **Draft empty sections** goes on.
+- While the LLM writes, the steps are `inert`, so an answer never replaces a newer edit. Cancel
+  only stops waiting: the server finishes the request, which may be billed.
+- New entries by the LLM are not the player's own, so hidden ones are only counted while spoilers
+  are off. A campaign from a pitch starts with them off, like a preset.
+- Undo takes back the latest drafting, and asks first if the player has edited since. It is only
+  kept in memory, so not after a reload.
 - A draft can be exported once it follows the format, also with errors from `blueprint_check`.
 - Only a seed typed by the player is kept in the draft. The last step sends the previewed one.
 - Species limits are advice. Class limits and names shared with NPCs are also checked by the
@@ -709,8 +747,9 @@ are not retried, because the answer may already have been billed.
 - `llm_ready` says that everything needed to play a turn is saved, by the same check that
   playing a turn makes. Only `test-llm` shows whether it works: it sends the saved model a
   short chat request, as listing models can succeed without a valid key.
-- `custom_json_mode` sends `response_format` to the custom provider too, for turns, plans and
-  the test. It is off by default, as some servers reject it. OpenRouter always gets it.
+- `custom_json_mode` sends `response_format` to the custom provider too, for turns, plans,
+  campaign drafts and the test. It is off by default, as some servers reject it. OpenRouter
+  always gets it.
 - Provider error text is never passed on, as it may repeat the request.
 - `/v1` is added to the custom provider's address if it has no path. Image servers keep
   theirs as it is.
@@ -776,6 +815,7 @@ Errors look like `{"error": {"code": "...", "message": "..."}}`. Everything unde
 | `GET`, `POST /api/campaigns` | List; create with its world and party, or not at all |
 | `GET /api/blueprints`, `/api/blueprints/{id}` | List the presets; read a whole one |
 | `POST /api/blueprints/validate` | Check a blueprint and fill in its defaults |
+| `POST /api/blueprints/generate` | Let the LLM write sections of a blueprint; waits for the answer |
 | `POST /api/blueprints/apply` | Make a campaign from a blueprint and a party, or not at all |
 | `GET /api/world-preview` | The land around the start of a world, by `terrain` and `seed` |
 | `GET`, `PATCH`, `DELETE /api/campaigns/{slug}` | Read, edit, move to trash |

@@ -34,7 +34,7 @@
         <div class="stack">
           <p class="muted small">Empty means the server's default, and nothing is sent. Temperature is 0 to 2, and higher is more varied. Top P is 0.01 to 1, and lower is more predictable.</p>
           <p class="muted small">Max tokens, 64 to 200000, is the real limit for a reply, while the context size above only keeps room for one. Set too low, turns are cut off, and plans and summaries are thrown away and tried again later, which may cost money. Models that reason first may spend it on that.</p>
-          {% for use, title in {"turn": "Turns", "plan": "Secret plan", "summary": "Story summary", "image_prompt": "Image prompts"}.items() %}
+          {% for use, title in {"turn": "Turns", "plan": "Secret plan", "summary": "Story summary", "draft": "Campaign drafts", "image_prompt": "Image prompts"}.items() %}
           <fieldset>
             <legend>{{ title }}</legend>
             <div class="field-grid">

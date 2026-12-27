@@ -151,7 +151,7 @@ def test_the_page_edits_what_the_table_leaves_out(client, table):
     assert all(f'data-path="{path}"' in html for path in top)
     # Text that is too long is refused with a message, never cut by the browser.
     assert "maxlength=" not in html.split('id="review-form"')[1].split("</form>")[0]
-    script = client.get("/static/js/newcampaign.js").text
+    script = client.get("/static/js/draft.js").text
     ratings = json.loads(script.split("MATURE_RATINGS = ")[1].split(";")[0])
     assert set(ratings) == MATURE_RATINGS
 

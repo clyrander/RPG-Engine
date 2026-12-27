@@ -100,7 +100,7 @@ work without the field.
 | `prompt_translator_model` | empty | Up to 200 characters | Empty uses the Dungeon Master's provider and model |
 | `prompt_translator_instructions` | built-in text | Up to 4,000 characters | How scenes become image prompts. Empty restores the default |
 
-The Dungeon Master's model also writes the summaries and the secret plan.
+The Dungeon Master's model also writes the summaries, the secret plan and campaign drafts.
 
 ### Correcting mistakes
 
@@ -137,9 +137,10 @@ correct_replies in <campaign>: reason=story_mismatch outcome=corrected seconds=4
 ### Generation settings
 
 Each use of a language model can have its own settings, under **Settings → Dungeon Master →
-Generation settings**. The field names start with the use: `turn`, `plan`, `summary` or
-`image_prompt`, as in `turn_temperature`. `image_prompt` applies to the prompt translator,
-for scenes and portraits, whichever model it uses.
+Generation settings**. The field names start with the use: `turn`, `plan`, `summary`, `draft` or
+`image_prompt`, as in `turn_temperature`. `draft` applies to campaigns drafted in the New Campaign
+wizard, which need the longest replies. `image_prompt` applies to the prompt translator, for
+scenes and portraits, whichever model it uses.
 
 | Field | Default | Options |
 |---|---|---|

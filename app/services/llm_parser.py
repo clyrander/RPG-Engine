@@ -86,6 +86,17 @@ def parse_plan(raw: str) -> StoryPlan:
     raise LlmError("The plan could not be read")
 
 
+def parse_draft(raw: str) -> dict[str, Any]:
+    """Read parts of a blueprint, not yet checked. Errors never repeat any of it."""
+    text = raw.rpartition("</think>")[2]
+    # Its own key, as names such as factions are also found deeper inside. A part of a broken
+    # reply could otherwise be taken for the whole.
+    for value, _ in _find_objects(text, "draft"):
+        if isinstance(value["draft"], dict):
+            return value["draft"]
+    raise LlmError("The draft could not be read. Try again, or use another model")
+
+
 def _problems(exc: ValidationError) -> list[str]:
     """Where the state changes are invalid and why, without repeating the values."""
     errors = exc.errors(include_url=False, include_context=False, include_input=False)

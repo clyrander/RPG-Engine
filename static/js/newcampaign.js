@@ -14,6 +14,13 @@ import {
 import { exportDraft, setUpStart } from "./campaignstart.js";
 import { element, stats } from "./dom.js";
 import {
+  followStep,
+  setUpDrafting,
+  showPitch,
+  withdrawConsent,
+} from "./draftai.js";
+import {
+  MATURE_RATINGS,
   fetchFields,
   forgetDraft,
   getDraft,
@@ -39,8 +46,6 @@ const partyError = $("#party-error");
 const spoilerBox = $("#show-spoilers");
 const matureBox = $("#confirm-mature");
 
-const MATURE_RATINGS = ["nsfw", "explicit"]; // the same as in schemas/common.py
-
 let fields = null;
 let rules = null;
 let warnings = [];
@@ -52,6 +57,7 @@ let created = false;
 const show = setUpSteps((name) => {
   if (name === "start") $("#start-continue").hidden = !getDraft();
   if (name === "world") openPreview();
+  followStep(name);
 });
 
 // --- Review -----------------------------------------------------------------
@@ -64,8 +70,8 @@ function showRuleset() {
   $("#ruleset-note").hidden = !own;
 }
 
-/** Show another draft in every step. */
-function openDraft() {
+/** Fill in the fields above the sections. */
+function showTop() {
   const draft = getDraft();
   inputs.display_name.value = draft.metadata.title;
   inputs.description.value = draft.premise;
@@ -73,15 +79,33 @@ function openDraft() {
   inputs.ruleset.value = isOwn ? "other" : "dnd5e";
   inputs.system_tag.value = isOwn ? draft.system_tag : "";
   inputs.content_rating.value = draft.content_rating;
-  matureBox.checked = false;
   spoilerBox.checked = showsSpoilers();
   showRuleset();
+}
+
+/** Show another draft in every step. */
+function openDraft() {
+  showTop();
+  showPitch();
+  matureBox.checked = false;
   showMessage(reviewError, "");
   showMessage(reviewStatus, "");
   dropIssues();
   renderSections(fields, rules);
-  loadWorld(draft.start);
+  loadWorld(getDraft().start);
   show("review");
+}
+
+/** Show what the LLM has changed, or an undo of it. path is the part, if it was only one. */
+function showDrafted(path = null) {
+  showTop();
+  showMessage(reviewError, "");
+  showMessage(reviewStatus, "");
+  dropIssues();
+  renderSections(fields, rules);
+  // Another part does not change the world, whose preview the player may have liked.
+  if (path === null || path === "start") loadWorld(getDraft().start);
+  if (path !== null) goToField(path);
 }
 
 /** Let a field above the sections change the draft. */
@@ -110,6 +134,7 @@ connect("content_rating", "content_rating", (draft, value) => {
   draft.content_rating = value;
   // The consent was to another rating.
   matureBox.checked = false;
+  withdrawConsent();
 });
 
 spoilerBox.addEventListener("change", () => {
@@ -244,10 +269,16 @@ setUpPreview((choices) => {
 show("start");
 runAction($("#start-error"), async () => {
   [fields, rules] = await Promise.all([fetchFields(), fetchRules()]);
-  if (restoreDraft()) {
+  const isRestored = restoreDraft();
+  setUpDrafting(fields, { opened: openDraft, changed: showDrafted });
+  if (isRestored) {
     openDraft();
     const note = "This is your draft from earlier in this tab. Characters are not kept.";
     showMessage(reviewStatus, note);
   }
-  await setUpStart(openDraft);
+  await setUpStart(() => {
+    withdrawConsent();
+    openDraft();
+  });
+  $("#llm-warning").hidden = (await api("GET", "/api/settings")).llm_ready;
 });

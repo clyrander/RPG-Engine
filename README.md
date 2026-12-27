@@ -21,6 +21,8 @@ up to v1.1.3a; they are older, despite the higher numbers.
   quick-fill for characters. Tap **?** for help with a field
 - Start a campaign blank, from a ready-made one or from a `.json` file, and write as much of its
   places, people, factions and plot as you like. Secrets stay hidden until you ask for them
+- Or write a few sentences and let your model draft the campaign. It can also fill in, expand or
+  rewrite single parts, without touching the rest
 - Chat with separate bubbles for the Dungeon Master, each character and dice checks
 - D&D 5e character sheets for levels 1 to 20, with level-ups by XP or milestone
 - Checks, damage, healing, spell slots and XP calculated by the app, not the LLM
@@ -97,14 +99,17 @@ cp .env.example .env
    under **Security** or **Settings**.
 2. Choose the provider and model for the Dungeon Master, and press **Test connection**.
    OpenRouter also needs an API key.
-3. Press **Create your first campaign**, or import one. The campaign wizard has three steps:
-   - **Campaign:** the premise is what the Dungeon Master works from. The **content
+3. Press **Create your first campaign**, or import one. The campaign wizard has five steps:
+   - **Start:** begin blank, from a ready-made campaign, from a file or from an idea of your own
+     that your model turns into a draft. A draft takes two requests, which may cost money.
+   - **Review:** the premise is what the Dungeon Master works from. The **content
      rating** is General unless you change it here or later under **Edit**. Your provider and
      model may still refuse scenes that the rating allows.
    - **World:** choose where the story starts and reroll the map until you like it, or play
      without one. Realms and places get made-up names, which you can change under **Map**.
    - **Party:** add your character and any companions, or leave them for later. Without
      character sheets, the Dungeon Master handles modifiers and damage itself.
+   - **Create:** look everything over. Nothing is saved before this.
 
 Campaigns from before the map have it off until you create a world under **Map**.
 

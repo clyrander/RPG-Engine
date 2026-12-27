@@ -83,7 +83,7 @@ ApiKey = Annotated[
 ContextTokens = Annotated[int, Field(ge=2_048, le=10_000_000)]
 
 # What the LLM is asked for. Each use can have generation settings of its own.
-GenerationUse = Literal["turn", "plan", "summary", "image_prompt"]
+GenerationUse = Literal["turn", "plan", "summary", "draft", "image_prompt"]
 # Strict, so that true and "1" are not taken for numbers.
 Temperature = Annotated[float, Field(strict=True, ge=0, le=2, allow_inf_nan=False)]
 TopP = Annotated[float, Field(strict=True, ge=0.01, le=1, allow_inf_nan=False)]
@@ -111,6 +111,9 @@ class SettingsUpdate(StrictModel):
     summary_temperature: Temperature | None = None
     summary_top_p: TopP | None = None
     summary_max_tokens: MaxTokens | None = None
+    draft_temperature: Temperature | None = None
+    draft_top_p: TopP | None = None
+    draft_max_tokens: MaxTokens | None = None
     image_prompt_temperature: Temperature | None = None
     image_prompt_top_p: TopP | None = None
     image_prompt_max_tokens: MaxTokens | None = None
@@ -159,6 +162,9 @@ class SettingsOut(BaseModel):
     summary_temperature: float | None
     summary_top_p: float | None
     summary_max_tokens: int | None
+    draft_temperature: float | None
+    draft_top_p: float | None
+    draft_max_tokens: int | None
     image_prompt_temperature: float | None
     image_prompt_top_p: float | None
     image_prompt_max_tokens: int | None

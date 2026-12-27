@@ -17,6 +17,16 @@
     <li data-progress="create">Create</li>
   </ol>
 
+  {# Outside the steps, which are locked while the LLM writes. #}
+  <div id="draft-panel" class="notice draft-panel stack" hidden>
+    <p id="draft-message" role="status"></p>
+    <div class="actions">
+      <button id="draft-cancel" type="button">Cancel</button>
+      <button id="draft-undo" type="button">Undo</button>
+      <button id="draft-close" type="button">Close</button>
+    </div>
+  </div>
+
   <section id="start-step" class="card stack" data-step="start">
     <h2 tabindex="-1">Start</h2>
     <p id="start-error" class="error" role="alert" hidden></p>
@@ -38,8 +48,13 @@
     </div>
     <div class="stack">
       <h3>From a pitch</h3>
-      <label>Your idea <textarea rows="2" disabled placeholder="Not available yet"></textarea></label>
-      <p class="muted small">Later, the Dungeon Master will be able to draft a campaign from a few sentences.</p>
+      {% include "llm_warning.html" %}
+      <label>Your idea <textarea id="pitch" rows="3" placeholder="A desert caravan that trades in memories, and somebody is stealing them."></textarea></label>
+      <label>Content rating
+        <select id="pitch-rating">{% include "rating_options.html" %}</select>
+      </label>
+      <p class="muted small">The Dungeon Master's model drafts the setting, factions, people and story with two requests, which may cost money. You can change everything afterwards.</p>
+      <div class="actions"><button id="draft-campaign" type="button">Draft campaign</button></div>
     </div>
   </section>
 

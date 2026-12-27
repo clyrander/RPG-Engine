@@ -13,7 +13,7 @@ from app.db.global_db import read_settings
 from app.services import memory_service, settings_service
 
 API = "/api/settings"
-USES = ("turn", "plan", "summary", "image_prompt")
+USES = ("turn", "plan", "summary", "draft", "image_prompt")
 OPTIONS = ("temperature", "top_p", "max_tokens")
 NAMES = [f"{use}_{option}" for use in USES for option in OPTIONS]
 PNG = b"\x89PNG\r\n\x1a\n" + b"pixels"
@@ -42,6 +42,8 @@ def play_all(game, image_server, monkeypatch):
             use, reply = "plan", "no plan"
         elif system.startswith("You are the Dungeon Master"):
             use, reply = "turn", '{"messages": [{"text": "Fog."}]}'
+        elif system.startswith("You help the author"):
+            use, reply = "draft", '{"draft": {"premise": "Fog"}}'
         elif system.startswith("You keep the memory"):
             use, reply = "summary", "They met Mira."
         else:
@@ -55,6 +57,10 @@ def play_all(game, image_server, monkeypatch):
         for number in (1, 2):
             assert game.play(f"turn-{number:04}").status_code == 200
         response = game.client.post(f"{game.url}/turn-0002/image")
+        assert response.status_code == 200, response.text
+        head = {"format": "rpg-engine-campaign", "schema_version": 1}
+        body = {"blueprint": head, "sections": ["premise"]}
+        response = game.client.post("/api/blueprints/generate", json=body)
         assert response.status_code == 200, response.text
         assert set(sent) == set(USES)
         return sent

@@ -14,6 +14,7 @@
         {% call help("premise", "Premise") %}What the story is about: the place, the mood and what is at stake. The Dungeon Master reads it every turn, so a few clear sentences work best. You can change it later under Edit.{% endcall %}
         <textarea id="description" class="wide" name="description" rows="5" placeholder="A foggy harbor town where the lighthouse has gone dark, and nobody will say why."></textarea>
       </div>
+      <div id="premise-tools"></div>
       <div class="issues"></div>
     </div>
     <div class="field">
@@ -45,6 +46,8 @@
       <h3>Everything else (optional)</h3>
       <label class="check"><input id="show-spoilers" type="checkbox"> Show spoilers</label>
       <p class="muted small">Off, the plot, the secrets and whatever the players do not know yet stay out of sight, so you can play a campaign that somebody else wrote.</p>
+      <p class="muted small">The Dungeon Master's model can write the parts for you. Generate fills an empty part, Expand adds to it and Regenerate replaces it. Each use is a request that may cost money.</p>
+      <div class="actions"><button id="draft-rest" type="button">Draft empty sections</button></div>
     </div>
     <div id="draft-sections" class="stack"></div>
     <datalist id="draft-suggestions"></datalist>

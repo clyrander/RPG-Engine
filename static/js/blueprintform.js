@@ -6,6 +6,7 @@ import { actions, button, element } from "./dom.js";
 import {
   claim,
   getDraft,
+  isBlank,
   isHidden,
   isHiddenName,
   namesIn,
@@ -15,11 +16,38 @@ import {
   settleNames,
   showsSpoilers,
 } from "./draft.js";
+import { draftPart } from "./draftai.js";
 
 const $ = (selector) => document.querySelector(selector);
 const form = $("#review-form");
 const sections = $("#draft-sections");
 const suggestions = $("#draft-suggestions");
+
+// What the LLM can draft: whole sections, and single entries of these lists.
+const SECTIONS = [
+  "metadata",
+  "premise",
+  "tone",
+  "setting",
+  "locations",
+  "factions",
+  "start",
+  "faction_relations",
+  "npcs",
+  "story",
+  "players",
+];
+const ENTRY_LISTS = [
+  "setting.history",
+  "locations",
+  "factions",
+  "faction_relations",
+  "npcs",
+  "story.acts",
+  "story.clocks",
+  "story.side_quests",
+  "players.backstory_ties",
+];
 
 let rules = null;
 const opened = new WeakSet(); // the parts of the draft that are unfolded
@@ -46,6 +74,23 @@ function settle() {
 }
 
 const unusedMark = () => element("span", "badge badge-quiet", "saved, not yet used in play");
+
+/** The buttons that let the LLM write a section, by whether it has anything yet. */
+function draftTools(field, holder) {
+  const { key, label } = field;
+  const tool = (text, mode) => button(text, `${text}: ${label}`, () => draftPart(key, mode));
+  const blank = [tool("Generate", "generate")];
+  const written = [tool("Expand", "expand"), tool("Regenerate", "regenerate")];
+  // A single text has nothing to add to.
+  if (field.type === "area") written.shift();
+  const row = actions(...blank, ...written);
+  keepInSync(row, () => {
+    const isEmpty = isBlank(field, holder[key]);
+    for (const node of blank) node.hidden = !isEmpty;
+    for (const node of written) node.hidden = isEmpty;
+  });
+  return row;
+}
 
 // --- Single fields ----------------------------------------------------------
 
@@ -155,8 +200,8 @@ function makeClasses(field, holder, key, path) {
 // --- Sections ---------------------------------------------------------------
 
 /** A folded section for a group, list or entry. title() gives its heading, and fill(body)
- *  makes what is in it. */
-function makeSection({ value, path, title, unused, fill }) {
+ *  makes what is in it, after any buttons from tools(). */
+function makeSection({ value, path, title, unused, tools, fill }) {
   const node = element("details", "draft-part");
   node.dataset.path = path;
   const summary = element("summary", "");
@@ -171,6 +216,7 @@ function makeSection({ value, path, title, unused, fill }) {
   node.append(summary, body);
   fills.set(node, () => {
     fills.delete(node);
+    if (tools) body.append(tools());
     fill(body);
     paintIssues(node);
   });
@@ -205,6 +251,7 @@ function makeGroup(field, holder, key, path) {
     node.replaceWith(next);
     dropIssues();
     saveDraft();
+    syncAll();
     return next;
   };
   if (value === null) {
@@ -228,6 +275,7 @@ function makeGroup(field, holder, key, path) {
     path,
     title: () => field.label,
     unused: field.unused,
+    tools: SECTIONS.includes(path) ? () => draftTools(field, holder) : null,
     fill(body) {
       if (field.hint) body.append(element("p", "muted small", field.hint));
       fillGroup(field, value, path, body);
@@ -255,7 +303,7 @@ function titleOf(field, entry, index) {
 }
 
 /** The buttons that move or remove an entry. */
-function entryTools(entries, index, name, needsConsent, redraw) {
+function entryTools(entries, index, path, name, needsConsent, redraw) {
   const visible = visibleIn(entries);
   const place = visible.indexOf(index);
   // Past any hidden entries, or it would look as if nothing happened.
@@ -272,6 +320,10 @@ function entryTools(entries, index, name, needsConsent, redraw) {
   const [before, after] = [visible[place - 1], visible[place + 1]];
   if (before !== undefined) row.append(button("Up", `Move ${name()} up`, move(before)));
   if (after !== undefined) row.append(button("Down", `Move ${name()} down`, move(after)));
+  if (ENTRY_LISTS.includes(path.slice(0, path.lastIndexOf(".")))) {
+    const again = () => draftPart(path, "regenerate", name());
+    row.append(button("Regenerate", `Regenerate ${name()}`, again));
+  }
   row.append(button("Remove", `Remove ${name()}`, remove, "danger"));
   return row;
 }
@@ -282,7 +334,7 @@ function makeEntry(field, entries, index, path, redraw) {
     const part = makePart({ ...field.of, label: name() }, entries, index, path);
     if (field.exactly) return part;
     const row = element("div", "draft-row");
-    row.append(part, entryTools(entries, index, name, false, redraw));
+    row.append(part, entryTools(entries, index, path, name, false, redraw));
     return row;
   }
   const entry = entries[index];
@@ -293,7 +345,7 @@ function makeEntry(field, entries, index, path, redraw) {
     title: name,
     fill(body) {
       fillGroup(field.of, entry, path, body);
-      body.append(entryTools(entries, index, name, true, redraw));
+      body.append(entryTools(entries, index, path, name, true, redraw));
     },
   });
   node.addEventListener("input", () => {
@@ -340,7 +392,8 @@ function makeList(field, holder, key, path) {
   };
   const count = () => (entries.length && !field.exactly ? ` (${entries.length})` : "");
   const title = () => `${field.label}${count()}`;
-  return makeSection({ value: entries, path, title, unused: field.unused, fill });
+  const tools = SECTIONS.includes(path) ? () => draftTools(field, holder) : null;
+  return makeSection({ value: entries, path, title, unused: field.unused, tools, fill });
 }
 
 function makePart(field, holder, key, path) {
@@ -359,8 +412,17 @@ export function renderSections(fields, tables) {
   sections.replaceChildren(
     ...shown.map((field) => makePart(field, getDraft(), field.key, field.key)),
   );
+  const premise = fields.fields.find((field) => field.key === "premise");
+  $("#premise-tools").replaceChildren(draftTools(premise, getDraft()));
   paintIssues(form);
 }
+
+/** Show the buttons that fit what has been written. */
+form.addEventListener("input", ({ target }) => {
+  const row = target.closest("#draft-sections > details, [data-path=premise]");
+  const tools = row?.querySelector(":scope > .draft-body > .actions, #premise-tools > .actions");
+  if (tools) syncs.get(tools)?.();
+});
 
 /** Unfold the way to a field and move to it. */
 export function goToField(path) {

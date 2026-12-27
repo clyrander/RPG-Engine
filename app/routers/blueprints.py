@@ -4,9 +4,16 @@ from fastapi import APIRouter, Depends, Request
 
 from app.dependencies import GlobalConn, SettingsDep, require_session
 from app.routers.campaigns import to_response
-from app.schemas.blueprint import Blueprint, BlueprintApply, BlueprintReview, PresetOut
+from app.schemas.blueprint import (
+    Blueprint,
+    BlueprintApply,
+    BlueprintReview,
+    DraftOut,
+    DraftRequest,
+    PresetOut,
+)
 from app.schemas.campaigns import CampaignOut
-from app.services import blueprint_service
+from app.services import blueprint_service, draft_service
 
 router = APIRouter(
     prefix="/api/blueprints", tags=["blueprints"], dependencies=[Depends(require_session)]
@@ -29,6 +36,12 @@ def get_preset(preset_id: str) -> Blueprint:
 def validate_blueprint(body: Blueprint) -> BlueprintReview:
     """Check a file and fill in its defaults. Nothing is stored."""
     return blueprint_service.review(body)
+
+
+@router.post("/generate")
+def generate_sections(body: DraftRequest, conn: GlobalConn) -> DraftOut:
+    """Let the LLM write parts of a blueprint, and wait for it. Nothing is stored."""
+    return draft_service.generate(conn, body)
 
 
 @router.post("/apply", status_code=201)

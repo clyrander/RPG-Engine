@@ -15,7 +15,8 @@ const file = $("#blueprint-file");
 const MAX_PROBLEMS = 5;
 let busy = false;
 
-const mayReplace = () =>
+/** Whether a new draft may take the place of this one. */
+export const mayReplace = () =>
   !hasChanged() || confirm("Replace the draft you are working on? Export it first to keep it.");
 
 /** Start from what fetchBlueprint gives, unless something else is on its way. */

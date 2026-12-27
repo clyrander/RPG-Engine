@@ -387,3 +387,75 @@ class BlueprintApply(StrictModel):
     )
     # The player's own word that they are an adult and want this. A file cannot give it.
     confirm_mature: bool = False
+
+
+# --- Drafting with the LLM ---------------------------------------------------
+
+# In the order they are written, as the later ones build on the earlier.
+Section = Literal[
+    "metadata",
+    "premise",
+    "tone",
+    "setting",
+    "locations",
+    "factions",
+    "start",
+    "faction_relations",
+    "npcs",
+    "story",
+    "players",
+]
+# The lists where one entry can be written again by itself.
+ENTRY_LISTS = (
+    "setting.history",
+    "locations",
+    "factions",
+    "faction_relations",
+    "npcs",
+    "story.acts",
+    "story.clocks",
+    "story.side_quests",
+    "players.backstory_ties",
+)
+EntryPath = Annotated[
+    str,
+    StringConstraints(
+        pattern=rf"^({'|'.join(name.replace('.', '[.]') for name in ENTRY_LISTS)})[.][0-9]{{1,3}}$"
+    ),
+]
+
+
+class DraftMetadata(Metadata):
+    title: Short = ""
+
+
+class DraftBlueprint(Blueprint):
+    """One that may not have a name yet, as the name can be drafted too."""
+
+    metadata: DraftMetadata = Field(default_factory=DraftMetadata)
+
+
+class DraftRequest(StrictModel):
+    # The player's idea in their own words.
+    pitch: LongProse = ""
+    blueprint: DraftBlueprint
+    sections: Annotated[list[Section], Field(min_length=1, max_length=11)]
+    # generate fills empty sections, expand adds to them and regenerate replaces them.
+    mode: Literal["generate", "expand", "regenerate"] = "generate"
+    # Such as npcs.2, to replace only that.
+    entry: EntryPath | None = None
+    confirm_mature: bool = False
+
+    @model_validator(mode="after")
+    def _has_one_target(self) -> DraftRequest:
+        if len(set(self.sections)) < len(self.sections):
+            raise ValueError("Each section can only be listed once")
+        if self.entry is not None:
+            if self.mode != "regenerate" or self.sections != [self.entry.partition(".")[0]]:
+                raise ValueError("An entry can only be regenerated, in its own section")
+        return self
+
+
+class DraftOut(BaseModel):
+    # The whole new value of each section that was written, and nothing about the others.
+    sections: dict[Section, Any]

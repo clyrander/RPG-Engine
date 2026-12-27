@@ -168,6 +168,8 @@ h2[tabindex]:focus { outline: none; } /* focused by the script, so that it is re
 .draft-part { min-width: 0; padding: 0 .75rem; border: 1px solid var(--border); border-radius: .35rem; }
 .draft-part > summary { min-height: 2.75rem; padding: .6rem 0; overflow-wrap: anywhere; }
 .draft-body { padding-bottom: .75rem; }
+/* Stays in view, as the section being drafted can be far down. */
+.draft-panel { position: sticky; top: .5rem; z-index: 2; box-shadow: var(--shadow); }
 .draft-title { font-weight: 600; }
 .draft-field, .draft-row { display: grid; gap: .35rem; min-width: 0; }
 .issue-count, .warning { color: var(--brass); }

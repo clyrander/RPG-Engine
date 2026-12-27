@@ -89,12 +89,28 @@ Delete `cookies.txt` afterwards, as it gives access to the account.
 | `GET /api/blueprints` | List the presets |
 | `GET /api/blueprints/{preset_id}` | A whole preset, secrets included |
 | `POST /api/blueprints/validate` | Check a blueprint; returns it with defaults, `errors` and `warnings` |
+| `POST /api/blueprints/generate` | Let the LLM write `sections`. Waits for the answer |
 | `POST /api/blueprints/apply` | Make a campaign: `blueprint`, `characters`, `confirm_mature` |
 
 A blueprint is at most 512 KB. One that does not follow the format gets `422 validation_error`.
 Otherwise `validate` answers `200`, and `errors` lists what keeps it from being applied. `apply`
 then answers `422 invalid_blueprint`. With the rating `nsfw` or `explicit` and without
-`confirm_mature`, it answers `409 mature_not_confirmed`.
+`confirm_mature`, both `apply` and `generate` answer `409 mature_not_confirmed`.
+
+`generate` takes these fields and stores nothing:
+
+| Field | Meaning |
+|---|---|
+| `pitch` | The idea in the player's own words, up to 4,000 characters |
+| `blueprint` | The draft so far. Here its title may be missing |
+| `sections` | What to write: `metadata`, `premise`, `tone`, `setting`, `locations`, `factions`, `start`, `faction_relations`, `npcs`, `story`, `players` |
+| `mode` | `generate` fills what is empty, `expand` also adds entries, `regenerate` replaces |
+| `entry` | With `regenerate`, only this entry of the section, such as `npcs.2` or `story.acts.0` |
+| `confirm_mature` | Needed for the ratings `nsfw` and `explicit` |
+
+The answer is `{"sections": {...}}` with the whole new value of each section that changed. A reply
+that is cut off or cannot be read gives `502 llm_error`. With nothing empty to fill in, or a
+context that is too small, the answer is `409 conflict` and the LLM is not asked.
 
 ### Playing
 
