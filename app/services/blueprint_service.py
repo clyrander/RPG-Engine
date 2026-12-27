@@ -142,5 +142,6 @@ def apply(conn: sqlite3.Connection, settings: Settings, body: BlueprintApply) ->
         start_terrain=blueprint.start.terrain,
         seed=blueprint.start.seed,
         characters=[character.model_dump() for character in body.characters],
+        blueprint=blueprint,
         prepare=lambda db: _unpack(db, blueprint),
     )

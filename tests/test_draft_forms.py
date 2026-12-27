@@ -25,6 +25,8 @@ OWN = {
     "start.seed",
     "style_profile",
 }
+# Used in play, but not drafted until the wizard can show where the places end up.
+LATER = {"locations.map"}
 
 
 def left_out(form, schema, path=()):
@@ -45,7 +47,7 @@ def left_out(form, schema, path=()):
 
 
 def test_every_field_is_drafted_or_left_out_on_purpose():
-    assert set(left_out(FORMS, SCHEMA)) == OWN | UNUSED
+    assert set(left_out(FORMS, SCHEMA)) == OWN | UNUSED | LATER
     assert tuple(FORMS) == get_args(Section)
 
 

@@ -14,6 +14,7 @@ from collections.abc import Collection, Iterable
 from typing import Any
 
 from app.errors import Conflict, Forbidden, NotFound
+from app.schemas.blueprint import Blueprint
 from app.schemas.world import (
     MAX_VIEW_RADIUS,
     Attitude,
@@ -36,12 +37,15 @@ from app.schemas.world import (
     WorldOut,
     WorldPreview,
 )
-from app.services import relationship_service
+from app.schemas.world_layout import Layout
+from app.services import relationship_service, world_layout
 from app.services import world_generator as generator
 from app.services.hexgrid import Hex, direction_to, distance, in_bounds, in_range, neighbours
 from app.services.names import name_key
-from app.services.world_atlas import Atlas
+from app.services.world_atlas import ANCHORED_VERSION, AnchoredAtlas, Atlas
 
+# In campaign_meta. It never changes during play, so it is not in the snapshots.
+LAYOUT_KEY = "world_layout"
 DAY = 24 * 60
 # The first day begins in the morning.
 START_MINUTES = 8 * 60
@@ -68,10 +72,25 @@ def read_active(conn: sqlite3.Connection) -> World | None:
     return world if world and world.enabled else None
 
 
+def _read_layout(conn: sqlite3.Connection) -> Layout | None:
+    row = conn.execute(
+        "SELECT value FROM campaign_meta WHERE key = ?", (LAYOUT_KEY,)
+    ).fetchone()
+    return Layout.model_validate_json(row["value"]) if row else None
+
+
 def read_atlas(conn: sqlite3.Connection) -> Atlas | None:
     """What is on the map, also while the world is off. None if the world's row is missing."""
     world = read_world(conn)
-    return Atlas(world.seed) if world else None
+    if world is None:
+        return None
+    if world.generator_version != ANCHORED_VERSION:
+        return Atlas(world.seed)
+    layout = _read_layout(conn)
+    if layout is None:
+        # Without it, the map would silently turn into another one.
+        raise ValueError("The layout of the world is missing")
+    return AnchoredAtlas(world.seed, layout)
 
 
 def _rows(conn: sqlite3.Connection, table: str) -> list[dict[str, Any]]:
@@ -108,7 +127,9 @@ def read_parts(conn: sqlite3.Connection) -> dict[str, Any]:
 
 def check_all(conn: sqlite3.Connection) -> None:
     """Raise ValueError if an imported database holds an invalid world."""
-    read_world(conn)
+    is_anchored = isinstance(read_atlas(conn), AnchoredAtlas)
+    if not is_anchored and _read_layout(conn) is not None:
+        raise ValueError("There is a layout for another world")
     read_rumors(conn)
     for item in (*read_landmarks(conn), *read_realms(conn).realms):
         # A wrong key would allow two places with the same name.
@@ -336,18 +357,45 @@ def preview(*, terrain: str | None = None, seed: int | None = None) -> WorldPrev
     )
 
 
+def _anchored_world(blueprint: Blueprint, seed: int | None) -> AnchoredAtlas:
+    """The world with the blueprint's places. A seed the player chose is never swapped."""
+    seeds = [seed] if seed is not None else (_new_seed() for _ in range(MAX_SEEDS))
+    return AnchoredAtlas(*world_layout.find(blueprint, seeds))
+
+
+def _add_authored(conn: sqlite3.Connection, layout: Layout) -> bool:
+    """Put the author's known places on the map, and return whether one is at the start."""
+    start, has_home = (layout.start.q, layout.start.r), False
+    for item in layout.places:
+        if item.known:
+            place = (item.q, item.r)
+            note = "" if has_home or place != start else "Where the story began."
+            has_home = has_home or place == start
+            # As generated, since they are part of the world and cannot be deleted.
+            add_landmark(conn, item.name, item.kind, place, note=note, source="generated")
+    return has_home
+
+
 def set_up(
     conn: sqlite3.Connection,
     *,
     terrain: str | None = None,
     seed: int | None = None,
     replace: bool = False,
+    blueprint: Blueprint | None = None,
 ) -> None:
-    """Start a new world, with the party in a settlement and the area around it known."""
+    """Start a new world, with the party in a settlement and the area around it known.
+
+    If the blueprint has places on the map, they and its start decide instead of terrain.
+    """
     old, was_set_up = read_world(conn), _is_set_up(conn)
     if was_set_up and not replace:
         raise Conflict("This campaign already has a world")
-    if seed is None:
+    layout = None
+    if blueprint is not None and world_layout.is_anchored(blueprint):
+        atlas = _anchored_world(blueprint, seed)
+        layout, start = atlas.layout, atlas.find_start(None)
+    elif seed is None:
         first = _new_seed() if old is None or was_set_up else old.seed
         atlas, start = _find_world(first, terrain)
     else:
@@ -356,6 +404,12 @@ def set_up(
 
     for table in ("world_hexes", "world_landmarks", "world_realms", "world_events", "world"):
         conn.execute(f"DELETE FROM {table}")
+    conn.execute("DELETE FROM campaign_meta WHERE key = ?", (LAYOUT_KEY,))
+    if layout is not None:
+        conn.execute(
+            "INSERT INTO campaign_meta (key, value) VALUES (?, ?)",
+            (LAYOUT_KEY, layout.model_dump_json()),
+        )
     conn.execute(
         """
         INSERT INTO world (id, seed, generator_version, enabled, q, r, minutes, tick_turn)
@@ -369,11 +423,14 @@ def set_up(
             relationship_service.turns_played(conn),
         ),
     )
+    # First, as they keep their names if a generated place has the same one.
+    has_home = layout is not None and _add_authored(conn, layout)
     here = atlas.place_at(start)
-    if here is None or here.kind not in generator.SETTLEMENTS:
+    if not has_home and (here is None or here.kind not in generator.SETTLEMENTS):
         home = atlas.home_at(start)
+        name = _free_name(conn, "world_landmarks", home.name)
         note = "Where the story began."
-        add_landmark(conn, home.name, home.kind, start, note=note, source="player")
+        add_landmark(conn, name, home.kind, start, note=note, source="player")
     # The realm of the start first, then outwards from there.
     zone = sorted(in_range(start, START_ZONE), key=lambda place: distance(start, place))
     _find_places(conn, atlas, zone)

@@ -64,7 +64,7 @@ which takes the write lock at once.
 | `world`, `world_hexes`, `world_landmarks`, `world_realms`, `world_relations`, `world_events` | The map, its clock and rumors |
 | `dm_notebook` | One row with the secret notebook as JSON |
 | `combat` | One row with the fight going on as JSON |
-| `campaign_meta` | Key and value table. `bible` is the blueprint the campaign was made from |
+| `campaign_meta` | Key and value table. `bible` is the blueprint the campaign was made from, and `world_layout` is where its places are |
 
 ## Migrations
 

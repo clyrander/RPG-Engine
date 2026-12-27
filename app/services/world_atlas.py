@@ -7,15 +7,25 @@ world_service.read_atlas() makes the atlas of a campaign.
 
 from __future__ import annotations
 
+import heapq
+import math
 from dataclasses import dataclass
+from functools import cached_property
 
+from app.schemas.world_layout import Layout, LayoutRegion
 from app.services import world_generator as generator
-from app.services.hexgrid import Hex
+from app.services.hexgrid import Hex, distance, in_bounds, neighbours, to_plane
 from app.services.world_generator import PlaceInfo, RealmInfo, Terrain
+
+ANCHORED_VERSION = 2
+# Keeps the weather independent of other uses of the same numbers.
+_WEATHER = 200
 
 
 @dataclass(frozen=True)
 class Atlas:
+    """A world that is only made from its seed."""
+
     seed: int
 
     @property
@@ -64,3 +74,143 @@ class Atlas:
     def find_route(self, start: Hex, end: Hex, *, boat: bool = False) -> list[Hex] | None:
         """The fastest way, without the start. None if there is none, or it is too far."""
         return generator.find_route(self.seed, start, end, boat=boat)
+
+
+@dataclass(frozen=True)
+class AnchoredAtlas(Atlas):
+    """A world with places and regions from a blueprint, on land from the seed.
+
+    Changing any result here redraws the maps of existing campaigns, as in world_generator.
+    The functions there look at the seed's own terrain, so those that depend on it are made
+    again here.
+    """
+
+    layout: Layout
+
+    @property
+    def version(self) -> int:
+        return ANCHORED_VERSION
+
+    # --- Terrain and weather ---
+
+    @cached_property
+    def _painted(self) -> dict[Hex, Terrain]:
+        return {(item.q, item.r): item.terrain for item in self.layout.terrain}
+
+    @cached_property
+    def _regions(self) -> list[LayoutRegion]:
+        """Those with a terrain. The smallest comes first, as it can lie inside another."""
+        return sorted((i for i in self.layout.regions if i.terrain), key=lambda i: i.radius)
+
+    @cached_property
+    def _known_terrain(self) -> dict[Hex, Terrain]:
+        """What has been worked out already, as a route asks for the same hexes many times."""
+        return {}
+
+    def region_at(self, place: Hex) -> LayoutRegion | None:
+        """The region that decides the terrain of a hex."""
+        covers = (i for i in self._regions if distance((i.q, i.r), place) <= i.radius)
+        return next(covers, None)
+
+    def _find_terrain(self, place: Hex) -> Terrain:
+        if place in self._painted:
+            return self._painted[place]
+        terrain = generator.terrain_at(self.seed, place)
+        region = self.region_at(place)
+        # A coast needs its sea.
+        if region is None or (region.terrain == "coast" and terrain == "water"):
+            return terrain
+        return region.terrain
+
+    def terrain_at(self, place: Hex) -> Terrain:
+        if place not in self._known_terrain:
+            self._known_terrain[place] = self._find_terrain(place)
+        return self._known_terrain[place]
+
+    def find_start(self, terrain: str | None) -> Hex:
+        """Where the layout has it, as everything else was measured from there."""
+        return self.layout.start.q, self.layout.start.r
+
+    def weather_at(self, place: Hex, day: int) -> str:
+        tables = generator.TABLES["weather"]
+        x, y = to_plane(place)
+        size = generator.WEATHER_SIZE
+        area = math.floor(x / size), math.floor(y / size)
+        options = tables.get(self.terrain_at(place), tables["other"])
+        return generator.pick(options, generator.number(self.seed, _WEATHER, day, *area))
+
+    # --- Places and realms ---
+
+    @cached_property
+    def _taken(self) -> set[Hex]:
+        return {(item.q, item.r) for item in self.layout.places}
+
+    def place_at(self, place: Hex) -> PlaceInfo | None:
+        """What the seed has there, without what does not fit the land. The author's own
+        places are in the layout, and nothing else is put where they are."""
+        if place in self._taken:
+            return None
+        found = generator.place_at(self.seed, place)
+        terrain = self.terrain_at(place)
+        if found is None or terrain == generator.terrain_at(self.seed, place):
+            return found
+        return found if found.kind in generator.TABLES["places"].get(terrain, ()) else None
+
+    def home_at(self, place: Hex) -> PlaceInfo:
+        kind = "harbor" if self.terrain_at(place) == "coast" else "village"
+        return PlaceInfo(generator.home_at(self.seed, place).name, kind)
+
+    def realm_at(self, place: Hex) -> Hex | None:
+        if self.terrain_at(place) == "water":
+            return None
+        cell = generator.realm_at(self.seed, place)
+        if cell is not None:
+            return cell
+        # Water in the seed's own world, which belongs to nobody there.
+        x, y = to_plane(place)
+        size = generator.REALM_SIZE
+        cell_x, cell_y = math.floor(x / size), math.floor(y / size)
+        cells = [(cell_x + dx, cell_y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)]
+        return min(cells, key=lambda item: (distance(place, self.realm_info(item).center), item))
+
+    # --- Travel ---
+
+    def hours_to_enter(self, place: Hex, *, boat: bool = False) -> int | None:
+        if not in_bounds(place):
+            return None
+        terrain = self.terrain_at(place)
+        if terrain == "water":
+            return generator.BOAT_HOURS if boat else None
+        return generator.TRAVEL_HOURS[terrain]
+
+    def find_route(self, start: Hex, end: Hex, *, boat: bool = False) -> list[Hex] | None:
+        if start == end:
+            return []
+        is_far = distance(start, end) > generator.MAX_ROUTE_DISTANCE
+        if is_far or self.hours_to_enter(end, boat=boat) is None:
+            return None
+        # A*, as in world_generator.
+        cheapest = generator.BOAT_HOURS if boat else min(generator.TRAVEL_HOURS.values())
+        best: dict[Hex, int] = {start: 0}
+        came_from: dict[Hex, Hex] = {}
+        queue = [(cheapest * distance(start, end), start)]
+        done: set[Hex] = set()
+        while queue and len(done) < generator.MAX_ROUTE_STEPS:
+            _, current = heapq.heappop(queue)
+            if current == end:
+                path = [current]
+                while came_from[path[-1]] != start:
+                    path.append(came_from[path[-1]])
+                return path[::-1]
+            if current in done:
+                continue
+            done.add(current)
+            for near in neighbours(current):
+                hours = self.hours_to_enter(near, boat=boat)
+                if hours is None:
+                    continue
+                total = best[current] + hours
+                if near not in best or total < best[near]:
+                    best[near], came_from[near] = total, current
+                    heapq.heappush(queue, (total + cheapest * distance(near, end), near))
+        return None

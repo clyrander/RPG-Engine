@@ -97,6 +97,10 @@ Otherwise `validate` answers `200`, and `errors` lists what keeps it from being 
 then answers `422 invalid_blueprint`. With the rating `nsfw` or `explicit` and without
 `confirm_mature`, both `apply` and `generate` answer `409 mature_not_confirmed`.
 
+If any location has a `map`, `apply` puts the locations on the world map and fits the land to them.
+Without a `seed` in `start`, it looks for one that fits, which can take a few seconds.
+`GET /api/world-preview` does not show these places.
+
 `generate` takes these fields and stores nothing:
 
 | Field | Meaning |

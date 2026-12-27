@@ -25,6 +25,7 @@ from app.db.campaign_db import (
 )
 from app.db.connection import open_db, transaction, utc_now
 from app.errors import NotFound, TurnInProgress
+from app.schemas.blueprint import Blueprint
 from app.services import state_service, world_service
 
 SLUG_MAX_LENGTH = 63
@@ -164,18 +165,22 @@ def create(
     start_terrain: str | None,
     seed: int | None,
     characters: list[dict[str, Any]],
+    blueprint: Blueprint | None = None,
     prepare: Callable[[sqlite3.Connection], None] | None = None,
 ) -> dict[str, Any]:
     """Make a campaign with its world and party, or nothing if any of it is invalid.
 
-    prepare can add more to its database, before the party arrives.
+    blueprint is only read for its places on the map. prepare can add more to the database,
+    before the party arrives.
     """
     with staging_dir(settings) as staging:
         staged = staging / "campaign"
         create_campaign_files(staged)
         with open_db(staged / DB_FILENAME) as db, transaction(db):
             if world:
-                world_service.set_up(db, terrain=start_terrain, seed=seed)
+                world_service.set_up(
+                    db, terrain=start_terrain, seed=seed, blueprint=blueprint
+                )
             if prepare is not None:
                 prepare(db)
             for choices in characters:

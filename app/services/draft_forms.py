@@ -2,7 +2,8 @@
 
 FORMS is both what the LLM is shown and what is read from its reply, so whatever is not in it
 is never drafted: boundaries, limits, rules and the style of pictures are the player's own
-choices, and the rest is not used in play yet.
+choices. Places on the map wait until the wizard can show them, and the rest is not used in
+play yet.
 """
 
 from __future__ import annotations

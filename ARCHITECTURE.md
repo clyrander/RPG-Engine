@@ -54,6 +54,7 @@ The world uses these:
 | `hexgrid` | Distances, directions and areas of hexes |
 | `world_generator` | Calculates terrain, realms, places, weather and routes from a seed |
 | `world_atlas` | What is on the map of one world. All others ask it, never the generator |
+| `world_layout` | Places what a blueprint has on the map, and chooses a seed that fits |
 | `world_service` | Stores what is known, sets up worlds and applies player edits |
 | `world_travel` | Applies a turn's travel, new places and time |
 | `world_ticks` | Moves realms on and makes rumors |
@@ -309,7 +310,8 @@ stores nothing: the draft is sent with the request, and only the sections asked 
   `entry`, such as `npcs.2`, only that entry is replaced. It keeps its name and whether it is
   known, as other parts refer to it.
 - Lines, veils, the rating, the ruleset, house rules, limits, the seed and the style of pictures
-  are the player's own choices, so they are never drafted. Nor is what is not used in play yet.
+  are the player's own choices, so they are never drafted. Nor is what is not used in play yet, or
+  `map`, as the wizard cannot show where the places end up.
   **Consequence:** a field that comes into use has to be added to `draft_forms.FORMS`.
   `tests/test_draft_forms.py` compares it with the schema and the marks in the wizard.
 - The author's text is never cut, but the LLM's is shortened after a sentence or a word. An
@@ -340,9 +342,9 @@ stores nothing: the draft is sent with the request, and only the sections asked 
   an instruction to the Dungeon Master.
 - The planner gets the whole bible in short, secrets too. Pictures get only the boundaries, the
   tone and style, and what the people and places that the player knows look like.
-- **Not used in play yet:** rumors, encounters and `map`. The world is still made from the seed
-  and terrain in `start`. The wizard marks them with `unused` in `blueprintfields.json`, which
-  has to go once they are used.
+- **Not used in play yet:** rumors and encounters. The wizard marks them with `unused` in
+  `blueprintfields.json`, which has to go once they are used. For `map`, see
+  [Anchored worlds](#anchored-worlds).
 
 ## Scene images
 
@@ -482,6 +484,32 @@ stores nothing: the draft is sent with the request, and only the sections asked 
   has seen, never the notebook, or secrets would decide what is recalled.
 - Undo treats position, time, places, realms and rumors as separate parts. A snapshot
   without a world, or from another seed, leaves the world alone.
+
+### Anchored worlds
+
+A blueprint with `map` on any location makes a world with `generator_version` 2. Its atlas is an
+`AnchoredAtlas`, with a `Layout` on top of the seed's land.
+
+- The start is where it would be without the blueprint. Everything else is measured from there or
+  from another place, and never moved. `at` comes before direction and distance. A region without
+  a position is around the start, and any other place without one is left off the map.
+- What decides the land at a place, in order: its own `terrain`, what its `kind` needs, the region
+  it is in, the seed. `start.terrain` comes after the first two. Its region is the nearest parent
+  with a terrain, also beyond that region's radius, and then the smallest one that covers the hex.
+- A region of coast keeps the seed's water, as it needs a sea. A harbor without water gets one
+  hex of it. Apart from that, only the seed's land right beside a place is changed.
+- Without a seed, up to `MAX_SEEDS` are tried for at most `SEARCH_SECONDS`, and the one whose land
+  had to be changed the least is kept. A given seed is never swapped. Terrain that it lacks is
+  made instead, so there is no 409 as for other worlds.
+- The layout is in `campaign_meta` under `world_layout`. It never changes during play, so it is not
+  in the snapshots. An import checks it, and that only version 2 has one.
+- **Consequence:** it names hidden places, so the rules for the bible apply to it too.
+- **Consequence:** changing `AnchoredAtlas` redraws existing maps, so `tests/test_world_layout.py`
+  holds checksums. `world_layout` can change, as its result is stored.
+- Known places are on the map from the start with the source `generated`, so they can be renamed
+  but not deleted. Another world, or one turned on later, is an ordinary one without them.
+- **Limits:** the wizard still previews the world without the places. Hidden places are in the
+  layout, but the party cannot find them yet. Realms are still made from the seed.
 
 ## Content rating
 

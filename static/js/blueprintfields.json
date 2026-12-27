@@ -33,7 +33,7 @@
       { "key": "economy", "label": "Economy", "type": "area", "max": 500 },
       { "key": "secret", "label": "Secret", "type": "area", "max": 1500, "spoiler": true },
       { "key": "visual_tags", "label": "Visual tags", "hint": "For pictures, in English, such as slate roofs, foggy harbor. Used once the players know the place.", "type": "area", "max": 500 },
-      { "key": "map", "label": "Place on the map", "type": "group", "optional": true, "unused": true, "fields": [
+      { "key": "map", "label": "Place on the map", "type": "group", "optional": true, "fields": [
         { "key": "kind", "label": "Kind of place", "type": "choice", "nullable": true, "options": ["town", "village", "harbor", "castle", "tower", "temple", "ruin", "cave", "camp", "other"] },
         { "key": "terrain", "label": "Terrain", "type": "choice", "nullable": true, "options": ["water", "coast", "grassland", "forest", "hills", "mountains", "swamp", "desert", "tundra"] },
         { "key": "from", "label": "Measured from", "hint": "Empty means from the start.", "type": "text", "max": 120, "nullable": true, "ref": ["locations"] },

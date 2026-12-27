@@ -97,7 +97,8 @@ class World(BaseModel):
     """The one row of the world table."""
 
     seed: Seed
-    generator_version: Literal[1]
+    # 2 has a layout from a blueprint beside it.
+    generator_version: Literal[1, 2]
     enabled: bool
     q: Coordinate
     r: Coordinate
