@@ -20,8 +20,6 @@ UNUSED = {
     "locations.rumors",
     "locations.encounters",
     "npcs.visual_tags",
-    "story.acts.milestones",
-    "story.acts.escalation",
 }
 SPOILERS = {
     "locations.secret",

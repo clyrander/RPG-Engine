@@ -97,6 +97,18 @@ FORMS: dict[str, Any] = {
                 "title": "Title",
                 "summary": "What this act is about",
                 "reveals": ["1 to 3 discoveries in order, each building on the one before"],
+                "milestones": [
+                    {
+                        "text": "1 or 2 turning points that end the act, such as the party "
+                        "finds the heir",
+                        "if_failed": "What happens instead if it becomes impossible, so that "
+                        "the story can go on. Names who and what it is about",
+                    }
+                ],
+                "escalation": {
+                    "trigger": "Something the players may cause that makes matters worse",
+                    "effect": "What it leads to. Names who and what it is about",
+                },
             }
         ],
         "clocks": [

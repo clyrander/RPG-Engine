@@ -99,11 +99,11 @@
         { "key": "title", "label": "Title", "type": "text", "max": 120, "required": true },
         { "key": "summary", "label": "Summary", "type": "area", "max": 1500 },
         { "key": "reveals", "label": "Discoveries, in order", "noun": "discovery", "type": "list", "max": 12, "of": { "type": "area", "max": 500 } },
-        { "key": "milestones", "label": "Milestones", "noun": "milestone", "type": "list", "max": 12, "title": "text", "unused": true, "of": { "type": "group", "fields": [
+        { "key": "milestones", "label": "Milestones", "noun": "milestone", "hint": "The act ends when each has happened or failed. Without any, it ends with its discoveries.", "type": "list", "max": 12, "title": "text", "of": { "type": "group", "fields": [
           { "key": "text", "label": "What must happen", "type": "area", "max": 500, "required": true },
           { "key": "if_failed", "label": "If it fails", "type": "area", "max": 500 }
         ] } },
-        { "key": "escalation", "label": "Escalation", "type": "group", "unused": true, "fields": [
+        { "key": "escalation", "label": "Escalation", "hint": "Happens at most once, and only during this act.", "type": "group", "fields": [
           { "key": "trigger", "label": "Trigger", "type": "area", "max": 500 },
           { "key": "effect", "label": "Effect", "type": "area", "max": 500 }
         ] }

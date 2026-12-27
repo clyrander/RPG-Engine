@@ -6,10 +6,11 @@ not tempted to hurry toward it.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
-from app.schemas.notebook import Lead, MainPlot, Notebook, Threat
-from app.services import notebook_service
+from app.schemas.blueprint import Act
+from app.schemas.notebook import Lead, Notebook, Threat
+from app.services import notebook_service, story_acts
 
 MAX_FACTS_SHOWN = 12
 
@@ -18,19 +19,48 @@ def _list(title: str, lines: list[str]) -> list[str]:
     return [f"{title}:", *(f"- {line}" for line in lines)] if lines else []
 
 
-def _main(plot: MainPlot) -> list[str]:
+def _flat(text: str) -> str:
+    """On one line, as the author's text can have several."""
+    return " ".join(text.split())
+
+
+def _act(notebook: Notebook, acts: Sequence[Act]) -> list[str]:
+    """The act being played. What a failure or the escalation leads to is told when it happens."""
+    if (found := story_acts.current(notebook, acts)) is None:
+        return []
+    act, now = found
+    lines = [_flat(f"The act the story is in: {act.title}. {act.summary}")]
+    lines += _list(
+        "Its open milestones",
+        [
+            f"[{number}] {_flat(milestone.text)}"
+            for number, (milestone, status) in enumerate(
+                zip(act.milestones, now.milestones, strict=True), start=1
+            )
+            if status == "open"
+        ],
+    )
+    if story_acts.can_escalate(act, now):
+        lines.append(f"It escalates if this happens: {_flat(act.escalation.trigger)}")
+    return lines
+
+
+def _main(notebook: Notebook, acts: Sequence[Act]) -> list[str]:
+    plot = notebook.main
     if plot.over:
         return [f"The main plot is over. What was true: {plot.truth}"]
     known = [reveal.text for reveal in plot.reveals if reveal.known]
-    hidden = next((reveal for reveal in plot.reveals if not reveal.known), None)
+    hidden = story_acts.next_discovery(notebook, acts)
     lines = [f"Main plot, the truth: {plot.truth}"]
     lines += _list("Who wants what", plot.actors)
     lines += _list("The player has discovered", known)
     if hidden is not None:
         lines.append(f"Can be discovered next, if the player looks into it: [{hidden.id}] {hidden.text}")
-    else:
+    elif story_acts.may_end(notebook, acts):
         lines += _list("Possible endings, for the player's choices to decide", plot.endings)
-    return lines
+    elif len(known) < len(plot.reveals):
+        lines.append("Nothing more of it can be discovered until a later act")
+    return lines + _act(notebook, acts)
 
 
 def _threat(threat: Threat, turn: int) -> list[str]:
@@ -46,11 +76,12 @@ def describe(
     turn: int,
     lead: Lead | None,
     is_present: Callable[[str], bool],
+    acts: Sequence[Act] = (),
 ) -> str | None:
     """None without a plan. is_present tells whether a name is part of the scene."""
     if notebook is None or notebook.main is None:
         return None
-    lines = _main(notebook.main)
+    lines = _main(notebook, acts)
     plots = notebook.side_plots
     lines += _list(
         "Side plots the player has taken on",

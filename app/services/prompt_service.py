@@ -23,6 +23,7 @@ from app.services import (
     notebook_brief,
     relationship_service,
     rules_engine,
+    story_acts,
     world_brief,
 )
 from app.services.context_budget import Part, Prompt
@@ -380,6 +381,21 @@ After state_changes, as the very last key of the reply, add only what changed:
   "new_side_plot": {"title": "", "hook": "What the player may notice", "truth": "What is behind it"} or
   "new_threat": {"title": "", "goal": "", "about": ["Name"], "pace": "slow", "steps": ["3 to 6 visible signs, the last is the event itself"]}."""
 
+# Added to the rules for the notebook when the author has written acts.
+ACT_RULES = """
+Acts of the main plot:
+- The notebook tells which act the story is in. Its milestones are turning points for you to
+  recognize, not goals. Never push the player toward one or hint that it exists.
+- dm_notebook can also hold these:
+    "milestones": [{"id": 1, "status": "reached"}],
+    "escalated": true
+- id is the number of an open milestone in the notebook. status is reached once it has
+  happened in the story, now or in an earlier turn. It is failed only when it can no longer
+  happen. Waiting, resting or doing something else is never a failure.
+- escalated is true if what the act escalates from has happened.
+- The app decides when an act ends, and what a failure or an escalation leads to. It becomes a
+  fact in the notebook for the next turn, so do not make it up."""
+
 # Added only when the campaign was made from a blueprint. The guide follows it.
 GUIDE_RULES = """
 Campaign guide:
@@ -709,15 +725,21 @@ def build_prompt(
     ]
     # Facts about the party always hold, as in _relationships().
     party = {name_key(item.name) for item in state.characters or [] if item.role != "npc"}
+    acts = story_acts.acts_of(bible)
     secrets = notebook_brief.describe(
         state.notebook,
         turns_played + 1,
         lead,
         lambda name: name_key(name) in party or _is_mentioned(name, recent),
+        acts,
     )
     # As a whole or not at all: secrets without the rules for them would be told.
     notebook = Part(
-        "YOUR SECRET NOTEBOOK", [secrets] if secrets else [], keep="all", rules=NOTEBOOK_RULES
+        "YOUR SECRET NOTEBOOK",
+        [secrets] if secrets else [],
+        keep="all",
+        # Also after the last act, as the system message should change as little as possible.
+        rules=f"{NOTEBOOK_RULES}\n{ACT_RULES}" if acts else NOTEBOOK_RULES,
     )
     scene, opening = bible_brief.Scene([], []), ""
     if bible is not None:

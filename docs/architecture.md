@@ -174,6 +174,7 @@ The notebook gives the Dungeon Master a plan without showing it to the player.
 | Part | Behavior |
 |---|---|
 | Main plot | A truth, 2 to 8 discoveries and possible endings. It has no clock and waits for the player |
+| Acts | Only in a plot written in a blueprint. An act ends when its milestones are reached or failed, or without any, when its discoveries are made. Later discoveries wait for their act |
 | Side plots | Offered as leads, at most one per turn and with pauses between them |
 | Threats | One is active at a time. It moves on by days in the world, or by turns without a world |
 | Facts | At most 80 hidden truths, shown to the LLM when they concern the scene |
@@ -183,7 +184,9 @@ The notebook gives the Dungeon Master a plan without showing it to the player.
 - **Prompt:** the LLM gets the truth, what has been discovered, the next discovery and what
   concerns this scene. It does not get the later discoveries.
 - **Updates:** a reply can end with `dm_notebook`. Python decides the pace, and accepts only the
-  discovery that was next.
+  discovery that was next and milestones of the current act.
+- **Failures and escalation:** what they lead to is written by the author. The LLM sees it as a
+  fact from the turn after it happened.
 - **Undo:** the notebook is rolled back with the turn, without a warning.
 
 **What "hidden" means:** no API response, story log, summary request or image request includes

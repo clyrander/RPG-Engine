@@ -151,11 +151,19 @@ def _check_story(found: _Findings, story: Story, places: set[str]) -> None:
             if not getattr(story.main, field):
                 found.error(f"story.main.{field}", f"The main plot needs a {field}", spoiler=True)
         if not any(act.reveals for act in story.acts):
-            message = "Without discoveries in the acts, the main plot can end at any time"
+            message = "Without discoveries in the acts, the main plot can end too early"
             found.warn("story.acts", message, spoiler=True)
     elif story.acts:
         message = "Without a main plot, the Dungeon Master plans one that ignores the acts"
         found.warn("story.main", message, spoiler=True)
+    for number, act in enumerate(story.acts):
+        path = f"story.acts.{number}"
+        if not act.milestones and not act.reveals:
+            message = f'"{act.title}" has no milestones or discoveries, so it ends at once'
+            found.warn(path, message, spoiler=True)
+        if bool(act.escalation.trigger) != bool(act.escalation.effect):
+            message = "An escalation needs both a trigger and an effect"
+            found.warn(f"{path}.escalation", message, spoiler=True)
 
     _keys(found, ((f"story.clocks.{n}.title", c.title, True) for n, c in enumerate(story.clocks)))
     for number, clock in enumerate(story.clocks):

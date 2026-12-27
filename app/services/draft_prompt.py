@@ -130,6 +130,12 @@ def _plot(blueprint: Blueprint) -> list[str]:
         lines += [f"- Who wants what: {actor}" for actor in main.actors]
     for act in blueprint.story.acts:
         lines.append(" ".join([f"- Act: {act.title}.", act.summary, *act.reveals]))
+        for item in act.milestones:
+            failure = f" If it fails: {item.if_failed}" if item.if_failed else ""
+            lines.append(f"- Milestone in {act.title}: {item.text}{failure}")
+        if act.escalation.trigger and act.escalation.effect:
+            change = f"{act.escalation.trigger}. Then: {act.escalation.effect}"
+            lines.append(f"- Escalation in {act.title}: {change}")
     return lines
 
 

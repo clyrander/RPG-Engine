@@ -140,13 +140,26 @@ class Fact(BaseModel):
     id: Counter
     about: list[Title]
     text: Text
-    # From the story before the plan was made, so the last to be dropped to make room.
+    # From the story before the plan was made, or by the author, so the last to be dropped to
+    # make room.
     established: bool = False
+
+
+class ActProgress(BaseModel):
+    """How far the story has come in the acts of the bible, which has their texts."""
+
+    # Counted from 0. After the last act it is the number of acts.
+    number: Counter = 0
+    # Those of this act, in the author's order.
+    milestones: list[Literal["open", "reached", "failed"]] = Field(default_factory=list)
+    escalated: bool = False
 
 
 class Notebook(BaseModel):
     # None until a plan has been made.
     main: MainPlot | None = None
+    # None without acts, and until the first turn that follows them; see story_acts.progress().
+    act: ActProgress | None = None
     side_plots: list[SidePlot] = Field(default_factory=list)
     threats: list[Threat] = Field(default_factory=list)
     facts: list[Fact] = Field(default_factory=list)
@@ -201,6 +214,11 @@ class SidePlotUpdate(LlmModel):
     status: Literal["open", "done", "dropped"]
 
 
+class MilestoneUpdate(LlmModel):
+    id: Counter
+    status: Literal["reached", "failed"]
+
+
 class ThreatUpdate(LlmModel):
     change: Literal["setback", "delayed", "hastened", "stopped"]
     reason: Text
@@ -214,6 +232,9 @@ class NotebookUpdate(LlmModel):
     hook_used: Flag = False
     revealed: Ids = Field(default_factory=list)
     main_plot_over: Flag = False
+    # As many as an act can have.
+    milestones: _list_of(MilestoneUpdate, 12) = Field(default_factory=list)
+    escalated: Flag = False
     side_plots: _list_of(SidePlotUpdate, 5) = Field(default_factory=list)
     threat: _optional(ThreatUpdate) = None
     facts: _list_of(NewFact, 3) = Field(default_factory=list)

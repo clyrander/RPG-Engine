@@ -214,6 +214,7 @@ the player does not know.
 | `plot_service` | Asks the LLM for the plan, once per campaign |
 | `notebook_service` | Stores it, chooses leads and moves threats on |
 | `notebook_brief` | Describes what one turn may need of it |
+| `story_acts` | How the story moves through the acts of a blueprint |
 
 - The plan is made before the first turn in character, with a request of its own. It is saved
   before that turn's snapshot, so undoing the turn keeps it. If it fails, the turn is played
@@ -237,6 +238,27 @@ the player does not know.
 - It is a part of the state like any other for Undo, but never causes a warning, as the
   player cannot have edited it.
 - That the story does not give secrets away is only an instruction to the Dungeon Master.
+
+### Acts
+
+Only a main plot written by the author has acts. One planned by the Dungeon Master ignores them.
+
+- The notebook's `act` has the number of the act, the status of its milestones and whether it has
+  escalated. The texts are read from the bible, so Undo reverses the progress and the bible never
+  changes. An import checks that the two fit.
+- The Dungeon Master reports `milestones` as reached or failed, by their numbers in the current
+  act. Python ignores any others, and one that is settled never reopens.
+- An act ends when all its milestones are settled, or without any, when every discovery up to and
+  including its own is known. At most one act ends each turn.
+- Discoveries of later acts wait for their act, and the endings for the last one. Those left
+  behind can still be made, and come first. **Consequence:** the main plot stands still if a
+  milestone is never reported. Open ones are shown every turn, and can be reported late.
+- `if_failed` and the escalation's effect are not in the prompt until they happen. Each then
+  becomes an `established` fact, which the Dungeon Master sees from the next turn.
+- An act escalates at most once, and no longer once it has ended.
+- A campaign from before acts were followed begins in the act of its latest discovery.
+- `ACT_RULES` follow the notebook's rules only if there are acts. That waiting is no failure, and
+  that nobody is pushed toward a milestone, are only instructions.
 
 ## Campaign blueprints
 
@@ -315,9 +337,9 @@ stores nothing: the draft is sent with the request, and only the sections asked 
 - Out of character there are no secrets, as for the notebook. That the story keeps them is only
   an instruction to the Dungeon Master.
 - The planner gets the whole bible in short, secrets too. Pictures get only the boundaries.
-- **Not used in play yet:** milestones, `if_failed` and escalation, rumors, encounters, visual
-  tags, the style and `map`. The world is still made from the seed and terrain in `start`. The
-  wizard marks them with `unused` in `blueprintfields.json`, which has to go once they are used.
+- **Not used in play yet:** rumors, encounters, visual tags, the style and `map`. The world is
+  still made from the seed and terrain in `start`. The wizard marks them with `unused` in
+  `blueprintfields.json`, which has to go once they are used.
 
 ## Scene images
 

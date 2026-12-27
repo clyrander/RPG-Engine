@@ -9,8 +9,9 @@ Functions that write must run inside the caller's transaction().
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Sequence
 
-from app.schemas.blueprint import Story
+from app.schemas.blueprint import Act, Story
 from app.schemas.notebook import (
     Fact,
     Lead,
@@ -26,7 +27,7 @@ from app.schemas.notebook import (
     Threat,
     ThreatUpdate,
 )
-from app.services import relationship_service, world_service
+from app.services import bible_service, relationship_service, story_acts, world_service
 from app.services.names import name_key
 
 # Turns before the first lead, between leads, and before one is offered again.
@@ -66,7 +67,9 @@ def write(conn: sqlite3.Connection, notebook: Notebook) -> None:
 
 def check_all(conn: sqlite3.Connection) -> None:
     """Raise ValueError if an imported database holds an invalid notebook."""
-    read(conn)
+    notebook = read(conn)
+    if notebook.act is not None:
+        story_acts.check(notebook, story_acts.acts_of(bible_service.read(conn)))
 
 
 # --- Adding ------------------------------------------------------------------
@@ -199,7 +202,11 @@ def choose_lead(notebook: Notebook | None, turn: int, *, in_combat: bool) -> Lea
 
 
 def _update_plots(
-    notebook: Notebook, update: NotebookUpdate, lead_id: int | None, turn: int
+    notebook: Notebook,
+    update: NotebookUpdate,
+    acts: Sequence[Act],
+    lead_id: int | None,
+    turn: int,
 ) -> None:
     main = notebook.main
     leads: list[Lead] = [main, *notebook.side_plots]
@@ -209,10 +216,10 @@ def _update_plots(
         offered.rests_until = turn + LEAD_REST
         notebook.next_hook_turn = turn + HOOK_PAUSE
     # One discovery each turn, and only the one the Dungeon Master was shown.
-    hidden = next((reveal for reveal in main.reveals if not reveal.known), None)
+    hidden = story_acts.next_discovery(notebook, acts)
     if hidden is not None and hidden.id in update.revealed:
         hidden.known = True
-    if update.main_plot_over and all(reveal.known for reveal in main.reveals):
+    if update.main_plot_over and story_acts.may_end(notebook, acts):
         main.over = True
     statuses = {item.id: item.status for item in update.side_plots}
     for plot in notebook.side_plots:
@@ -294,11 +301,16 @@ def advance(
         _add_side_plot(notebook, update.new_side_plot)
     if update.new_threat and wants_threat(notebook):
         _add_threat(notebook, update.new_threat)
-    _update_plots(notebook, update, lead_id, turn)
+    acts = story_acts.acts_of(bible_service.read(conn))
+    _update_plots(notebook, update, acts, lead_id, turn)
     removed = set(update.remove_facts)
     notebook.facts = [fact for fact in notebook.facts if fact.id not in removed]
     for fact in update.facts:
         _add_fact(notebook, fact)
+    # After the discoveries, as they can end an act. The author's text stands alone, as a fact
+    # has no room for more.
+    for text in story_acts.advance(notebook, acts, update):
+        _add_fact(notebook, NewFact(text=text), established=True)
     _move_threat(
         notebook, update.threat, turn, world.minutes if world else None, in_combat=in_combat
     )
