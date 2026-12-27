@@ -23,3 +23,5 @@ class TurnImageOut(BaseModel):
 
     filename: str
     prompt: str
+    # Only told when the picture has just been made, as it is not stored.
+    note: str | None = None

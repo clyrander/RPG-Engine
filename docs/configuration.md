@@ -193,6 +193,20 @@ all the same. 16,384 or more is recommended.
 Portraits use the same settings but are square: 1024x1024, unless a non-ComfyUI provider has
 no size set.
 
+A campaign can change these with the `style_profile` of its blueprint:
+
+| Field | Effect | Servers |
+|---|---|---|
+| `positive` | Put after `image_prompt_prefix` | All |
+| `negative` | Added to `image_negative_prompt` | ComfyUI |
+| `rating_tags` | Adds `rating_safe` for the ratings `general` and `sensitive` | All |
+| `checkpoint` | Replaces `image_model`. If ComfyUI lacks it, `image_model` is used and a note says so | ComfyUI, with `%model%` |
+| `scene_size`, `portrait_size` | Replace the size | ComfyUI, and others if `image_size` is set |
+| `steps`, `cfg` | Replace 28 and 6 | ComfyUI, with `%steps%` and `%cfg%` |
+
+If a blueprint is rated `nsfw` or `explicit` but its campaign no longer is, `positive` and
+`checkpoint` are ignored.
+
 API keys are stored unencrypted in `global.db`. The API shows at most their last four
 characters. Changing the scheme, host or port of a custom address removes its key unless you
 send a new one.
@@ -202,8 +216,8 @@ send a new one.
 Export your workflow from ComfyUI with **Export (API)** and paste it under
 **Settings → Scene images → Workflow**. It must have `%prompt%` in a node's inputs, and a Save
 Image or Preview Image node. These placeholders are also filled in: `%negative_prompt%`,
-`%seed%`, `%width%`, `%height%` and `%model%`. Write them in quotes; numbers are inserted as
-numbers.
+`%seed%`, `%width%`, `%height%`, `%model%`, `%steps%` and `%cfg%`. Write them in quotes; numbers
+are inserted as numbers.
 
 ## Fixed limits
 

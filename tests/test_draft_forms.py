@@ -23,6 +23,7 @@ OWN = {
     "players.species",
     "start.world",
     "start.seed",
+    "style_profile",
 }
 
 

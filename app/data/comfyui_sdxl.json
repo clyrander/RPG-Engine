@@ -23,8 +23,8 @@
       "negative": ["3", 0],
       "latent_image": ["4", 0],
       "seed": "%seed%",
-      "steps": 28,
-      "cfg": 6,
+      "steps": "%steps%",
+      "cfg": "%cfg%",
       "sampler_name": "euler_ancestral",
       "scheduler": "normal",
       "denoise": 1

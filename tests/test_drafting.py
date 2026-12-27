@@ -118,13 +118,15 @@ def test_expand_adds_and_never_changes(write):
 
 def test_regenerate_replaces_only_its_target(write):
     old = full()
-    old["npcs"][0]["visual_tags"] = "red hat"
     reply = {"npcs": [{"name": "Ada", "role": "Spy"}, {"name": "Cid"}], "premise": "Other"}
     found = write(reply, old, mode="regenerate")
     assert set(found) == {"npcs"} and names(found["npcs"]) == ["Ada", "Cid"]
-    # Never drafted, so it cannot be written again either.
-    assert found["npcs"][0]["visual_tags"] == "red hat"
     assert found["npcs"][0]["secrets"]["motive"] == ""
+    # Never drafted, so it cannot be written again either.
+    (place,) = write({"locations": [{"name": "Hamn"}]}, old, ["locations"], mode="regenerate")[
+        "locations"
+    ]
+    assert place["rumors"] == old["locations"][1]["rumors"] and place["secret"] == ""
 
 
 def test_one_entry_keeps_its_name_and_the_rest_stays(write):
@@ -182,7 +184,7 @@ def test_a_reply_is_made_to_fit(write):
     ada, bo = write({"npcs": npcs})["npcs"]
     assert len(ada["voice"]) <= 500 and ada["voice"].endswith("Low.")
     assert len(ada["factions"]) == 8 and ada["disposition"] == "neutral"
-    assert (bo["name"], bo["visual_tags"], bo["role"]) == ("Bo", "", "")
+    assert (bo["name"], bo["visual_tags"], bo["role"]) == ("Bo", "x", "")
 
 
 def test_nothing_drafted_keeps_a_campaign_from_being_made(game, write):

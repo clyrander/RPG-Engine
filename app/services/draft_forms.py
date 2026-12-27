@@ -1,8 +1,8 @@
 """The parts of a blueprint that the LLM can draft.
 
 FORMS is both what the LLM is shown and what is read from its reply, so whatever is not in it
-is never drafted: boundaries, limits and rules are the player's own choices, and the rest is
-not used in play yet.
+is never drafted: boundaries, limits, rules and the style of pictures are the player's own
+choices, and the rest is not used in play yet.
 """
 
 from __future__ import annotations
@@ -40,6 +40,8 @@ FORMS: dict[str, Any] = {
             "dangers": "What can go wrong here",
             "economy": "What people live on",
             "secret": "What the players do not know",
+            "visual_tags": "3 to 6 short tags in English for a picture of it, separated by "
+            "commas. Only what anyone can see",
         }
     ],
     "factions": [
@@ -75,6 +77,8 @@ FORMS: dict[str, Any] = {
             "disposition": "hostile, wary, neutral, friendly or allied",
             "public": "What everyone knows",
             "appearance": "What they look like",
+            "visual_tags": "3 to 6 short tags in English for a picture of them, separated by "
+            "commas, such as grey braid. Only what anyone can see",
             "voice": "How they talk and act",
             "location": "Name of a location",
             "factions": ["Name of a faction"],

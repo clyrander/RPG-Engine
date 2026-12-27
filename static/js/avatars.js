@@ -9,6 +9,7 @@ const SIZE = 512; // pixels, for uploads
 let charactersUrl = "";
 let canPaint = false;
 const painting = new Set(); // character ids, as new state replaces the cards
+const notes = new Map(); // avatar_path -> what the server said when it was painted
 
 /** Call before showing anyone. */
 export function setUpAvatars(campaignUrl, settings) {
@@ -82,7 +83,8 @@ function choose(onFile) {
   input.click();
 }
 
-/** The buttons for one character's portrait. onChange runs after it has changed. */
+/** The buttons for one character's portrait, as a list of elements with any note about it.
+ *  onChange runs after it has changed. */
 export function portraitActions(character, errorElement, onChange) {
   const { id, name, avatar_path: path, visual_prompt: appearance } = character;
   const url = `${charactersUrl}/${id}/avatar`;
@@ -104,7 +106,8 @@ export function portraitActions(character, errorElement, onChange) {
         paint.disabled = true;
         paint.textContent = "Painting…";
         try {
-          await api("POST", url);
+          const painted = await api("POST", url);
+          if (painted.note) notes.set(painted.avatar_path, painted.note);
         } finally {
           painting.delete(id);
           onChange();
@@ -126,5 +129,6 @@ export function portraitActions(character, errorElement, onChange) {
       ),
     );
   }
-  return actions(...buttons);
+  const note = notes.get(path);
+  return [actions(...buttons), ...(note ? [element("p", "muted small", note)] : [])];
 }

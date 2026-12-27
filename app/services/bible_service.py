@@ -3,7 +3,8 @@
 It never changes during play, so it is not part of the state and its snapshots.
 
 It is full of secrets. Never add it to a response model, a log, or the prompts for summaries
-and pictures. Only bible_brief.boundaries() may go to the latter.
+and pictures. The latter may only have bible_brief.boundaries() and looks(), and what
+image_style takes from the tone and the style.
 """
 
 from __future__ import annotations

@@ -43,6 +43,8 @@ function show(area) {
     area.loading.classList.toggle("scene-frame", !visible);
     area.errorLine.textContent = error;
     area.errorLine.hidden = !error;
+    area.noteLine.textContent = image?.note ?? "";
+    area.noteLine.hidden = !visible || !image.note;
     area.button.textContent = text;
     area.button.setAttribute("aria-label", `${text}: picture of this turn`);
     area.button.disabled = pending;
@@ -77,6 +79,7 @@ function createArea(turn) {
     link: element("a", "scene-link"),
     picture: element("img", ""),
     loading: element("p", "loading", LOADING_TEXT),
+    noteLine: element("p", "muted small"), // only known by the page that asked for the picture
     errorLine: element("p", "error"),
     button: button("Illustrate", "", () => illustrate(area)),
   };
@@ -92,7 +95,7 @@ function createArea(turn) {
     area.error = area.error || "The picture could not be loaded.";
     show(area);
   });
-  area.node.append(area.link, area.loading, area.errorLine, area.button);
+  area.node.append(area.link, area.loading, area.noteLine, area.errorLine, area.button);
   return area;
 }
 

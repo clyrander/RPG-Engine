@@ -188,6 +188,8 @@ def _generate_comfyui(
             "width": width,
             "height": height,
             "model": options.model,
+            "steps": options.steps,
+            "cfg": options.cfg,
         },
     )
     reply = _request_json(connection, "POST", "/prompt", body={"prompt": workflow})

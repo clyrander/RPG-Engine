@@ -131,4 +131,5 @@ def test_portraits_get_light_and_a_setting_but_no_secrets(paint):
     assert "Elf, red hair" in user
     assert "simple dark background" not in user
     assert not any(text in system + user for text in ("Gull", "Orphan", "Mira"))
-    assert "fantasy lighting" in settings_service.TRANSLATOR_INSTRUCTIONS
+    # The built-in text leaves the kind of light to the request, as campaigns differ.
+    assert "fantasy" not in settings_service.TRANSLATOR_INSTRUCTIONS

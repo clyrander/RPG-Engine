@@ -14,13 +14,13 @@ DEFAULT_WORKFLOW = (
     .read_text(encoding="utf-8")
     .strip()
 )
-PLACEHOLDERS = ("prompt", "negative_prompt", "seed", "width", "height", "model")
+PLACEHOLDERS = ("prompt", "negative_prompt", "seed", "width", "height", "model", "steps", "cfg")
 MAX_DEPTH = 20
 
 _placeholder = re.compile(f"%({'|'.join(PLACEHOLDERS)})%")
 
 
-def _fill(value: Any, values: Mapping[str, str | int], depth: int = 0) -> Any:
+def _fill(value: Any, values: Mapping[str, str | float], depth: int = 0) -> Any:
     if depth > MAX_DEPTH:
         raise ValueError("is nested too deeply")
     if isinstance(value, dict):
@@ -36,7 +36,7 @@ def _fill(value: Any, values: Mapping[str, str | int], depth: int = 0) -> Any:
     return _placeholder.sub(lambda match: str(values[match[1]]), value)
 
 
-def fill(workflow: dict[str, Any], values: Mapping[str, str | int]) -> dict[str, Any]:
+def fill(workflow: dict[str, Any], values: Mapping[str, str | float]) -> dict[str, Any]:
     """Replace the placeholders in every node's inputs.
 
     This works on the parsed workflow, so quotes in a prompt cannot change its structure.

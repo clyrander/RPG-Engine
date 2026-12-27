@@ -135,6 +135,9 @@ connection.
 A completed turn can have a `note`, a warning such as that the reply was cut off. `error` is only
 for failed turns.
 
+The answer to making a picture or painting a portrait can also have a `note`, such as that the
+campaign's own image model is missing. It is not stored, so it is `null` when read later.
+
 ### State
 
 | Method and path | Purpose |

@@ -53,6 +53,7 @@ MAX_SHEET_ENTRIES = 80
 MAX_SCENE = 6_000
 MAX_EARLIER = 2_000
 MAX_APPEARANCES = 6_000
+MAX_SURROUNDINGS = 2_000
 # Shorter parts of a name, such as "the" and "of", are too common to look for.
 MIN_NAME_PART = 4
 
@@ -1042,6 +1043,7 @@ def build_image_prompt(
     *,
     rating: str,
     boundaries: Sequence[str] = (),
+    looks: bible_brief.Looks | None = None,
 ) -> list[dict[str, str]]:
     """Ask the prompt translator to describe the last turn of the story as a picture."""
     scene = _newest(_scene(story[-1:]), MAX_SCENE)
@@ -1055,10 +1057,20 @@ def build_image_prompt(
     ]
     # Last, as _section() keeps the end of a list that is too long.
     present.sort(key=lambda item: item.role == "pc")
+    looks = looks or bible_brief.Looks([], [])
+    # The player can change a sheet, so it comes before what the author wrote.
+    described = {name_key(item.name) for item in present}
     appearances = [
+        f"{name}: {tags}"
+        for name, tags in looks.people
+        if name_key(name) not in described and _is_mentioned(name, text)
+    ]
+    appearances += [
         f"{item.name}{' (the player)' if item.role == 'pc' else ''}: {_appearance(item)}"
         for item in present
     ]
+    # By the whole name, as a part of it, such as "road", can be any place.
+    places = [f"{name}: {tags}" for name, tags in looks.places if _mention(name, text) == 2]
     parts = []
     if earlier:
         parts.append("\n".join(["WHAT HAPPENED BEFORE, ONLY FOR CONTEXT", *earlier]))
@@ -1066,6 +1078,8 @@ def build_image_prompt(
     if appearances:
         title = "APPEARANCE OF CHARACTERS, IF THEY ARE SEEN"
         parts.append(_section(title, appearances, MAX_APPEARANCES))
+    if places:
+        parts.append(_section("LOOK OF PLACES, IF THEY ARE SEEN", places, MAX_SURROUNDINGS))
     parts.append("Reply with the image prompt only.")
     # After the player's own instructions, which may say nothing about it.
     system = _image_rules(instructions, rating, boundaries)
@@ -1076,16 +1090,33 @@ def build_image_prompt(
 
 
 def build_portrait_prompt(
-    instructions: str, character: Character, *, rating: str, boundaries: Sequence[str] = ()
+    instructions: str,
+    character: Character,
+    *,
+    rating: str,
+    boundaries: Sequence[str] = (),
+    mood: str = "",
 ) -> list[dict[str, str]]:
-    """Ask the prompt translator to describe one character as a portrait."""
+    """Ask the prompt translator to describe one character as a portrait.
+
+    mood is what the campaign says of its tone and style, if anything.
+    """
+    light = (
+        "Always include atmospheric fantasy lighting, such as candlelight, moonlight or "
+        "the glow of magic, and a softly blurred environment that fits the character's "
+        "class, species and appearance. Never use a plain, dark or studio background."
+    )
+    if mood:
+        light = (
+            "Always include light and a softly blurred environment that fit the mood of the "
+            "campaign below, and the character's class, species and appearance. Never use a "
+            "plain or studio background."
+        )
     user = "\n\n".join(
         [
             "THE SCENE TO DRAW\nA portrait of one character alone: head and shoulders, "
-            "facing the viewer.\n"
-            "Always include atmospheric fantasy lighting, such as candlelight, moonlight or "
-            "the glow of magic, and a softly blurred environment that fits the character's "
-            "class, species and appearance. Never use a plain, dark or studio background.",
+            f"facing the viewer.\n{light}",
+            *([f"MOOD OF THE CAMPAIGN\n{mood}"] if mood else []),
             f"APPEARANCE OF THE CHARACTER, A {character.class_name.upper()}\n"
             f"{_appearance(character)}",
             "Reply with the image prompt only.",

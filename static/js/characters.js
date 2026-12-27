@@ -75,7 +75,7 @@ function renderSheet(character) {
   sheet.append(
     element("summary", "", "Character sheet"),
     overview(character),
-    section("Portrait", portraitActions(character, error, onChange)),
+    section("Portrait", ...portraitActions(character, error, onChange)),
     section(
       "Abilities",
       stats(Object.keys(modifiers).map((name) => [`${name} ${abilities[name]}`, signed(modifiers[name])])),

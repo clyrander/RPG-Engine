@@ -158,8 +158,8 @@ English, so that they look the same in every picture.
    models. For Pony models, start every prompt with `score_9, score_8_up, score_7_up`.
 3. To use your own workflow, export it with **Export (API)** and paste it under
    **Workflow**. Replace the prompt text with `%prompt%`. You can also use
-   `%negative_prompt%`, `%seed%`, `%width%`, `%height%` and `%model%`, always in quotes.
-   It needs a Save Image or Preview Image node.
+   `%negative_prompt%`, `%seed%`, `%width%`, `%height%`, `%model%`, `%steps%` and `%cfg%`,
+   always in quotes. It needs a Save Image or Preview Image node.
 4. If Ollama shares the graphics card, turn on **Free Ollama's graphics memory before
    painting**. Its models are then unloaded once the prompt is written, so the Dungeon
    Master's next answer takes longer. This does not work with LM Studio.
@@ -167,6 +167,9 @@ English, so that they look the same in every picture.
 **OpenRouter** uses the same API key as the text models, and pictures may cost money. The
 **custom** provider needs a server with `/images/generations`. Neither uses the negative
 prompt. Leave the size empty unless the model accepts one in pixels.
+
+A campaign can have a **style of its own**, set under **Style of the pictures** in the New
+Campaign wizard. It adds to these settings, and for ComfyUI it can also choose the model.
 
 ## Network setups
 

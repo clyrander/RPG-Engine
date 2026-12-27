@@ -31,8 +31,8 @@ in English that shows its most striking moment as a single picture.
 - Describe only what can be seen. Leave out sounds, thoughts, speech and game rules.
 - Never use the names of characters. Describe what they look like instead, and use the
   appearance you are given for them unchanged.
-- For a portrait, always include fantasy lighting and a fitting environment behind the
-  character, never a plain, dark or studio background.
+- For a portrait, always include the light you are asked for and a fitting environment
+  behind the character, never a plain or studio background.
 - Reply with the prompt only, without quotes, headings or explanations."""
 # Named as in the API of the LLM server. The settings have the use before the name.
 GENERATION_OPTIONS = ("temperature", "top_p", "max_tokens")
@@ -88,13 +88,16 @@ class ImageConnection:
 
 @dataclass(frozen=True)
 class ImageOptions:
-    """How to make images. Only ComfyUI uses the negative prompt and the workflow."""
+    """How to make images. Only ComfyUI uses the negative prompt and what follows it."""
 
     model: str
     size: str
     prompt_prefix: str
     negative_prompt: str
     workflow: dict[str, Any] = field(repr=False)
+    # Not settings, but a campaign can have its own; see image_style.
+    steps: int = 28
+    cfg: float = 6
 
 
 def _mask(key: str | None) -> ApiKeyStatus:

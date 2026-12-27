@@ -215,6 +215,14 @@ def _add_factions(found: Scene, bible: Blueprint, factions: list[Faction]) -> No
             found.secret.append(_entry(pair, secret=item.secret))
 
 
+def _known(bible: Blueprint, met: set[str], places: set[str]) -> tuple[set[str], set[str]]:
+    """The keys of the people and places the player knows, from the start or by now."""
+    return (
+        met | {name_key(npc.name) for npc in bible.npcs if npc.known},
+        places | {name_key(item.name) for item in bible.locations if item.known},
+    )
+
+
 def scene(
     bible: Blueprint,
     mention: Callable[[str], int],
@@ -229,8 +237,7 @@ def scene(
     keys of the people and places the player has on record. current is the location the story
     named last, or an empty text.
     """
-    met = met | {name_key(npc.name) for npc in bible.npcs if npc.known}
-    known = places | {name_key(item.name) for item in bible.locations if item.known}
+    met, known = _known(bible, met, places)
 
     def place_score(item: Location) -> int:
         # Above every mention, as the party is probably there.
@@ -257,6 +264,39 @@ def scene(
     eras = _best(bible.setting.history, lambda item: mention(item.era), MAX_ERAS)
     found.public.extend(_entry(item.era, history=item.text) for item in eras)
     return Scene(_fitting(found.public, MAX_SCENE), _fitting(found.secret, MAX_SCENE))
+
+
+# --- For pictures ------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Looks:
+    """Names, each with what can be seen."""
+
+    people: list[tuple[str, str]]
+    places: list[tuple[str, str]]
+
+
+def looks(bible: Blueprint, *, met: set[str], places: set[str]) -> Looks:
+    """What everyone and everything the player knows looks like, and nothing else of them.
+
+    met and places are as in scene(). A picture is shown to the player, so whatever is hidden
+    is left out, even if the story has named it.
+    """
+    met, known = _known(bible, met, places)
+    return Looks(
+        [
+            # The age matters for what a picture may show.
+            (npc.name, f"{f'age {npc.age}, ' if npc.age else ''}{_flat(npc.visual_tags)}")
+            for npc in bible.npcs
+            if npc.visual_tags and name_key(npc.name) in met
+        ],
+        [
+            (item.name, _flat(item.visual_tags))
+            for item in bible.locations
+            if item.visual_tags and name_key(item.name) in known
+        ],
+    )
 
 
 # --- For planning ------------------------------------------------------------

@@ -64,6 +64,7 @@ Scene images use these:
 |---|---|
 | `illustration_service` | Makes the picture of a turn, from its text to the stored file |
 | `image_service` | HTTP clients for OpenAI-compatible image APIs and ComfyUI |
+| `image_style` | Combines the campaign's own style with the settings |
 | `comfyui_workflow` | Checks workflows and fills in their placeholders |
 | `scene_image_service` | Stores, finds and removes the files and their rows |
 | `image_files` | Recognises PNG, JPEG and WebP by content |
@@ -306,8 +307,8 @@ stores nothing: the draft is sent with the request, and only the sections asked 
 - `generate` fills what is empty, `expand` also adds entries, and `regenerate` replaces. With
   `entry`, such as `npcs.2`, only that entry is replaced. It keeps its name and whether it is
   known, as other parts refer to it.
-- Lines, veils, the rating, the ruleset, house rules, limits and the seed are the player's own
-  choices, so they are never drafted. Nor is what is not used in play yet.
+- Lines, veils, the rating, the ruleset, house rules, limits, the seed and the style of pictures
+  are the player's own choices, so they are never drafted. Nor is what is not used in play yet.
   **Consequence:** a field that comes into use has to be added to `draft_forms.FORMS`.
   `tests/test_draft_forms.py` compares it with the schema and the marks in the wizard.
 - The author's text is never cut, but the LLM's is shortened after a sentence or a word. An
@@ -336,10 +337,11 @@ stores nothing: the draft is sent with the request, and only the sections asked 
   so or it is on the map. Until then, everything about them is secret.
 - Out of character there are no secrets, as for the notebook. That the story keeps them is only
   an instruction to the Dungeon Master.
-- The planner gets the whole bible in short, secrets too. Pictures get only the boundaries.
-- **Not used in play yet:** rumors, encounters, visual tags, the style and `map`. The world is
-  still made from the seed and terrain in `start`. The wizard marks them with `unused` in
-  `blueprintfields.json`, which has to go once they are used.
+- The planner gets the whole bible in short, secrets too. Pictures get only the boundaries, the
+  tone and style, and what the people and places that the player knows look like.
+- **Not used in play yet:** rumors, encounters and `map`. The world is still made from the seed
+  and terrain in `start`. The wizard marks them with `unused` in `blueprintfields.json`, which
+  has to go once they are used.
 
 ## Scene images
 
@@ -364,6 +366,23 @@ stores nothing: the draft is sent with the request, and only the sections asked 
   or a part of it with at least four letters.
 - `clean_prompt()` removes what small models add, such as `<think>` blocks. That names are
   left out of the prompt is only an instruction to the translator.
+
+### Style
+
+- `style_profile` in the bible goes on top of the settings: tags are added after the player's own,
+  and other values replace them. As the bible never changes, neither does the style.
+- A blueprint can come from anyone, so its `checkpoint` only counts for ComfyUI. On other servers
+  it could choose a model that costs more.
+- ComfyUI's list of models is read before the prompt is written. If the checkpoint is missing, the
+  model in Settings is used and the answer has a `note`. It is not stored.
+- The positive tags go past the rules for the translator. **Consequence:** if the blueprint is
+  rated for adults and the campaign is not, they and the checkpoint are left out.
+- `rating_tags` never adds a tag for adults, as it would sexualize scenes that are not sexual.
+- `bible_brief.looks()` gives the translator the visual tags and ages of people named in the turn,
+  and the tags of places whose whole name is. Whoever the player has not met, and hidden places,
+  are left out even if the story names them. A sheet with an appearance comes first.
+- The light of a portrait follows the tone and the positive tags. Only without both is it fantasy
+  lighting. Translator instructions written by the player are sent as they are.
 
 ### Image servers
 
@@ -540,7 +559,8 @@ stores nothing: the draft is sent with the request, and only the sections asked 
 - Undo leaves portraits alone, as the file of an earlier one is already gone.
 - The browser crops uploads to 512 pixels, which keeps them below the limit for request
   bodies and drops the photo's metadata. The server only checks the size and signature.
-- Painting uses the image settings and the content rating, but a square size.
+- Painting uses the image settings, the content rating and the campaign's [style](#style). The
+  size is square unless the style has another.
 
 ### Death saves
 

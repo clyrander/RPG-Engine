@@ -14,17 +14,19 @@ from app.config import Settings
 from app.db.campaign_db import campaign_db_path
 from app.db.connection import open_db
 from app.errors import LlmError, NotFound
+from app.schemas.blueprint import Blueprint
 from app.schemas.scene_image import TurnImageOut
 from app.services import (
     bible_brief,
     bible_service,
     campaign_service,
-    character_service,
     image_service,
+    image_style,
     llm_service,
     prompt_service,
     scene_image_service,
     settings_service,
+    state_service,
     turn_service,
 )
 from app.services.settings_service import ImageConnection, ImageOptions, LlmConnection
@@ -65,6 +67,27 @@ class Painter:
     unload: tuple[tuple[LlmConnection, str], ...] = ()
     # For the prompt translator.
     generation: dict[str, float | int] = field(default_factory=dict)
+    # What a portrait should fit; see image_style.mood().
+    mood: str = ""
+    # The campaign's own model, until with_model() has looked for it.
+    wanted_model: str | None = None
+    # For the player, if that model is missing.
+    note: str | None = None
+
+    def with_model(self) -> Painter:
+        """Use the campaign's own model if ComfyUI has it, or else that in Settings.
+
+        Call before write_prompt(), so that nothing is billed if ComfyUI is not running.
+        """
+        if self.wanted_model is None:
+            return self
+        if self.wanted_model in image_service.list_models(self.server):
+            return replace(self, options=replace(self.options, model=self.wanted_model))
+        note = (
+            f'ComfyUI does not have this campaign\'s image model, "{self.wanted_model}", so '
+            "the one in Settings was used."
+        )
+        return replace(self, note=note)
 
     def write_prompt(self, request: list[dict[str, str]]) -> str:
         try:
@@ -90,42 +113,58 @@ class Painter:
         return image_service.generate_image(self.server, self.options, prompt)
 
 
-def get_painter(conn: sqlite3.Connection, slug: str, *, square: str | None = None) -> Painter:
-    """Read the settings, so that anything missing is reported before something is billed.
-
-    square is a size to use instead of the one for scenes, where the server takes sizes.
-    """
+def get_painter(
+    conn: sqlite3.Connection, slug: str, bible: Blueprint | None, *, portrait: bool = False
+) -> Painter:
+    """Read the settings, so that anything missing is reported before something is billed."""
     server, options = settings_service.get_image_generator(conn)
     translator, model, instructions = settings_service.get_prompt_translator(conn)
     rating = campaign_service.require_campaign(conn, slug)["content_rating"]
-    terms = [options.negative_prompt, prompt_service.UNWANTED_IMAGE_TERMS[rating]]
-    options = replace(options, negative_prompt=", ".join(filter(None, terms)))
-    if square and (options.size or server.provider == "comfyui"):
-        options = replace(options, size=square)
-    unload = settings_service.get_models_to_unload(conn)
-    generation = settings_service.get_generation(conn, "image_prompt")
-    return Painter(server, options, translator, model, instructions, rating, unload, generation)
+    style, provider = image_style.profile(bible, rating), server.provider
+    return Painter(
+        server=server,
+        options=image_style.apply(options, style, rating, provider=provider, portrait=portrait),
+        translator=translator,
+        model=model,
+        instructions=instructions,
+        rating=rating,
+        unload=settings_service.get_models_to_unload(conn),
+        generation=settings_service.get_generation(conn, "image_prompt"),
+        mood=image_style.mood(bible, style),
+        wanted_model=image_style.wanted_model(options, style, provider=provider),
+    )
 
 
 def illustrate(
     conn: sqlite3.Connection, settings: Settings, slug: str, *, client_turn_id: str
 ) -> TurnImageOut:
     """Make a new picture of a completed turn. An earlier one is kept until it is saved."""
-    painter = get_painter(conn, slug)
+    path = campaign_db_path(settings, slug)
+    with open_db(path) as db:
+        bible = bible_service.read(db)
+    painter = get_painter(conn, slug, bible)
     with scene_image_service.drawing(slug, client_turn_id):
-        with open_db(campaign_db_path(settings, slug)) as db:
+        with open_db(path) as db:
             story = turn_service.completed_until(db, client_turn_id, limit=STORY_TURNS)
-            characters = character_service.read_all(db)
-            boundaries = bible_brief.boundaries(bible_service.read(db), picture=True)
+            state = state_service.read_state(db)
         if not story:
             raise NotFound("Turn not found")
 
+        painter = painter.with_model()
+        looks = None
+        if bible is not None:
+            looks = bible_brief.looks(
+                bible,
+                met={npc.name_key for npc in state.npcs},
+                places={item.name_key for item in state.landmarks or []},
+            )
         request = prompt_service.build_image_prompt(
             painter.instructions,
             story,
-            characters,
+            state.characters or [],
             rating=painter.rating,
-            boundaries=boundaries,
+            boundaries=bible_brief.boundaries(bible, picture=True),
+            looks=looks,
         )
         prompt = painter.write_prompt(request)
         image = scene_image_service.store(
@@ -137,4 +176,4 @@ def illustrate(
             prompt=prompt,
             model=painter.options.model or None,
         )
-    return TurnImageOut(filename=image.filename, prompt=image.prompt)
+    return TurnImageOut(filename=image.filename, prompt=image.prompt, note=painter.note)

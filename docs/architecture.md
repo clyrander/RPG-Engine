@@ -201,6 +201,9 @@ turns the scene into an image prompt, and then the image server draws it. For Co
 posts the workflow to `/prompt`, polls `/history/{id}` every second and fetches the file from
 `/view`. Files must be PNG, JPEG or WebP.
 
+A campaign made from a blueprint can add a [style](configuration.md#images) to the settings. The
+first LLM is also told what people and places in the scene look like, if the player knows them.
+
 ## Security
 
 - Passwords use scrypt. Session cookies are `HttpOnly` and `SameSite=Strict`.

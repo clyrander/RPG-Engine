@@ -301,3 +301,10 @@ class CharacterOut(Character):
     # None at the highest level.
     next_level_xp: int | None
     can_level_up: bool
+
+
+class PaintedOut(CharacterOut):
+    """A sheet with a portrait that was just painted."""
+
+    # Such as that another image model was used. Not stored.
+    note: str | None = None

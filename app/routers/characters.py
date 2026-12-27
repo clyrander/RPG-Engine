@@ -13,6 +13,7 @@ from app.schemas.character import (
     CharacterUpdate,
     LevelUpOut,
     LevelUpRequest,
+    PaintedOut,
 )
 from app.schemas.scene_image import SceneFilename
 from app.services import (
@@ -102,7 +103,7 @@ async def upload_avatar(
 @router.post("/{character_id}/avatar")
 def generate_avatar(
     slug: AvailableSlug, character_id: RowId, conn: GlobalConn, settings: SettingsDep
-) -> CharacterOut:
+) -> PaintedOut:
     """Paint a portrait and wait for it, which can take minutes."""
     return avatar_service.generate(conn, settings, slug, character_id)
 

@@ -18,7 +18,7 @@ from app.config import Settings
 from app.db.campaign_db import ASSETS_DIRNAME, DB_FILENAME, campaign_db_path, campaign_dir
 from app.db.connection import open_db, transaction
 from app.errors import Conflict, InvalidImage, NotFound
-from app.schemas.character import Character, CharacterOut
+from app.schemas.character import Character, CharacterOut, PaintedOut
 from app.schemas.scene_image import SceneFilename
 from app.services import (
     bible_brief,
@@ -34,7 +34,6 @@ from app.services.image_files import image_extension
 logger = logging.getLogger(__name__)
 
 AVATARS_DIRNAME = "avatars"
-PORTRAIT_SIZE = "1024x1024"
 _filename = TypeAdapter(SceneFilename)
 
 
@@ -125,21 +124,27 @@ def remove(
 
 def generate(
     conn: sqlite3.Connection, settings: Settings, slug: str, character_id: int
-) -> CharacterOut:
+) -> PaintedOut:
     """Paint a portrait from the appearance on the sheet. This can take minutes."""
     with open_db(campaign_db_path(settings, slug)) as db:
         character = character_service.get(db, character_id)
-        boundaries = bible_brief.boundaries(bible_service.read(db), picture=True)
+        bible = bible_service.read(db)
     if not character.visual_prompt:
         raise Conflict("Describe the character under Appearance first")
-    painter = illustration_service.get_painter(conn, slug, square=PORTRAIT_SIZE)
+    painter = illustration_service.get_painter(conn, slug, bible, portrait=True)
     # A colon is not allowed in the id of a turn, so this is never mistaken for one.
     with scene_image_service.drawing(slug, f"avatar:{character_id}"):
+        painter = painter.with_model()
         request = prompt_service.build_portrait_prompt(
-            painter.instructions, character, rating=painter.rating, boundaries=boundaries
+            painter.instructions,
+            character,
+            rating=painter.rating,
+            boundaries=bible_brief.boundaries(bible, picture=True),
+            mood=painter.mood,
         )
         data = painter.paint(painter.write_prompt(request))
-        return store(conn, settings, slug, character_id, data, made_for=character)
+        shown = store(conn, settings, slug, character_id, data, made_for=character)
+    return PaintedOut(**shown.model_dump(), note=painter.note)
 
 
 # --- Startup and import ------------------------------------------------------

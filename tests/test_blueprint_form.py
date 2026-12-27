@@ -14,12 +14,9 @@ FIELDS = "/static/js/blueprintfields.json"
 SCHEMA = Blueprint.model_json_schema(by_alias=True)
 # In the file, but not used by the game yet. Remove them here as they come into use.
 UNUSED = {
-    "style_profile",
-    "locations.visual_tags",
     "locations.map",
     "locations.rumors",
     "locations.encounters",
-    "npcs.visual_tags",
 }
 SPOILERS = {
     "locations.secret",

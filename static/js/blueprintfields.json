@@ -32,7 +32,7 @@
       { "key": "dangers", "label": "Dangers", "type": "area", "max": 500 },
       { "key": "economy", "label": "Economy", "type": "area", "max": 500 },
       { "key": "secret", "label": "Secret", "type": "area", "max": 1500, "spoiler": true },
-      { "key": "visual_tags", "label": "Visual tags", "type": "area", "max": 500, "unused": true },
+      { "key": "visual_tags", "label": "Visual tags", "hint": "For pictures, in English, such as slate roofs, foggy harbor. Used once the players know the place.", "type": "area", "max": 500 },
       { "key": "map", "label": "Place on the map", "type": "group", "optional": true, "unused": true, "fields": [
         { "key": "kind", "label": "Kind of place", "type": "choice", "nullable": true, "options": ["town", "village", "harbor", "castle", "tower", "temple", "ruin", "cave", "camp", "other"] },
         { "key": "terrain", "label": "Terrain", "type": "choice", "nullable": true, "options": ["water", "coast", "grassland", "forest", "hills", "mountains", "swamp", "desert", "tundra"] },
@@ -86,7 +86,7 @@
         { "key": "betrayal", "label": "Betrayal", "type": "area", "max": 500 },
         { "key": "ties", "label": "Hidden ties", "type": "area", "max": 500 }
       ] },
-      { "key": "visual_tags", "label": "Visual tags", "type": "area", "max": 500, "unused": true }
+      { "key": "visual_tags", "label": "Visual tags", "hint": "For pictures, in English, such as grey braid, oilskin coat. Used once the party has met them.", "type": "area", "max": 500 }
     ] } },
     { "key": "story", "label": "Story", "type": "group", "fields": [
       { "key": "main", "label": "Main plot", "hint": "Without one, the Dungeon Master plans it in secret.", "type": "group", "optional": true, "spoiler": true, "fields": [
@@ -147,15 +147,15 @@
       { "key": "terrain", "label": "Starting terrain", "type": "choice", "nullable": true, "options": ["coast", "grassland", "forest", "hills", "mountains", "swamp", "desert", "tundra"], "elsewhere": true },
       { "key": "seed", "label": "Seed", "type": "number", "nullable": true, "least": 0, "most": 9007199254740991, "elsewhere": true }
     ] },
-    { "key": "style_profile", "label": "Style of the pictures", "type": "group", "unused": true, "fields": [
-      { "key": "positive", "label": "Show", "type": "area", "max": 2000 },
-      { "key": "negative", "label": "Avoid", "type": "area", "max": 2000 },
-      { "key": "rating_tags", "label": "Add tags for the content rating", "type": "check" },
-      { "key": "checkpoint", "label": "Image model", "type": "text", "max": 200, "nullable": true },
-      { "key": "scene_size", "label": "Size of scenes", "hint": "Such as 1024x768.", "type": "text", "nullable": true },
+    { "key": "style_profile", "label": "Style of the pictures", "hint": "Goes on top of the image settings in the app, for this campaign only. It cannot be changed once the campaign is created.", "type": "group", "fields": [
+      { "key": "positive", "label": "Show", "hint": "Added to every picture, such as oil painting, muted colors.", "type": "area", "max": 2000 },
+      { "key": "negative", "label": "Avoid", "hint": "Only for ComfyUI.", "type": "area", "max": 2000 },
+      { "key": "rating_tags", "label": "Add tags for the content rating", "hint": "Adds rating_safe for general and sensitive, which some models know. The other ratings add nothing.", "type": "check" },
+      { "key": "checkpoint", "label": "Image model", "hint": "Only for ComfyUI. If it does not have this model, the one in Settings is used.", "type": "text", "max": 200, "nullable": true },
+      { "key": "scene_size", "label": "Size of scenes", "hint": "Such as 1024x768. Other servers than ComfyUI only get it if Settings has a size too.", "type": "text", "nullable": true },
       { "key": "portrait_size", "label": "Size of portraits", "type": "text", "nullable": true },
-      { "key": "steps", "label": "Steps", "type": "number", "nullable": true, "least": 1, "most": 150 },
-      { "key": "cfg", "label": "CFG", "type": "number", "nullable": true, "least": 0, "most": 30, "step": "any" }
+      { "key": "steps", "label": "Steps", "hint": "Only for ComfyUI.", "type": "number", "nullable": true, "least": 1, "most": 150 },
+      { "key": "cfg", "label": "CFG", "hint": "Only for ComfyUI.", "type": "number", "nullable": true, "least": 0, "most": 30, "step": "any" }
     ] },
     { "key": "metadata", "label": "About the file", "type": "group", "fields": [
       { "key": "title", "label": "Name", "type": "text", "max": 120, "required": true, "elsewhere": true },
