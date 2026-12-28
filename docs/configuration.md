@@ -199,7 +199,12 @@ all the same. 16,384 or more is recommended.
 | `ollama_unload` | `false` | `true`, `false` | Unload the custom provider's models before a picture is made by `comfyui` or `custom` |
 
 Portraits use the same settings but are square: 1024x1024, unless a non-ComfyUI provider has
-no size set.
+no size set. They get a background and light that fit the campaign, so leave those out of a
+character's appearance, which is also used in scenes. There, clothes and weapons after
+`Usually wears:` are only drawn if they fit the scene. Write the age of adults too, as the
+built-in instructions keep pictures of anyone whose age is unclear at `rating:general`. The
+`rating:*` tags in the built-in translator instructions are designed for tag-based models, such
+as Illustrious.
 
 A campaign can change these with the `style_profile` of its blueprint:
 

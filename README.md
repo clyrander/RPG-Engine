@@ -157,6 +157,12 @@ English, so that they look the same in every picture.
    computer, start it with `--listen`, and only on a network you trust.
 2. Press **Load model list** and choose a checkpoint. The default workflow is for SDXL
    models. For Pony models, start every prompt with `score_9, score_8_up, score_7_up`.
+
+   **Recommended:** an Illustrious-based checkpoint, such as `wai-nsfw-illustrious`, also for
+   ordinary, clothed scenes. The built-in prompt translator writes Danbooru tags, with a rating
+   tag chosen for each picture (`rating:general`, `rating:questionable` or `rating:explicit`).
+   Anime and semi-realistic Illustrious models also tend to handle fantasy species (tieflings,
+   dwarves, elves), horns and unusual skin colors much better than realistic Pony models.
 3. To use your own workflow, export it with **Export (API)** and paste it under
    **Workflow**. Replace the prompt text with `%prompt%`. You can also use
    `%negative_prompt%`, `%seed%`, `%width%`, `%height%`, `%model%`, `%steps%` and `%cfg%`,

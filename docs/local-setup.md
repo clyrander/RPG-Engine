@@ -93,7 +93,8 @@ For Docker, follow [Setup](setup.md#install). The included `docker-compose.yml` 
 ## 3. Set up ComfyUI (optional)
 
 1. Install [ComfyUI](https://github.com/comfyanonymous/ComfyUI) and put an SDXL checkpoint in
-   its `models/checkpoints/` folder. The app's default workflow is made for SDXL.
+   its `models/checkpoints/` folder. The app's default workflow is made for SDXL. With the
+   default prompt translator, an Illustrious or other Danbooru-compatible one is recommended.
 2. Start it from its folder with `python main.py`.
 3. Check that it lists the checkpoint:
 

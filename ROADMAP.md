@@ -6,7 +6,7 @@ to use it, and [ARCHITECTURE.md](ARCHITECTURE.md) how it is built.
 One principle holds throughout: **Python and SQLite own the rules, the state and the math.
 The LLM tells the story.**
 
-The app is under active development, and the current version is **v0.4a**. Earlier releases were
+The app is under active development, and the current version is **v0.4.1**. Earlier releases were
 numbered up to v1.1.3a. They are older, despite the higher numbers.
 
 ## Shipped in phases 0 to 9
