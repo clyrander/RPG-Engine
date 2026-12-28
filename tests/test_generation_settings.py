@@ -68,8 +68,14 @@ def play_all(game, image_server, monkeypatch):
     return play
 
 
-def test_nothing_is_sent_by_default(play_all):
-    assert all(options == {} for requests in play_all().values() for options in requests)
+def default(use):
+    """Only image prompts have a setting of their own."""
+    return {"temperature": 0.2} if use == "image_prompt" else {}
+
+
+def test_only_image_prompts_have_a_default(play_all):
+    for use, requests in play_all().items():
+        assert all(options == default(use) for options in requests), use
 
 
 @pytest.mark.parametrize("use", USES)
@@ -79,7 +85,8 @@ def test_settings_are_sent_only_for_their_use(game, play_all, use):
     changes = {f"{use}_{name}": value for name, value in values.items()}
     assert game.client.patch(API, json=changes).status_code == 200
     for other, requests in play_all().items():
-        assert all(options == (values if other == use else {}) for options in requests), other
+        expected = values if other == use else default(other)
+        assert all(options == expected for options in requests), other
 
 
 def test_one_setting_does_not_bring_the_others(game, play_all):

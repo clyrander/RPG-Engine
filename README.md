@@ -267,6 +267,7 @@ providers, API keys and models are set on the Settings page instead.
 | `RPG_MAX_UPLOAD_MB` | `500` | Largest import upload |
 | `RPG_MAX_UNCOMPRESSED_MB` | `2048` | Largest import once unpacked |
 | `RPG_MAX_IMPORT_FILES` | `5000` | Most entries in an import |
+| `RPG_LOG_LEVEL` | `INFO` | `DEBUG` also logs the prompts sent to ComfyUI |
 
 Run one process only. Locks and startup state are held in memory.
 

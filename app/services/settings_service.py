@@ -23,17 +23,27 @@ from app.services import comfyui_workflow
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 TRANSLATOR_INSTRUCTIONS = """\
-You write prompts for an image generator. Turn the scene you are given into one prompt
-in English that shows its most striking moment as a single picture.
+You write prompts for an image generator that is trained on Danbooru tags. Turn the scene you
+are given into one prompt that shows its most striking moment as a single picture.
 
-- Write short visual tags separated by commas: the subjects first, then what they do,
-  the place, the light and the mood.
-- Describe only what can be seen. Leave out sounds, thoughts, speech and game rules.
-- Never use the names of characters. Describe what they look like instead, and use the
-  appearance you are given for them unchanged.
+- Reply with one single line of short tags in English, separated by commas. Never write
+  sentences, line breaks, quotes, headings or explanations.
+- Start with how many people are seen: 1girl, 1boy, or for more 2girls or 1boy, 1girl. Count
+  a woman, girl or female as girl, and a man, boy or male as boy. Use 1other if nothing tells.
+  These tags only count people and say nothing of their age.
+- Then their appearance, clothes and pose, what they do, the place and the light.
+- Never write names of people or places, or labels such as person A. Describe what they
+  look like instead.
+- Keep every detail and age you are given for someone's appearance, as English tags.
+- Translate every word that is not English. Use common words for what is seen instead of
+  invented or rare ones, such as wool skirt for yllekjol.
+- Only what can be seen. Leave out sounds, smells, feelings, thoughts, speech and game rules.
 - For a portrait, always include the light you are asked for and a fitting environment
   behind the character, never a plain or studio background.
-- Reply with the prompt only, without quotes, headings or explanations."""
+
+Example: 1boy, 1girl, red hair, wool skirt, holding lantern, stone quay, fog, moonlight"""
+# Used unless the player has chosen another. Tags need obedience rather than variety.
+IMAGE_PROMPT_TEMPERATURE = 0.2
 # Named as in the API of the LLM server. The settings have the use before the name.
 GENERATION_OPTIONS = ("temperature", "top_p", "max_tokens")
 DEFAULTS = {
@@ -208,9 +218,12 @@ def get_prompt_translator(conn: sqlite3.Connection) -> tuple[LlmConnection, str,
 
 
 def get_generation(conn: sqlite3.Connection, use: GenerationUse) -> dict[str, float | int]:
-    """The generation settings the player has chosen for one use, by their names in the API."""
+    """The generation settings for one use, by their names in the API: what the player has
+    chosen, and otherwise only a low temperature for image prompts."""
     settings = read(conn)
     values = {name: getattr(settings, f"{use}_{name}") for name in GENERATION_OPTIONS}
+    if use == "image_prompt" and values["temperature"] is None:
+        values["temperature"] = IMAGE_PROMPT_TEMPERATURE
     # Zero is a choice too.
     return {name: value for name, value in values.items() if value is not None}
 

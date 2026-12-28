@@ -199,6 +199,18 @@ def test_workflow_is_queued_polled_and_fetched(image_server, clock):
     assert isinstance(nodes["5"]["inputs"]["seed"], int)
 
 
+@pytest.mark.parametrize("level", ["DEBUG", "INFO"])
+def test_prompts_are_logged_before_they_are_sent_only_when_debugging(
+    image_server, caplog, level
+):
+    caplog.set_level(level, logger="app")
+    # Logged even if ComfyUI then refuses them.
+    image_server.reply = httpx.Response(400)
+    fails(COMFYUI, prompt_prefix="score_9")
+    line = "ComfyUI final_prompt='score_9, a harbour' negative_prompt='blurry'"
+    assert (line in caplog.messages) == (level == "DEBUG")
+
+
 def test_default_workflow_has_a_size_and_uses_the_preview(image_server):
     image_server.replies = [queued(), finished({"7": {"images": [PREVIEW]}}), image()]
     assert image_service.generate_image(COMFYUI, options(), "a harbour") == PNG

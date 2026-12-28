@@ -20,6 +20,7 @@ from app.services import (
     character_service,
     combat_service,
     context_budget,
+    image_terms,
     notebook_brief,
     relationship_service,
     rules_engine,
@@ -1084,21 +1085,36 @@ def build_image_prompt(
     looks = looks or bible_brief.Looks([], [])
     # The player can change a sheet, so it comes before what the author wrote.
     described = {name_key(item.name) for item in present}
+    # Only after everyone has been found by name, the names are replaced.
+    told = name_key("\n".join([*earlier, *scene]))
+    people = [
+        (item.name, _appearance(item))
+        for item in characters
+        if item.role == "pc" or _is_mentioned(item.name, told)
+    ]
+    people += [entry for entry in looks.people if _is_mentioned(entry[0], told)]
+    labels = image_terms.label_people(people)
+
+    def plain(text: str) -> str:
+        return image_terms.translate_clothes(image_terms.replace_names(text, labels))
+
     appearances = [
-        f"{name}: {tags}"
+        f"{labels[name_key(name)]}: {plain(tags)}"
         for name, tags in looks.people
         if name_key(name) not in described and _is_mentioned(name, text)
     ]
     appearances += [
-        f"{item.name}{' (the player)' if item.role == 'pc' else ''}: {_appearance(item)}"
+        f"{labels[name_key(item.name)]}{' (the player)' if item.role == 'pc' else ''}: "
+        f"{plain(_appearance(item))}"
         for item in present
     ]
     # By the whole name, as a part of it, such as "road", can be any place.
     places = [f"{name}: {tags}" for name, tags in looks.places if _mention(name, text) == 2]
     parts = []
     if earlier:
-        parts.append("\n".join(["WHAT HAPPENED BEFORE, ONLY FOR CONTEXT", *earlier]))
-    parts.append("\n".join(["THE SCENE TO DRAW", *scene]))
+        before = plain("\n".join(earlier))
+        parts.append(f"WHAT HAPPENED BEFORE, ONLY FOR CONTEXT\n{before}")
+    parts.append(f"THE SCENE TO DRAW\n{plain('\n'.join(scene))}")
     if appearances:
         title = "APPEARANCE OF CHARACTERS, IF THEY ARE SEEN"
         parts.append(_section(title, appearances, MAX_APPEARANCES))
@@ -1142,7 +1158,7 @@ def build_portrait_prompt(
             f"facing the viewer.\n{light}",
             *([f"MOOD OF THE CAMPAIGN\n{mood}"] if mood else []),
             f"APPEARANCE OF THE CHARACTER, A {character.class_name.upper()}\n"
-            f"{_appearance(character)}",
+            f"{image_terms.translate_clothes(_appearance(character))}",
             "Reply with the image prompt only.",
         ]
     )

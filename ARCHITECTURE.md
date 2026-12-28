@@ -369,8 +369,11 @@ stores nothing: the draft is sent with the request, and only the sections asked 
   address, so browsers may cache them forever.
 - The player's own character always counts as present. Others do if the turn has their name
   or a part of it with at least four letters.
-- `clean_prompt()` removes what small models add, such as `<think>` blocks. That names are
-  left out of the prompt is only an instruction to the translator.
+- `clean_prompt()` removes what small models add, such as `<think>` blocks. `normalize_tags()`
+  then drops empty and repeated tags, but never splits a weight such as `(fog, mist:1.2)`.
+- `image_terms` replaces the names of characters and known people with labels such as `woman A`,
+  and common Swedish clothes with English tags, before the translator sees them. **Limit:** other
+  names, and single names in lowercase, are only kept out by an instruction to the translator.
 
 ### Style
 

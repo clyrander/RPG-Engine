@@ -232,9 +232,10 @@ ANSWER = "Ada Holm and Tomas stand on the quay by the road. Ebba is in the Under
 def test_the_translator_is_told_what_the_named_and_known_look_like(studio, game):
     studio(draft(**CAST), ANSWER, npcs=["Tomas"])()
     prompt = game.prompt()
-    assert "Ada Holm: age 45, grey braid" in prompt
+    assert "person A: age 45, grey braid" in prompt
     # Not known at first, but the party has met him now.
-    assert "Tomas: burned hands" in prompt
+    assert "person B: burned hands" in prompt
+    assert "person A and person B stand on the quay" in prompt
     assert "The Quay: wet stones" in prompt
     # Not named, or only by a word that any road has.
     assert "oilskin coat" not in prompt and "white dust" not in prompt

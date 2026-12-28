@@ -13,6 +13,8 @@ from app.main import create_app
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     settings = load_settings()
+    # Only the app's own messages, not those of the libraries.
+    logging.getLogger("app").setLevel(settings.log_level)
     uvicorn.run(
         create_app(settings),
         host=settings.host,

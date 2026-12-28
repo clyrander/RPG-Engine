@@ -192,6 +192,8 @@ def _generate_comfyui(
             "cfg": options.cfg,
         },
     )
+    # Only shown with RPG_LOG_LEVEL=DEBUG, as they tell what happens in the story.
+    logger.debug("ComfyUI final_prompt=%r negative_prompt=%r", prompt, options.negative_prompt)
     reply = _request_json(connection, "POST", "/prompt", body={"prompt": workflow})
     prompt_id = reply.get("prompt_id") if isinstance(reply, dict) else None
     # It becomes part of an address.

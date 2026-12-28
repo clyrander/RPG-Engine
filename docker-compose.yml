@@ -26,6 +26,7 @@ services:
       RPG_MAX_UPLOAD_MB: "${RPG_MAX_UPLOAD_MB:-500}"
       RPG_MAX_UNCOMPRESSED_MB: "${RPG_MAX_UNCOMPRESSED_MB:-2048}"
       RPG_MAX_IMPORT_FILES: "${RPG_MAX_IMPORT_FILES:-5000}"
+      RPG_LOG_LEVEL: "${RPG_LOG_LEVEL:-INFO}"
     extra_hosts:
       # Lets the app reach Ollama and ComfyUI on this computer, also on Linux.
       - "host.docker.internal:host-gateway"

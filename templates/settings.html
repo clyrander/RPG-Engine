@@ -32,13 +32,13 @@
       <details>
         <summary>Generation settings (optional)</summary>
         <div class="stack">
-          <p class="muted small">Empty means the server's default, and nothing is sent. Temperature is 0 to 2, and higher is more varied. Top P is 0.01 to 1, and lower is more predictable.</p>
+          <p class="muted small">Empty means the server's default, and nothing is sent, except that image prompts use the temperature 0.2. Temperature is 0 to 2, and higher is more varied. Top P is 0.01 to 1, and lower is more predictable.</p>
           <p class="muted small">Max tokens, 64 to 200000, is the real limit for a reply, while the context size above only keeps room for one. Set too low, turns are cut off, and plans and summaries are thrown away and tried again later, which may cost money. Models that reason first may spend it on that.</p>
           {% for use, title in {"turn": "Turns", "plan": "Secret plan", "summary": "Story summary", "draft": "Campaign drafts", "image_prompt": "Image prompts"}.items() %}
           <fieldset>
             <legend>{{ title }}</legend>
             <div class="field-grid">
-              <label>Temperature <input name="{{ use }}_temperature" type="number" min="0" max="2" step="any" inputmode="decimal" placeholder="Server default"></label>
+              <label>Temperature <input name="{{ use }}_temperature" type="number" min="0" max="2" step="any" inputmode="decimal" placeholder="{{ '0.2' if use == 'image_prompt' else 'Server default' }}"></label>
               <label>Top P <input name="{{ use }}_top_p" type="number" min="0.01" max="1" step="any" inputmode="decimal" placeholder="Server default"></label>
               <label>Max tokens <input name="{{ use }}_max_tokens" type="number" min="64" max="200000" step="1" inputmode="numeric" placeholder="Server default"></label>
             </div>

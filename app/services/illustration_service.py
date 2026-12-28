@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 import sqlite3
 from dataclasses import dataclass, field, replace
+from itertools import pairwise
 
 from app.config import Settings
 from app.db.campaign_db import campaign_db_path
@@ -39,11 +40,43 @@ QUOTES = "\"'“”"
 
 _fence = re.compile(r"```\w*\n|```")
 _negative = re.compile(r"\n[\s*#]*negative prompt\b", re.IGNORECASE)
+# Escaped brackets, as in "saber \(fate\)", are a part of the tag.
+_separator = re.compile(r"\\.|[()\[\]{},]")
+_closing = {"(": ")", "[": "]", "{": "}"}
 _label = re.compile(r"[\s*#]*(?:(?:image|positive) )?prompt[\s*]*:[\s*]*", re.IGNORECASE)
 
 
+def _split_tags(text: str) -> list[str]:
+    """Split at commas, but not inside brackets, as in (fog, mist:1.2)."""
+    commas: list[int] = []
+    # Each open bracket, and how many commas came before it.
+    opened: list[tuple[str, int]] = []
+    for match in _separator.finditer(text):
+        found = match[0]
+        if found == ",":
+            commas.append(match.start())
+        elif found in _closing:
+            opened.append((_closing[found], len(commas)))
+        elif opened and found == opened[-1][0]:
+            # Only a pair hides its commas, so a bracket that is never closed does no harm.
+            del commas[opened.pop()[1] :]
+    edges = [-1, *commas, len(text)]
+    return [text[start + 1 : end] for start, end in pairwise(edges)]
+
+
+def normalize_tags(text: str) -> str:
+    """Remove empty and repeated tags, and full stops after them. Weights are kept."""
+    tags = (tag.strip().rstrip(". ") for tag in _split_tags(text))
+    # The first of each, whatever its case.
+    unique: dict[str, str] = {}
+    for tag in filter(None, tags):
+        unique.setdefault(tag.casefold(), tag)
+    return ", ".join(unique.values())
+
+
 def clean_prompt(raw: str) -> str:
-    """Remove what small models add around the prompt, such as their reasoning."""
+    """Remove what small models add around the prompt, such as their reasoning, and tidy
+    the tags."""
     text = raw.rpartition("</think>")[2].partition("<think>")[0]
     text = _negative.split(_fence.sub("", text), maxsplit=1)[0]
     if label := _label.match(text):
@@ -51,7 +84,7 @@ def clean_prompt(raw: str) -> str:
     text = " ".join(text.split())
     if text[:1] in QUOTES and text[-1:] in QUOTES:
         text = text[1:-1].strip()
-    return text[:MAX_PROMPT]
+    return normalize_tags(text)[:MAX_PROMPT]
 
 
 @dataclass(frozen=True)

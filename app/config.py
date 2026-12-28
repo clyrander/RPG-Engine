@@ -37,6 +37,7 @@ class Settings:
     max_compression_ratio: int = 200
     max_json_body_bytes: int = 1 * MIB
     session_days: int = 30
+    log_level: str = "INFO"
 
     @property
     def global_db_path(self) -> Path:
@@ -87,6 +88,13 @@ def _positive_int(env: Mapping[str, str], name: str, default: int) -> int:
     return value
 
 
+def _log_level(value: str) -> str:
+    level = value.strip().upper()
+    if level not in {"DEBUG", "INFO", "WARNING", "ERROR"}:
+        raise ValueError(f"RPG_LOG_LEVEL must be DEBUG, INFO, WARNING or ERROR, got {value!r}")
+    return level
+
+
 def _origin(value: str) -> str:
     parts = urlsplit(value.strip().rstrip("/"))
     if parts.scheme not in {"http", "https"} or not parts.netloc or parts.path:
@@ -120,4 +128,5 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         max_upload_bytes=_positive_int(env, "RPG_MAX_UPLOAD_MB", 500) * MIB,
         max_uncompressed_bytes=_positive_int(env, "RPG_MAX_UNCOMPRESSED_MB", 2048) * MIB,
         max_import_files=_positive_int(env, "RPG_MAX_IMPORT_FILES", 5000),
+        log_level=_log_level(env.get("RPG_LOG_LEVEL") or "INFO"),
     )

@@ -157,8 +157,10 @@ def test_settings_defaults_are_secure_and_env_is_parsed(tmp_path):
             "RPG_PUBLIC_ORIGIN": "https://RPG.example.com/",
             "RPG_TRUSTED_PROXIES": "172.18.0.0/16, 10.0.0.1",
             "RPG_MAX_UPLOAD_MB": "2",
+            "RPG_LOG_LEVEL": "debug",
         }
     )
+    assert (load_settings({}).log_level, parsed.log_level) == ("INFO", "DEBUG")
     assert parsed.public_origin == "https://rpg.example.com"
     assert len(parsed.trusted_proxies) == 2
     assert parsed.max_upload_bytes == 2 * 1024 * 1024
@@ -170,6 +172,7 @@ def test_settings_defaults_are_secure_and_env_is_parsed(tmp_path):
         {"RPG_COOKIE_SECURE": "maybe"},
         {"RPG_PUBLIC_ORIGIN": "rpg.example.com"},
         {"RPG_MAX_UPLOAD_MB": "-1"},
+        {"RPG_LOG_LEVEL": "loud"},
     ],
 )
 def test_bad_settings_fail_loudly(env):

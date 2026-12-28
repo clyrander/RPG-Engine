@@ -176,13 +176,25 @@ def test_translator_gets_the_scene_and_who_is_in_it(scene, call, draw):
     system, user = (message["content"] for message in body["messages"])
     assert "image generator" in system
     assert "Player: I wave" in user
-    assert "Mira's lantern" in user
-    assert "Örjan (the player): red hair" in user
-    assert "Captain Mira: eyepatch" in user
+    # The same labels in the scene and the list, and no names to copy.
+    assert "person B's lantern lights the harbour" in user
+    assert "person A (the player): red hair" in user
+    assert "person B: eyepatch" in user
+    assert "Mira" not in user and "Örjan" not in user
     assert "tall hat" not in user
     assert "- Lantern" not in user
     assert "secret" not in user
     assert "BEFORE" not in user
+
+
+def test_translator_gets_swedish_clothes_in_english(scene, call, draw):
+    create(call, "Örjan", "pc", "kvinna, yllekjol")
+    scene.answer("Örjan drar i yllekjolen.")
+    scene.play("turn-0002")
+    scene.provider.reply = scene.completion("1girl, wool skirt")
+    draw("turn-0002")
+    assert "woman A (the player): kvinna, wool skirt" in scene.prompt()
+    assert "woman A drar i wool skirt." in scene.prompt()
 
 
 def test_translator_gets_the_turn_before_but_no_later_ones_or_dice(scene, call, draw):
@@ -234,6 +246,22 @@ def test_translator_can_be_another_server(scene, draw):
         ("**Prompt:** fog", "fog"),
         ("Image prompt: fog\n\n**Negative prompt:** blurry", "fog"),
         ("(fog:1.2), harbour", "(fog:1.2), harbour"),
+        ("1girl, , fog,, Fog, harbour.,", "1girl, fog, harbour"),
+        (", 1boy, 1girl. ", "1boy, 1girl"),
+        ("...", ""),
+        # Weights and brackets stay whole.
+        ("(tag:1.2)", "(tag:1.2)"),
+        ("(tag:1.2), (tag:1.2), tag.", "(tag:1.2), tag"),
+        ("(fog, mist:1.2), fog, [a, b], {c, d}", "(fog, mist:1.2), fog, [a, b], {c, d}"),
+        ("((fog, mist:1.1), quay:0.8), fog", "((fog, mist:1.1), quay:0.8), fog"),
+        (r"saber \(fate\), fog, fog", r"saber \(fate\), fog"),
+        (r"smile \(, fog, fog", r"smile \(, fog"),
+        ("<lora:ink:0.8>, fog", "<lora:ink:0.8>, fog"),
+        ("(fog, mist, fog", "(fog, mist, fog"),
+        # One that is never closed does not break the others.
+        ("(a, b:1.2), (a, c:1.1), (fog, d, d", "(a, b:1.2), (a, c:1.1), (fog, d"),
+        ("(fog, (a, b:1.2), (a, c:1.1), d, d", "(fog, (a, b:1.2), (a, c:1.1), d"),
+        ("fog), mist, mist", "fog), mist"),
         ("x" * 9000, "x" * MAX_PROMPT),
         ('"', ""),
     ],

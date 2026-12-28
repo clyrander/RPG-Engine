@@ -26,6 +26,7 @@ An invalid value stops the app from starting.
 | `RPG_MAX_UPLOAD_MB` | `500` | `500` | `500` |
 | `RPG_MAX_UNCOMPRESSED_MB` | `2048` | `2048` | `2048` |
 | `RPG_MAX_IMPORT_FILES` | `5000` | `5000` | `5000` |
+| `RPG_LOG_LEVEL` | `INFO` | `INFO` | `INFO` |
 
 The `Dockerfile` also sets `RPG_HOST=0.0.0.0`, `RPG_PORT=8000` and `RPG_DATA_DIR=/app/data`.
 Values in the Compose column that are not fixed can be changed in the shell or `.env`.
@@ -78,6 +79,12 @@ Largest total size of an import once unpacked, in MiB.
 ### `RPG_MAX_IMPORT_FILES`
 
 Most entries allowed in an imported zip, folders included.
+
+### `RPG_LOG_LEVEL`
+
+`DEBUG`, `INFO`, `WARNING` or `ERROR`, for the app's own messages. `DEBUG` also logs the final
+prompt, prefix included, and the whole negative prompt just before they are sent to ComfyUI.
+They tell what happens in the story, so turn it off again afterwards.
 
 ## Settings in the app
 
@@ -144,12 +151,13 @@ scenes and portraits, whichever model it uses.
 
 | Field | Default | Options |
 |---|---|---|
-| `<use>_temperature` | not set | 0 to 2, or `null` |
+| `<use>_temperature` | not set, which means 0.2 for `image_prompt` | 0 to 2, or `null` |
 | `<use>_top_p` | not set | 0.01 to 1, or `null` |
 | `<use>_max_tokens` | not set | Whole number from 64 to 200,000, or `null` |
 
-What is not set is not sent, so the server's default applies. **Test connection** never sends
-them, so a server that rejects one only does so when it is used.
+What is not set is not sent, so the server's default applies. The exception is
+`image_prompt_temperature`, as small models keep to tags better at 0.2. **Test connection**
+never sends them, so a server that rejects one only does so when it is used.
 
 `max_tokens` is the actual limit for a reply. [Context size](#context-size) only keeps room for
 one in the prompt, and neither changes the other. Set too low, turns are cut off, and plans and
@@ -203,6 +211,10 @@ A campaign can change these with the `style_profile` of its blueprint:
 | `checkpoint` | Replaces `image_model`. If ComfyUI lacks it, `image_model` is used and a note says so | ComfyUI, with `%model%` |
 | `scene_size`, `portrait_size` | Replace the size | ComfyUI, and others if `image_size` is set |
 | `steps`, `cfg` | Replace 28 and 6 | ComfyUI, with `%steps%` and `%cfg%` |
+
+The negative prompt is `image_negative_prompt`, then the style's `negative`, and then terms for
+the campaign's content rating, which Settings does not show: `nsfw, nudity, sexual content, gore`
+for `general` and `sensitive`, `sexual acts` for `nsfw`, and nothing for `explicit`.
 
 If a blueprint is rated `nsfw` or `explicit` but its campaign no longer is, `positive` and
 `checkpoint` are ignored.
