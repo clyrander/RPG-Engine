@@ -8,6 +8,10 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import threading
+from collections import deque
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from itertools import pairwise
 
@@ -44,6 +48,30 @@ _negative = re.compile(r"\n[\s*#]*negative prompt\b", re.IGNORECASE)
 _separator = re.compile(r"\\.|[()\[\]{},]")
 _closing = {"(": ")", "[": "]", "{": "}"}
 _label = re.compile(r"[\s*#]*(?:(?:image|positive) )?prompt[\s*]*:[\s*]*", re.IGNORECASE)
+
+# Pictures being made or waiting for it, the first one first. One process, as elsewhere.
+_queue: deque[object] = deque()
+_queue_changed = threading.Condition()
+
+
+@contextmanager
+def in_turn() -> Iterator[None]:
+    """Make one picture at a time, in the order they were asked for.
+
+    Local servers share one graphics card. A plain lock would not keep the order. Reserve the
+    picture with scene_image_service.drawing() first, so that it is pending while it waits.
+    """
+    ticket = object()
+    with _queue_changed:
+        _queue.append(ticket)
+    try:
+        with _queue_changed:
+            _queue_changed.wait_for(lambda: _queue[0] is ticket)
+        yield
+    finally:
+        with _queue_changed:
+            _queue.remove(ticket)
+            _queue_changed.notify_all()
 
 
 def _split_tags(text: str) -> list[str]:
@@ -177,7 +205,8 @@ def illustrate(
     with open_db(path) as db:
         bible = bible_service.read(db)
     painter = get_painter(conn, slug, bible)
-    with scene_image_service.drawing(slug, client_turn_id):
+    with scene_image_service.drawing(slug, client_turn_id), in_turn():
+        # Read after the wait, so a turn undone meanwhile costs nothing.
         with open_db(path) as db:
             story = turn_service.completed_until(db, client_turn_id, limit=STORY_TURNS)
             state = state_service.read_state(db)

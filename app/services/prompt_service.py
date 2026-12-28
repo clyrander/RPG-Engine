@@ -1139,18 +1139,22 @@ def build_portrait_prompt(
 ) -> list[dict[str, str]]:
     """Ask the prompt translator to describe one character as a portrait.
 
-    mood is what the campaign says of its tone and style, if anything.
+    mood is what the campaign says of its tone and style, if anything. The background is
+    asked for here and not on the sheet, as that would follow the character into scenes.
     """
     light = (
-        "Always include atmospheric fantasy lighting, such as candlelight, moonlight or "
-        "the glow of magic, and a softly blurred environment that fits the character's "
-        "class, species and appearance. Never use a plain, dark or studio background."
+        "The appearance may not mention a background, so always add one yourself: a softly "
+        "blurred, dark fantasy environment that fits the character's class, species and "
+        "appearance, such as a tavern, an old library or a forest at dusk. Also add "
+        "atmospheric fantasy lighting, such as the warm glow of candles, a hearth or magic. "
+        "Never use a plain or studio background."
     )
     if mood:
         light = (
-            "Always include light and a softly blurred environment that fit the mood of the "
-            "campaign below, and the character's class, species and appearance. Never use a "
-            "plain or studio background."
+            "The appearance may not mention a background, so always add one yourself: a "
+            "softly blurred environment and a light that fit the mood of the campaign below, "
+            "and the character's class, species and appearance. Never use a plain or studio "
+            "background."
         )
     user = "\n\n".join(
         [

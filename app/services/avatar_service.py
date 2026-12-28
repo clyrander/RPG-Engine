@@ -133,7 +133,8 @@ def generate(
         raise Conflict("Describe the character under Appearance first")
     painter = illustration_service.get_painter(conn, slug, bible, portrait=True)
     # A colon is not allowed in the id of a turn, so this is never mistaken for one.
-    with scene_image_service.drawing(slug, f"avatar:{character_id}"):
+    reserved = scene_image_service.drawing(slug, f"avatar:{character_id}")
+    with reserved, illustration_service.in_turn():
         painter = painter.with_model()
         request = prompt_service.build_portrait_prompt(
             painter.instructions,

@@ -31,17 +31,33 @@ are given into one prompt that shows its most striking moment as a single pictur
 - Start with how many people are seen: 1girl, 1boy, or for more 2girls or 1boy, 1girl. Count
   a woman, girl or female as girl, and a man, boy or male as boy. Use 1other if nothing tells.
   These tags only count people and say nothing of their age.
-- Then their appearance, clothes and pose, what they do, the place and the light.
+- Right after the count, write one rating tag for what this picture shows: rating:general for
+  ordinary scenes, rating:questionable for light clothing, flirting or bathing, and
+  rating:explicit for nudity or clearly intimate or sexual scenes.
+- The content rating and limits below come first. If the content rating is general or
+  sensitive, or if anyone seen is or looks under 18 or has an unclear age, always write
+  rating:general and show everyone clothed.
+- Then, in this order: what they do and their position, their body, what they wear now, the
+  place, the light.
 - Never write names of people or places, or labels such as person A. Describe what they
   look like instead.
-- Keep every detail and age you are given for someone's appearance, as English tags.
+- Always keep the physical features and age you are given, as English tags: hair, eyes, skin,
+  build, stubble, scars.
+- Clothes, armor and weapons in an appearance, such as those after "Usually wears:", are only
+  what someone usually has. Add them only if they fit the scene, and never write that label.
+  In bed, bath or intimate scenes, leave out outerwear, armor and weapons, and write their
+  actual state of dress instead.
 - Translate every word that is not English. Use common words for what is seen instead of
   invented or rare ones, such as wool skirt for yllekjol.
 - Only what can be seen. Leave out sounds, smells, feelings, thoughts, speech and game rules.
-- For a portrait, always include the light you are asked for and a fitting environment
-  behind the character, never a plain or studio background.
+- Only for a portrait, keep the usual clothes and gear, and always include the light you are
+  asked for and a fitting environment behind the character, never a plain or studio
+  background. In all other pictures, the place and the light come from the scene.
 
-Example: 1boy, 1girl, red hair, wool skirt, holding lantern, stone quay, fog, moonlight"""
+Example: 1boy, 1girl, rating:general, walking, holding lantern, red hair, wool skirt, \
+stone quay, fog, moonlight
+Example: 1boy, rating:questionable, lying in bed, black hair, stubble, muscular, \
+40 years old, shirtless, blanket, inn room, candlelight"""
 # Used unless the player has chosen another. Tags need obedience rather than variety.
 IMAGE_PROMPT_TEMPERATURE = 0.2
 # Named as in the API of the LLM server. The settings have the use before the name.

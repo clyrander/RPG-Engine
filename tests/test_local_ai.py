@@ -127,7 +127,8 @@ def test_portraits_get_light_and_a_setting_but_no_secrets(paint):
     # Also with instructions of the player's own.
     requests = paint(prompt_translator_instructions="Tags only")
     system, user = (message["content"] for message in requests[0][1]["messages"])
-    assert "fantasy lighting" in user and "environment" in user
+    assert "fantasy lighting" in user and "dark fantasy environment" in user
+    assert "warm glow" in user
     assert "Elf, red hair" in user
     assert "simple dark background" not in user
     assert not any(text in system + user for text in ("Gull", "Orphan", "Mira"))

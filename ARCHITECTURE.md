@@ -351,7 +351,7 @@ stores nothing: the draft is sent with the request, and only the sections asked 
 ## Scene images
 
 1. Check the settings and reserve the turn's picture in memory. A second request gets a
-   409 with the code `image_in_progress`.
+   409 with the code `image_in_progress`. Then wait in `illustration_service.in_turn()`.
 2. The prompt translator turns the scene into an English prompt. It gets the turn, some of
    the one before it, and the `visual_prompt` of the characters present.
 3. `image_service` makes the picture, with the player's prefix before the prompt.
@@ -359,6 +359,10 @@ stores nothing: the draft is sent with the request, and only the sections asked 
 
 - A picture is always a request of its own, after the turn is saved, so it can never fail
   or delay a turn. In automatic mode the page sends that request.
+- Scenes and portraits share one queue in memory, for all campaigns, and are made one at a time
+  in the order they were asked for. It is not an `asyncio.Lock`, as the endpoints run in threads,
+  and a `threading.Lock` would not keep the order. **Limit:** turns, summaries and plans do not
+  wait in it, so the LLM can still be asked for those meanwhile.
 - The campaign is not reserved, so the player can go on playing, undo the turn or delete
   the campaign. The picture is then dropped, though it may have been billed.
 - A turn has at most one picture. The old one is kept until its replacement is saved.
@@ -386,11 +390,15 @@ stores nothing: the draft is sent with the request, and only the sections asked 
 - The positive tags go past the rules for the translator. **Consequence:** if the blueprint is
   rated for adults and the campaign is not, they and the checkpoint are left out.
 - `rating_tags` never adds a tag for adults, as it would sexualize scenes that are not sexual.
+  The translator adds a tag such as `rating:general` for each picture instead. **Limit:** that
+  it stays within the content rating and the age limit is only an instruction.
 - `bible_brief.looks()` gives the translator the visual tags and ages of people named in the turn,
   and the tags of places whose whole name is. Whoever the player has not met, and hidden places,
   are left out even if the story names them. A sheet with an appearance comes first.
-- The light of a portrait follows the tone and the positive tags. Only without both is it fantasy
-  lighting. Translator instructions written by the player are sent as they are.
+- The background and light of a portrait follow the tone and the positive tags. Only without both
+  are they dark fantasy with a warm glow. `build_portrait_prompt()` asks for them, so sheets need
+  no background, which would follow the character into scenes. Translator instructions written by
+  the player are sent as they are.
 
 ### Image servers
 
@@ -765,7 +773,8 @@ A blueprint with `map` on any location makes a world with `generator_version` 2.
 - If the connection is lost during Regenerate, Retry repeats that request with the same
   new id. `POST /turns` could add a turn without replacing the old one.
 - A picture's area is kept when its turn is rendered again, so one being made is not
-  forgotten. After a reload or a lost connection, `image_pending` says whether to wait.
+  forgotten. After a reload or a lost connection, `image_pending` says whether to wait. The page
+  gives up after 15 minutes and shows Retry, which waits again if the server is still at it.
 - Pictures change the height of turns, so `keepPlace()` in `images.js` keeps the text being
   read in place when one above it changes.
 - `--visible-height` follows `visualViewport`, because iOS lays the keyboard over the page

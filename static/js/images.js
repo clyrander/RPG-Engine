@@ -4,6 +4,9 @@ import { api, isUnclear } from "./api.js";
 import { button, element } from "./dom.js";
 
 const POLL_MS = 3000;
+const POLL_TIMEOUT_MS = 15_000; // for one answer, or a lost one would stop the polling
+// One picture can take over ten minutes: five for its prompt and five for ComfyUI.
+const MAX_WAIT_MS = 15 * 60_000;
 const LOADING_TEXT = "The scene is being painted…";
 
 const areas = new Map(); // client_turn_id -> the area below that turn
@@ -130,17 +133,23 @@ function finish(area, error = "") {
   if (!isGone(area)) show(area);
 }
 
-/** Ask until the server is done. The message is shown if that brought no new picture. */
+/** Ask until the server is done, or for as long as a picture can reasonably take. The
+ *  message is shown if the server is done but that brought no new picture. */
 async function wait(area, message) {
   area.pending = true;
-  for (;;) {
+  area.error = "";
+  const deadline = Date.now() + MAX_WAIT_MS;
+  while (Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
     if (isGone(area)) return;
     let page;
     try {
-      page = await api("GET", `${turnsUrl}?limit=1&before=${area.turnId + 1}`);
+      page = await api("GET", `${turnsUrl}?limit=1&before=${area.turnId + 1}`, undefined, {
+        signal: AbortSignal.timeout(POLL_TIMEOUT_MS),
+      });
     } catch (error) {
-      if (isUnclear(error)) continue;
+      // Cancelled means that this one answer took too long.
+      if (isUnclear(error) || error.code === "cancelled") continue;
       if (error.status === 401) location.assign("/login");
       finish(area, error.message);
       return;
@@ -152,6 +161,8 @@ async function wait(area, message) {
     finish(area, isNew ? "" : message);
     return;
   }
+  // If the server is still at it, Retry only starts the waiting again.
+  finish(area, "The picture is taking too long. Try again in a while.");
 }
 
 async function illustrate(area) {

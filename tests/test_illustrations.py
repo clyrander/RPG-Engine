@@ -2,11 +2,15 @@ from __future__ import annotations
 
 import base64
 import json
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import pytest
 
 from app.db.campaign_db import campaign_dir
+from app.services import illustration_service, settings_service
 from app.services.illustration_service import MAX_PROMPT, clean_prompt
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"pixels"
@@ -155,7 +159,92 @@ def test_image_of_a_turn_that_is_gone_is_dropped(
     assert not list(settings.data_dir.rglob("*.png"))
 
 
+# --- The queue ---------------------------------------------------------------
+
+
+def wait_for_queue(length):
+    deadline = time.monotonic() + 10
+    while len(illustration_service._queue) != length:
+        assert time.monotonic() < deadline, "The queue never got that long"
+        time.sleep(0.01)
+
+
+def test_pictures_are_made_one_at_a_time_in_order():
+    seen = []
+
+    def make(number):
+        with illustration_service.in_turn():
+            seen.append(("start", number))
+            time.sleep(0.01)
+            seen.append(("end", number))
+
+    threads = [threading.Thread(target=make, args=(number,), daemon=True) for number in range(4)]
+    with illustration_service.in_turn():
+        for number, thread in enumerate(threads):
+            thread.start()
+            wait_for_queue(number + 2)
+        assert seen == []
+    for thread in threads:
+        thread.join(timeout=10)
+    assert seen == [(step, number) for number in range(4) for step in ("start", "end")]
+
+
+def test_a_failed_picture_lets_the_next_one_in(scene, image_server, draw):
+    image_server.replies = [httpx.ConnectError("refused")]
+    draw(status=502)
+    assert not illustration_service._queue
+    draw()
+
+
+@pytest.mark.parametrize("kind", ["scene", "portrait"])
+def test_scenes_and_portraits_wait_in_the_same_queue(scene, call, image_server, kind):
+    body = {"name": "Mira", "class_name": "Bard", "abilities": ABILITIES}
+    mira = call("POST", "/characters", body | {"visual_prompt": "red hair"}, status=201)
+    paths = {"scene": "/turns/turn-0001/image", "portrait": f"/characters/{mira['id']}/avatar"}
+    with ThreadPoolExecutor(1) as pool:
+        with illustration_service.in_turn():
+            sent = pool.submit(call, "POST", paths[kind])
+            wait_for_queue(2)
+            assert scene.provider.requests == image_server.requests == []
+            assert scene.turns()[0]["image_pending"] is (kind == "scene")
+            # Still refused at once instead of waiting too.
+            assert call("POST", paths[kind], status=409)["error"]["code"] == "image_in_progress"
+        sent.result(timeout=10)
+    assert len(scene.provider.requests) == len(image_server.requests) == 1
+
+
+def test_a_turn_undone_in_the_queue_costs_nothing(scene, call, image_server):
+    with ThreadPoolExecutor(1) as pool:
+        with illustration_service.in_turn():
+            sent = pool.submit(call, "POST", "/turns/turn-0001/image", status=404)
+            wait_for_queue(2)
+            call("POST", "/turns/turn-0001/undo", {}, status=204)
+        sent.result(timeout=10)
+    assert scene.provider.requests == image_server.requests == []
+
+
 # --- The prompt translator ---------------------------------------------------
+
+
+def test_the_built_in_instructions_give_the_rating_and_the_order():
+    text = settings_service.TRANSLATOR_INSTRUCTIONS
+    # As many as fit in Settings, where the player can edit them.
+    assert len(text) <= 4000
+    rules = ("Start with how many", "Right after the count", "Then, in this order: what they do")
+    assert sorted(rules, key=text.index) == list(rules)
+    assert all(f"rating:{name}" in text for name in ("general", "questionable", "explicit"))
+    assert "under 18 or has an unclear age, always write\n  rating:general" in text
+    assert '"Usually wears:"' in text
+    examples = [line for line in text.splitlines() if line.startswith("Example: ")]
+    assert len(examples) == 2
+    assert all(clean_prompt(line) == line for line in examples)
+
+
+def test_scenes_do_not_get_the_background_of_portraits(scene, call, draw):
+    create(call, "Mira", "pc", "red hair")
+    draw()
+    assert "red hair" in scene.prompt()
+    assert "fantasy" not in scene.prompt() and "background" not in scene.prompt()
 
 
 def create(call, name, role, visual_prompt):

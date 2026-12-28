@@ -107,6 +107,7 @@ With Docker, replace the first line with
 | "did not accept the request" | The checkpoint, or a node that is not installed. Read ComfyUI's console |
 | "could not finish the workflow" | An error while drawing, often too little graphics memory. Read ComfyUI's console |
 | "took too long to make the image" | Over 300 seconds, including ComfyUI's queue |
+| "The picture is taking too long" | The page waited 15 minutes. Pictures are made one at a time, so others may be first. **Retry** waits again if it is still being made |
 | "The workflow made no image" | Add a Save Image or Preview Image node |
 | "is not in API format" | Export the workflow with **Export (API)** |
 | "The image prompt could not be written" | The *LLM* failed, not ComfyUI |

@@ -260,7 +260,7 @@ def test_the_light_of_a_portrait_fits_the_campaign(studio, game, paint):
     paint()
     request = game.provider.requests[-1].content.decode()
     assert "Neon and rain" in request and "film still" in request
-    assert "fantasy lighting" not in request
+    assert "always add one yourself" in request and "fantasy" not in game.prompt()
 
 
 def test_without_a_tone_portraits_keep_their_light(studio, game, paint):
