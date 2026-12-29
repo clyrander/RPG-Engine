@@ -99,7 +99,7 @@ data/
 - Directories are `0700` and databases `0600`. API keys are stored unencrypted in
   `global.db`, protected by those permissions and masked by the API.
 - `campaign.db` holds `turns`, `messages`, `campaign_state` (coins, combat, ambience),
-  `inventory_items`, `npcs`, `journal_entries`, `characters`, `scene_images`,
+  `inventory_items`, `npcs`, `journal_entries`, `characters`, `scene_images`, `locked_images`,
   `relationships`, `relationship_events`, `quests`, `story_summaries`, `dm_notebook`, `combat`, `world` and the
   `world_*` tables. These tables
   are `STRICT`.
@@ -795,7 +795,8 @@ A blueprint with `map` on any location makes a world with `generator_version` 2.
 | `rest.js` | The rest buttons and their dialog |
 | `quests.js`, `summary.js` | The quests and the summary in the journal |
 | `avatars.js` | Portraits: showing, uploading and painting them |
-| `lightbox.js` | A portrait in full size |
+| `lightbox.js` | A picture in full size |
+| `gallery.js` | The gallery page: all pictures, locking, restoring and deleting |
 | `species.js` | The choice of species, also for the New Campaign wizard |
 | `dice3d.js` | The optional 3D dice |
 | `ambience.js` | The optional sound |
@@ -1011,6 +1012,11 @@ Errors look like `{"error": {"code": "...", "message": "..."}}`. Everything unde
 | `GET`, `POST /api/campaigns/{slug}/characters/{id}/level-up` | Choices for the next level; apply them |
 | `PUT`, `POST`, `DELETE /api/campaigns/{slug}/characters/{id}/avatar` | Upload, paint, remove a portrait |
 | `GET /api/campaigns/{slug}/characters/avatars/{filename}` | The portrait itself |
+| `GET /api/images` | Every picture of every campaign, for the gallery |
+| `GET`, `DELETE /api/images/{slug}/{type}/{filename}` | The picture file; delete it |
+| `PUT`, `DELETE /api/images/{slug}/{type}/{filename}/lock` | Lock or unlock it |
+| `POST /api/images/{slug}/{type}/{filename}/restore` | Use a locked picture again |
+| `DELETE /api/images/unused` | Delete pictures that are neither in use nor locked |
 | `POST /api/campaigns/{slug}/relationships` | Add a relationship |
 | `PATCH`, `DELETE /api/campaigns/{slug}/relationships/{id}` | Set the score, delete |
 | `POST /api/campaigns/{slug}/relationships/{id}/events` | Add a memory |

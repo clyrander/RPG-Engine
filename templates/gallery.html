@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Gallery · RPG Engine{% endblock %}
+{% block scripts %}<script type="module" src="/static/js/gallery.js"></script>{% endblock %}
+{% block content %}
+<header class="topbar">
+  <h1>Gallery</h1>
+  <div class="actions">
+    <a class="button" href="/">Campaigns</a>
+    <a class="button" href="/settings">Settings</a>
+  </div>
+</header>
+
+<main class="gallery-page stack">
+  <div class="gallery-tools">
+    <label>Show
+      <select id="gallery-show">
+        <option value="all">All images</option>
+        <option value="scene">Scenes</option>
+        <option value="portrait">Portraits</option>
+        <option value="unused">Unused</option>
+      </select>
+    </label>
+    <button id="delete-unused" type="button" class="danger" hidden>Delete unused</button>
+  </div>
+  <p id="status" class="error" role="alert" hidden></p>
+  <p id="empty" class="muted" hidden>No images here.</p>
+  <ul id="gallery-grid" class="gallery"></ul>
+</main>
+
+{% include "portrait_dialog.html" %}
+{% endblock %}

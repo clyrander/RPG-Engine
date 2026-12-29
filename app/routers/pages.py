@@ -29,6 +29,7 @@ def _page_or_redirect(
             "/": "campaigns.html",
             "/campaigns/new": "new_campaign.html",
             "/settings": "settings.html",
+            "/gallery": "gallery.html",
             "/play": "game.html",
             # The steps after the account, also after a reload.
             "/setup": "setup.html",
@@ -52,6 +53,11 @@ def new_campaign_page(request: Request, conn: GlobalConn) -> Response:
 @router.get("/settings")
 def settings_page(request: Request, conn: GlobalConn) -> Response:
     return _page_or_redirect(request, conn, "/settings")
+
+
+@router.get("/gallery")
+def gallery_page(request: Request, conn: GlobalConn) -> Response:
+    return _page_or_redirect(request, conn, "/gallery")
 
 
 @router.get("/play/{slug}")

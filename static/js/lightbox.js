@@ -1,13 +1,15 @@
-/** A portrait in full size, over the page. */
+/** A picture in full size, over the page. */
 
 const $ = (selector) => document.querySelector(selector);
 const dialog = $("#portrait-dialog");
 const picture = $("#portrait-full");
 
-export function openLightbox(name, url) {
+export function openLightbox(name, url, { alt = `Portrait of ${name}`, prompt = "" } = {}) {
   picture.src = url;
-  picture.alt = `Portrait of ${name}`;
+  picture.alt = alt;
   $("#portrait-name").textContent = name;
+  $("#portrait-prompt").textContent = prompt;
+  $("#portrait-prompt").hidden = !prompt;
   dialog.showModal();
 }
 

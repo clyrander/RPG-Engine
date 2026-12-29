@@ -413,6 +413,23 @@ CAMPAIGN_MIGRATIONS: tuple[Migration, ...] = (
         CHECK (lora_weight BETWEEN 0 AND 2)
         """,
     ),
+    # Pictures the player keeps when they are replaced, and what is needed to restore them.
+    # No foreign keys, as undoing a turn deletes characters and inserts them again.
+    (
+        """
+        CREATE TABLE locked_images (
+            filename       TEXT PRIMARY KEY,
+            type           TEXT NOT NULL CHECK (type IN ('scene', 'portrait')),
+            client_turn_id TEXT,
+            character_id   INTEGER,
+            class_name     TEXT,
+            name           TEXT NOT NULL DEFAULT '',
+            prompt         TEXT NOT NULL DEFAULT '',
+            model          TEXT,
+            created_at     TEXT NOT NULL
+        ) STRICT
+        """,
+    ),
 )
 
 

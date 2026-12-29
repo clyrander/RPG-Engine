@@ -191,6 +191,20 @@ campaign's own image model is missing. It is not stored, so it is `null` when re
 | `PATCH /world/landmarks/{landmark_id}`, `DELETE /world/landmarks/{landmark_id}` | Edit or delete a place |
 | `PATCH /world/realms/{realm_id}` | Rename a realm or change its note |
 
+### Gallery
+
+`{image}` is `/api/images/{slug}/{type}/{filename}`, where `type` is `scene` or `portrait`.
+
+| Method and path | Purpose |
+|---|---|
+| `GET /api/images` | Every picture; `show` is `all`, `scene`, `portrait` or `unused` |
+| `GET {image}` | The picture file, in use or not |
+| `DELETE {image}` | Delete it. One in use needs `detach=true`; a locked one must be unlocked first |
+| `PUT {image}/lock` | Keep a picture in use when it is replaced |
+| `DELETE {image}/lock` | Unlock. A picture not in use is deleted, and needs `discard=true` |
+| `POST {image}/restore` | Use a locked picture again |
+| `DELETE /api/images/unused` | Delete every picture that is neither in use nor locked |
+
 ### Settings
 
 | Method and path | Purpose |

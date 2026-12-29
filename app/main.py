@@ -26,6 +26,7 @@ from app.routers import (
     characters,
     combat,
     game,
+    images,
     pages,
     quests,
     relationships,
@@ -120,6 +121,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(rules.router)
     app.include_router(ambience.router)
     app.include_router(settings_router.router)
+    app.include_router(images.router)
     app.include_router(pages.router)
     app.mount("/static", StaticFiles(directory=RESOURCE_ROOT / "static"), name="static")
     return app

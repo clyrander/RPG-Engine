@@ -30,7 +30,7 @@ def test_fresh_install_goes_to_setup(anon):
     assert {location(anon, p) for p in ("/", "/login", "/setup")} == {"/setup"}
 
 
-@pytest.mark.parametrize("path", ["/settings", "/campaigns/new"])
+@pytest.mark.parametrize("path", ["/settings", "/campaigns/new", "/gallery"])
 def test_pages_need_a_session(client, path):
     assert location(client, path) == path
     client.cookies.clear()
@@ -80,6 +80,7 @@ def load_modules(client, name, found):
         ("/", "campaigns.js"),
         ("/campaigns/new", "newcampaign.js"),
         ("/settings", "settings.js"),
+        ("/gallery", "gallery.js"),
         ("/setup", "setup.js"),
         ("/play/veleria", "app.js"),
         ("/login", "auth.js"),
@@ -217,6 +218,7 @@ def test_login_and_setup_show_the_logo(client):
         (True, "/", 6),
         (True, "/campaigns/new", 6),
         (True, "/settings", 6),
+        (True, "/gallery", 6),
         (True, "/setup", 7),
         (False, "/", 7),
     ],

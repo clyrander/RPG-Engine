@@ -61,6 +61,7 @@ which takes the write lock at once.
 | `relationships`, `relationship_events` | Feelings and memories |
 | `story_summaries` | Summaries, each tied to the last turn it covers |
 | `scene_images` | Picture file and prompt per turn |
+| `locked_images` | Pictures kept when replaced, and what restoring them needs |
 | `world`, `world_hexes`, `world_landmarks`, `world_realms`, `world_relations`, `world_events` | The map, its clock and rumors |
 | `world_journeys` | One row with the number of journeys and a secret encounter that waits, as JSON |
 | `dm_notebook` | One row with the secret notebook as JSON |
@@ -70,7 +71,7 @@ which takes the write lock at once.
 ## Migrations
 
 The version is SQLite's `PRAGMA user_version`. `app/db/migrations.py` has one tuple per
-database type: 3 migrations for `global.db` and 18 for `campaign.db`.
+database type: 3 migrations for `global.db` and 19 for `campaign.db`.
 
 | Campaign version | Added |
 |---|---|
@@ -89,6 +90,7 @@ database type: 3 migrations for `global.db` and 18 for `campaign.db`.
 | 16 | Turn order and enemies |
 | 17 | Journeys, and the author's names of places |
 | 18 | Optional LoRA of a character |
+| 19 | Locked pictures |
 
 - An existing database is copied to `data/backups/` before it is migrated.
 - Each migration commits together with its version number.
@@ -219,6 +221,10 @@ posts the workflow to `/prompt`, polls `/history/{id}` every second and fetches 
 
 A campaign made from a blueprint can add a [style](configuration.md#images) to the settings. The
 first LLM is also told what people and places in the scene look like, if the player knows them.
+
+The gallery (`/gallery`) lists the files of every campaign. A picture is kept while a turn or a
+character uses it, or while it is locked. Anything else is deleted when it is replaced, and at
+startup. A locked picture can be restored as long as its turn or character is still there.
 
 ## Security
 

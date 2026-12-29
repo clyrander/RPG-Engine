@@ -21,7 +21,7 @@ from app.db.campaign_db import ASSETS_DIRNAME, DB_FILENAME, campaign_db_path, ca
 from app.db.connection import open_db, transaction, utc_now
 from app.errors import ImageInProgress, NotFound
 from app.schemas.scene_image import SceneFilename, SceneImage
-from app.services import campaign_service
+from app.services import campaign_service, image_locks
 from app.services.image_files import image_extension
 
 logger = logging.getLogger(__name__)
@@ -144,7 +144,8 @@ def store(
 
 
 def remove_file(settings: Settings, slug: str, filename: str | None) -> None:
-    """Delete a file whose row is gone. Call after the commit, without files_lock.
+    """Delete a file whose row is gone, unless the player has locked it. Call after the
+    commit, without files_lock.
 
     The lock keeps an export from losing a file that its copy of the database lists.
     Failing is harmless, as the next startup tries again.
@@ -153,8 +154,11 @@ def remove_file(settings: Settings, slug: str, filename: str | None) -> None:
         return
     try:
         with campaign_service.files_lock:
-            image_path(campaign_dir(settings, slug), filename).unlink(missing_ok=True)
-    except (OSError, ValidationError) as exc:
+            campaign = campaign_dir(settings, slug)
+            path = image_path(campaign, filename)
+            if not image_locks.is_locked(campaign, filename):
+                path.unlink(missing_ok=True)
+    except (OSError, sqlite3.Error, ValidationError) as exc:
         logger.warning("Could not delete a scene image in %s: %s", slug, exc)
 
 
@@ -169,22 +173,28 @@ def _is_ours(path: Path) -> bool:
     return path.is_file() or path.is_symlink()
 
 
-def _remove_orphans(campaign: Path) -> None:
+def remove_orphans(campaign: Path) -> int:
+    """Delete files that are neither in use nor locked, and return how many. Only safe at
+    startup or while holding files_lock."""
     folder = _scenes_dir(campaign)
     if not folder.is_dir():
-        return
+        return 0
     with open_db(campaign / DB_FILENAME) as db:
         known = {row["filename"] for row in db.execute("SELECT filename FROM scene_images")}
+        known |= image_locks.filenames(db)
+    removed = 0
     for path in folder.iterdir():
         if path.name not in known and _is_ours(path):
             path.unlink()
+            removed += 1
+    return removed
 
 
 def clear_orphans(settings: Settings, slugs: Iterable[str]) -> None:
     """Remove files that a crash left without a row. Only safe at startup."""
     for slug in slugs:
         try:
-            _remove_orphans(campaign_dir(settings, slug))
+            remove_orphans(campaign_dir(settings, slug))
         except (OSError, sqlite3.Error) as exc:
             # Leftover files must not stop the app from starting.
             logger.warning("Could not clean up the scene images of %s: %s", slug, exc)
@@ -200,4 +210,4 @@ def check_imported(campaign: Path) -> None:
             image = SceneImage.model_validate(dict(row))
             if not image_path(campaign, image.filename).is_file():
                 db.execute("DELETE FROM scene_images WHERE turn_id = ?", (image.turn_id,))
-    _remove_orphans(campaign)
+    remove_orphans(campaign)

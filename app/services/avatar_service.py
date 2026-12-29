@@ -26,6 +26,7 @@ from app.services import (
     campaign_service,
     character_service,
     illustration_service,
+    image_locks,
     prompt_service,
     scene_image_service,
 )
@@ -62,13 +63,17 @@ def find_file(settings: Settings, slug: str, filename: str) -> Path:
 
 
 def remove_file(settings: Settings, slug: str, avatar_path: str | None) -> None:
-    """Delete a file no sheet names any more. Call after the commit, without files_lock."""
+    """Delete a file no sheet names any more, unless the player has locked it. Call after
+    the commit, without files_lock."""
     if avatar_path is None:
         return
     try:
         with campaign_service.files_lock:
-            _file_path(campaign_dir(settings, slug), avatar_path).unlink(missing_ok=True)
-    except (OSError, ValidationError) as exc:
+            campaign = campaign_dir(settings, slug)
+            path = _file_path(campaign, avatar_path)
+            if not image_locks.is_locked(campaign, path.name):
+                path.unlink(missing_ok=True)
+    except (OSError, sqlite3.Error, ValidationError) as exc:
         logger.warning("Could not delete a portrait in %s: %s", slug, exc)
 
 
@@ -153,12 +158,16 @@ def generate(
 # --- Startup and import ------------------------------------------------------
 
 
-def _remove_orphans(campaign: Path) -> None:
+def remove_orphans(campaign: Path) -> int:
+    """Delete files that are neither in use nor locked, and return how many. Only safe at
+    startup or while holding files_lock."""
     folder = _avatars_dir(campaign)
     if not folder.is_dir():
-        return
+        return 0
     with open_db(campaign / DB_FILENAME) as db:
         known = {row["avatar_path"] for row in db.execute("SELECT avatar_path FROM characters")}
+        known |= {f"{AVATARS_DIRNAME}/{name}" for name in image_locks.filenames(db)}
+    removed = 0
     for path in folder.iterdir():
         try:
             _filename.validate_python(path.name)
@@ -166,13 +175,15 @@ def _remove_orphans(campaign: Path) -> None:
             continue
         if f"{AVATARS_DIRNAME}/{path.name}" not in known and not path.is_dir():
             path.unlink()
+            removed += 1
+    return removed
 
 
 def clear_orphans(settings: Settings, slugs: Iterable[str]) -> None:
     """Remove files that a crash left without a character. Only safe at startup."""
     for slug in slugs:
         try:
-            _remove_orphans(campaign_dir(settings, slug))
+            remove_orphans(campaign_dir(settings, slug))
         except (OSError, sqlite3.Error) as exc:
             logger.warning("Could not clean up the portraits of %s: %s", slug, exc)
 
@@ -189,4 +200,4 @@ def check_imported(campaign: Path) -> None:
                 found = False
             if not found:
                 character_service.save(db, character.model_copy(update={"avatar_path": None}))
-    _remove_orphans(campaign)
+    remove_orphans(campaign)

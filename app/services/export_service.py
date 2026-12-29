@@ -33,6 +33,7 @@ from app.services import (
     campaign_service,
     character_service,
     combat_service,
+    image_locks,
     memory_service,
     notebook_service,
     quest_service,
@@ -314,6 +315,8 @@ def _check_world(path: Path) -> None:
 def _check_scene_images(campaign: Path) -> None:
     """The schema cannot check filenames, which must not point outside the folder."""
     try:
+        # First, as removing orphans reads the locks.
+        image_locks.check_imported(campaign)
         scene_image_service.check_imported(campaign)
     except (ValueError, sqlite3.Error) as exc:
         raise InvalidArchive("The campaign contains an invalid scene image") from exc

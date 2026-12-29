@@ -577,6 +577,75 @@ progress::-moz-progress-bar { background: #a8503c; }
 .stats-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .15rem 1rem; text-align: left; }
 .stats-rows > div { display: flex; justify-content: space-between; gap: .5rem; padding: .15rem 0; border: 0; background: none; }
 
+/* The gallery: mounted prints in a photo album; see gallery.js. */
+.gallery-page { width: min(100%, 72rem); margin: 0 auto; padding: 1rem; }
+.gallery-tools { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .75rem; }
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 2rem 1.5rem; margin: 0; padding: .5rem; }
+
+/* Dark ink, as the theme's light colours cannot be read on parchment. */
+.print {
+  --text: #2e2117;
+  --muted: #5c4a35;
+  --brass: #6e4a12;
+  --border: #a58c65;
+  --danger: #8f2414;
+  --tilt: -.7deg;
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  min-width: 0;
+  padding: .9rem;
+  color: var(--text);
+  background:
+    repeating-linear-gradient(0deg, rgb(120 90 50 / 6%) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgb(120 90 50 / 5%) 0 1px, transparent 1px 4px),
+    #e9dcc0;
+  border: 2px solid #c9b48d;
+  border-radius: .2rem;
+  box-shadow: 0 .5rem 1.1rem rgb(0 0 0 / 45%);
+  rotate: var(--tilt);
+  transition: rotate .2s, box-shadow .2s;
+}
+.print:nth-child(even) { --tilt: .7deg; }
+.print:nth-child(3n) { --tilt: -.35deg; }
+.print:hover, .print:focus-within { rotate: 0deg; box-shadow: 0 .75rem 1.5rem rgb(0 0 0 / 55%); }
+.print-locked { border-color: #c99c52; box-shadow: 0 0 0 1px #f0d28c, 0 0 .9rem rgb(201 156 82 / 55%); }
+.print-locked:hover, .print-locked:focus-within { box-shadow: 0 0 0 1px #f0d28c, 0 0 1.2rem rgb(201 156 82 / 75%); }
+
+/* Photo corners: the top two are ::before and the bottom two ::after. */
+.print-frame { position: relative; aspect-ratio: 1; margin: .2rem; background: #2a2019; }
+.print-frame > button { display: block; width: 100%; height: 100%; min-height: 0; padding: 0; border: 0; border-radius: 0; cursor: zoom-in; }
+.print-frame img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.print-frame::before, .print-frame::after { --corner: #4a3722; content: ""; position: absolute; inset: -.3rem; pointer-events: none; }
+.print-frame::before {
+  background:
+    linear-gradient(135deg, var(--corner) 50%, transparent 50%) top left / 1.6rem 1.6rem no-repeat,
+    linear-gradient(225deg, var(--corner) 50%, transparent 50%) top right / 1.6rem 1.6rem no-repeat;
+}
+.print-frame::after {
+  background:
+    linear-gradient(45deg, var(--corner) 50%, transparent 50%) bottom left / 1.6rem 1.6rem no-repeat,
+    linear-gradient(315deg, var(--corner) 50%, transparent 50%) bottom right / 1.6rem 1.6rem no-repeat;
+}
+
+.print .print-title { color: var(--text); font-size: 1rem; }
+.print p { overflow-wrap: anywhere; }
+.print-badges { display: flex; flex-wrap: wrap; gap: .35rem; }
+.print .badge { margin: 0; border-color: var(--border); color: var(--muted); }
+.print .badge-locked { border-color: var(--brass); color: var(--brass); font-weight: 600; }
+.print > .actions { margin-top: auto; }
+.print > .actions button { min-height: 2.75rem; padding: .25rem .75rem; font-size: .875rem; }
+.print > .actions button:disabled { cursor: default; }
+#portrait-prompt { max-width: 40rem; max-height: 8rem; margin-top: .5rem; overflow-y: auto; overflow-wrap: anywhere; }
+
+@media (max-width: 40rem) {
+  .print { --tilt: -.35deg; }
+  .print:nth-child(even) { --tilt: .35deg; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .print { transition: none; }
+}
+
 /* The header keeps only the icons when space is short. */
 @media (max-width: 48rem) {
   .game .topbar { gap: .35rem; padding-inline: .75rem; }
