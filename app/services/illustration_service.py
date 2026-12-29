@@ -6,6 +6,7 @@ go on playing. If the turn is undone meanwhile, storing fails and the image is d
 
 from __future__ import annotations
 
+import logging
 import re
 import sqlite3
 import threading
@@ -18,13 +19,14 @@ from itertools import pairwise
 from app.config import Settings
 from app.db.campaign_db import campaign_db_path
 from app.db.connection import open_db
-from app.errors import LlmError, NotFound
+from app.errors import ImageError, LlmError, NotFound
 from app.schemas.blueprint import Blueprint
 from app.schemas.scene_image import TurnImageOut
 from app.services import (
     bible_brief,
     bible_service,
     campaign_service,
+    comfyui_workflow,
     image_cast,
     image_service,
     image_style,
@@ -38,6 +40,8 @@ from app.services import (
     world_service,
 )
 from app.services.settings_service import ImageConnection, ImageOptions, LlmConnection
+
+logger = logging.getLogger(__name__)
 
 # The turn to draw and the one before it.
 STORY_TURNS = 2
@@ -153,10 +157,48 @@ class Painter:
         )
         return replace(self, note=note)
 
+    def with_loras(
+        self, cast: Sequence[image_cast.CastEntry]
+    ) -> tuple[Painter, list[image_cast.CastEntry]]:
+        """The cast with only the LoRAs that can be loaded. Everyone stays in it, as a
+        structured reply is matched to it."""
+        wanted = {entry.lora.name for entry in cast if entry.lora and entry.lora.weight}
+        names: list[str] | None = None
+        if (
+            wanted
+            and self.server.provider == "comfyui"
+            and comfyui_workflow.supports_loras(self.options.workflow)
+        ):
+            try:
+                names = image_service.list_loras(self.server)
+            except ImageError as exc:
+                logger.warning("Could not list ComfyUI's LoRAs: %s", exc)
+        checked = image_cast.with_available(cast, names or ())
+        # Without a list, nothing is known to be missing.
+        if names is None:
+            return self, checked
+        found = {name.replace("\\", "/") for name in names}
+        missing = sorted(name for name in wanted if name.replace("\\", "/") not in found)
+        if not missing:
+            return self, checked
+        files = ", ".join(f'"{name}"' for name in missing)
+        note = f"ComfyUI does not have the LoRA {files}, so the appearance was used instead."
+        return replace(self, note=" ".join(filter(None, (self.note, note)))), checked
+
     def write_prompt(
         self, request: list[dict[str, str]], cast: Sequence[image_cast.CastEntry] = ()
     ) -> str:
         """The translator's line of tags. With a cast, its reply may also be structured."""
+        return self.write_scene(request, cast)[0]
+
+    def write_scene(
+        self, request: list[dict[str, str]], cast: Sequence[image_cast.CastEntry] = ()
+    ) -> tuple[str, list[image_cast.Lora]]:
+        """The prompt, and the LoRAs to load for the trigger words in it.
+
+        The cast must come from with_loras() for any to be loaded.
+        """
+        loras: list[image_cast.Lora] = []
         try:
             reply = llm_service.chat(
                 self.translator,
@@ -170,19 +212,21 @@ class Painter:
                 prompt = clean_prompt(reply)
             else:
                 characters = image_cast.resolve(scene, cast)
-                line = image_cast.flatten(scene, characters, rating=self.rating)
+                loras = image_cast.choose_loras(characters)
+                loaded = {lora.name for lora in loras}
+                line = image_cast.flatten(scene, characters, rating=self.rating, loaded=loaded)
                 prompt = normalize_tags(line)[:MAX_PROMPT]
             if not prompt:
                 raise LlmError("The LLM sent an empty reply")
         except LlmError as exc:
             # The translator can be another server than the Dungeon Master's.
             raise LlmError(f"The image prompt could not be written. {exc.message}") from exc
-        return prompt
+        return prompt, loras
 
-    def paint(self, prompt: str) -> bytes:
+    def paint(self, prompt: str, loras: Sequence[image_cast.Lora] = ()) -> bytes:
         for connection, model in self.unload:
             llm_service.unload(connection, model)
-        return image_service.generate_image(self.server, self.options, prompt)
+        return image_service.generate_image(self.server, self.options, prompt, loras)
 
 
 def get_painter(
@@ -239,13 +283,14 @@ def illustrate(
             boundaries=bible_brief.boundaries(bible, picture=True),
             looks=looks,
         )
-        prompt = painter.write_prompt(request, cast)
+        painter, cast = painter.with_loras(cast)
+        prompt, loras = painter.write_scene(request, cast)
         image = scene_image_service.store(
             conn,
             settings,
             slug,
             client_turn_id=client_turn_id,
-            data=painter.paint(prompt),
+            data=painter.paint(prompt, loras),
             prompt=prompt,
             model=painter.options.model or None,
         )

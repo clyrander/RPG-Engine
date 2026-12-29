@@ -8,11 +8,13 @@ LoRA file.
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Collection, Iterable, Sequence
+from dataclasses import dataclass, replace
 
 from app.schemas.scene_image import ScenePrompt
 
+# In one picture. Others are described by their appearance.
+MAX_LORAS = 6
 # In characters. The translator shortens a long appearance, but here it is added as it is.
 MAX_APPEARANCE = 300
 # What someone usually has on may not fit the scene, which only the translator can tell.
@@ -53,6 +55,32 @@ def has_lora(cast: Sequence[CastEntry]) -> bool:
     return any(entry.lora for entry in cast)
 
 
+def with_available(cast: Sequence[CastEntry], names: Iterable[str]) -> list[CastEntry]:
+    """Keep only the LoRAs that can be loaded, under the names the image server has for them.
+
+    ComfyUI on Windows lists files in folders with backslashes, which a sheet may not use.
+    """
+    server = {name.replace("\\", "/"): name for name in names}
+    checked = []
+    for entry in cast:
+        if lora := entry.lora:
+            name = server.get(lora.name.replace("\\", "/"))
+            # With a weight of 0 it would do nothing, so its trigger word would mean nothing.
+            usable = replace(lora, name=name) if name and lora.weight else None
+            entry = replace(entry, lora=usable)
+        checked.append(entry)
+    return checked
+
+
+def choose_loras(characters: Sequence[ResolvedCharacter]) -> list[Lora]:
+    """The LoRAs to load for a picture, each file once, in the order of the reply."""
+    chosen: dict[str, Lora] = {}
+    for item in characters:
+        if item.lora:
+            chosen.setdefault(item.lora.name, item.lora)
+    return list(chosen.values())[:MAX_LORAS]
+
+
 def _shortened(appearance: str) -> str:
     text = " ".join(_usual_clothes.sub("", appearance).split()).strip(" ,;")
     if len(text) <= MAX_APPEARANCE:
@@ -88,17 +116,29 @@ def _rating_tag(wanted: str, campaign_rating: str) -> str:
     return "rating:general"
 
 
+def _looks(character: ResolvedCharacter, loaded: Collection[str]) -> str:
+    lora = character.lora
+    if lora and lora.name in loaded and lora.trigger:
+        return lora.trigger
+    return character.appearance
+
+
 def flatten(
-    scene: ScenePrompt, characters: Sequence[ResolvedCharacter], *, rating: str
+    scene: ScenePrompt,
+    characters: Sequence[ResolvedCharacter],
+    *,
+    rating: str,
+    loaded: Collection[str] = (),
 ) -> str:
     """One line of tags, for a workflow with a single prompt.
 
-    Such a workflow loads no LoRAs, so everyone is described and no trigger word is written.
+    The trigger word stands for those whose LoRA is among the loaded files. Others, and those
+    whose LoRA has none, are described by their appearance.
     """
     setting = scene.scene
     parts = [scene.count, _rating_tag(scene.rating, rating)]
     for item in characters:
-        parts += [item.action, item.appearance]
+        parts += [item.action, _looks(item, loaded)]
     parts += [setting.place, setting.lighting, setting.mood, setting.background]
     text = ", ".join(" ".join(part.split()) for part in parts if part.strip())
     return _label.sub(r"\1", text)

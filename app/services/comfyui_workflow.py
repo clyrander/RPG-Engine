@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from app.config import RESOURCE_ROOT
+from app.services.image_cast import Lora
 
 DEFAULT_WORKFLOW = (
     (RESOURCE_ROOT / "app" / "data" / "comfyui_sdxl.json")
@@ -45,6 +46,62 @@ def fill(workflow: dict[str, Any], values: Mapping[str, str | float]) -> dict[st
         node_id: {**node, "inputs": _fill(node["inputs"], values)}
         for node_id, node in workflow.items()
     }
+
+
+def _checkpoint_loaders(workflow: Mapping[str, Any]) -> list[str]:
+    return [
+        node_id
+        for node_id, node in workflow.items()
+        if node["class_type"] == "CheckpointLoaderSimple"
+    ]
+
+
+def supports_loras(workflow: Mapping[str, Any]) -> bool:
+    """Whether it is clear where LoRAs belong: after the only checkpoint loader, whose model
+    and CLIP are both used."""
+    loaders = _checkpoint_loaders(workflow)
+    if len(loaders) != 1:
+        return False
+    links = [value for node in workflow.values() for value in node["inputs"].values()]
+    return all([loaders[0], output] in links for output in (0, 1))
+
+
+def add_loras(workflow: dict[str, Any], loras: Sequence[Lora]) -> dict[str, Any]:
+    """Chain a LoraLoader for each LoRA after the checkpoint loader.
+
+    For a workflow that supports_loras(). It is not changed, and returned as it is without any.
+    """
+    if not loras:
+        return workflow
+    (loader,) = _checkpoint_loaders(workflow)
+    last = max((int(node_id) for node_id in workflow if node_id.isdecimal()), default=0)
+    model, clip = [loader, 0], [loader, 1]
+    added = {}
+    for number, lora in enumerate(loras, start=last + 1):
+        node_id = str(number)
+        added[node_id] = {
+            "class_type": "LoraLoader",
+            "inputs": {
+                "model": model,
+                "clip": clip,
+                "lora_name": lora.name,
+                "strength_model": lora.weight,
+                "strength_clip": lora.weight,
+            },
+        }
+        model, clip = [node_id, 0], [node_id, 1]
+
+    # What used the checkpoint's model or CLIP now uses those of the last LoRA. Not its VAE.
+    def moved(value: Any) -> Any:
+        if value == [loader, 0]:
+            return model
+        return clip if value == [loader, 1] else value
+
+    rewired = {
+        node_id: {**node, "inputs": {key: moved(item) for key, item in node["inputs"].items()}}
+        for node_id, node in workflow.items()
+    }
+    return {**rewired, **added}
 
 
 def uses(text: str, placeholder: str) -> bool:

@@ -12,6 +12,7 @@ import logging
 import re
 import secrets
 import time
+from collections.abc import Sequence
 from typing import Any
 
 import httpx
@@ -19,6 +20,7 @@ import httpx
 from app.config import MIB
 from app.errors import ImageError
 from app.services import comfyui_workflow
+from app.services.image_cast import Lora
 from app.services.image_files import image_extension
 from app.services.settings_service import ImageConnection, ImageOptions
 
@@ -176,7 +178,7 @@ def _find_output(entry: dict[str, Any]) -> dict[str, str]:
 
 
 def _generate_comfyui(
-    connection: ImageConnection, options: ImageOptions, prompt: str
+    connection: ImageConnection, options: ImageOptions, prompt: str, loras: Sequence[Lora]
 ) -> bytes:
     width, height = map(int, (options.size or DEFAULT_COMFYUI_SIZE).split("x"))
     workflow = comfyui_workflow.fill(
@@ -192,6 +194,8 @@ def _generate_comfyui(
             "cfg": options.cfg,
         },
     )
+    # After filling in, so a file name is never taken for a placeholder.
+    workflow = comfyui_workflow.add_loras(workflow, loras)
     # Only shown with RPG_LOG_LEVEL=DEBUG, as they tell what happens in the story.
     logger.debug("ComfyUI final_prompt=%r negative_prompt=%r", prompt, options.negative_prompt)
     reply = _request_json(connection, "POST", "/prompt", body={"prompt": workflow})
@@ -214,10 +218,21 @@ def with_prefix(prefix: str, prompt: str) -> str:
     return f"{prefix}{' ' if prefix[-1] in '.,:;!' else ', '}{prompt}"
 
 
-def generate_image(connection: ImageConnection, options: ImageOptions, prompt: str) -> bytes:
-    """Make one image and return it as PNG, JPEG or WebP. This can take minutes."""
-    generate = _generate_comfyui if connection.provider == "comfyui" else _generate_openai
-    data = generate(connection, options, with_prefix(options.prompt_prefix, prompt))
+def generate_image(
+    connection: ImageConnection,
+    options: ImageOptions,
+    prompt: str,
+    loras: Sequence[Lora] = (),
+) -> bytes:
+    """Make one image and return it as PNG, JPEG or WebP. This can take minutes.
+
+    Only ComfyUI loads LoRAs.
+    """
+    prompt = with_prefix(options.prompt_prefix, prompt)
+    if connection.provider == "comfyui":
+        data = _generate_comfyui(connection, options, prompt, loras)
+    else:
+        data = _generate_openai(connection, options, prompt)
     if len(data) > MAX_IMAGE_BYTES or image_extension(data) is None:
         raise ImageError("The image server did not send a usable PNG, JPEG or WebP image")
     return data
@@ -232,3 +247,11 @@ def list_models(connection: ImageConnection) -> list[str]:
         return sorted({str(model["id"]) for model in reply["data"]})
     except (LookupError, TypeError) as exc:
         raise ImageError("The image server sent an unexpected model list") from exc
+
+
+def list_loras(connection: ImageConnection) -> list[str]:
+    """The LoRA files that ComfyUI can load."""
+    reply = _request_json(connection, "GET", "/models/loras")
+    if not isinstance(reply, list):
+        raise ImageError("The image server sent an unexpected LoRA list")
+    return [str(name) for name in reply]

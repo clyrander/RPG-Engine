@@ -8,7 +8,16 @@ import pytest
 
 from app.errors import LlmError
 from app.schemas.scene_image import ScenePrompt
-from app.services.image_cast import MAX_APPEARANCE, CastEntry, Lora, flatten, resolve
+from app.services.image_cast import (
+    MAX_APPEARANCE,
+    MAX_LORAS,
+    CastEntry,
+    Lora,
+    choose_loras,
+    flatten,
+    resolve,
+    with_available,
+)
 from app.services.llm_parser import parse_scene
 
 LORA = Lora("elara_v1.safetensors", "elara_char", 0.8)
@@ -45,6 +54,55 @@ def test_flattened_prompt_describes_everyone_without_trigger_words():
         "1girl, 1boy, rating:explicit, holding lantern, Elf, silver hair., sitting, "
         "burned hands, old guard, spear, stone quay, moonlight"
     )
+
+
+def test_the_trigger_word_stands_for_a_loaded_lora_only():
+    characters = resolve(scene(), CAST)
+    line = flatten(scene(), characters, rating="explicit", loaded={LORA.name})
+    assert "holding lantern, elara_char, sitting, burned hands" in line
+    assert "silver hair" not in line
+
+
+def test_without_a_trigger_word_the_appearance_stays():
+    cast = [CastEntry("woman A", 3, "silver hair", Lora("a.safetensors", None, 0.8))]
+    line = flatten(scene(), resolve(scene(), cast), rating="explicit", loaded={"a.safetensors"})
+    assert "silver hair" in line
+
+
+@pytest.mark.parametrize(
+    ("name", "server", "weight", "expected"),
+    [
+        ("a.safetensors", ["a.safetensors"], 0.8, "a.safetensors"),
+        ("people/a.safetensors", ["people\\a.safetensors"], 0.8, "people\\a.safetensors"),
+        ("a.safetensors", ["b.safetensors"], 0.8, None),
+        ("a.safetensors", [], 0.8, None),
+        ("a.safetensors", ["a.safetensors"], 0, None),
+    ],
+)
+def test_only_loras_that_can_be_loaded_are_kept(name, server, weight, expected):
+    cast = [CastEntry("woman A", 3, "silver hair", Lora(name, "elara_char", weight))]
+    (entry,) = with_available(cast, server)
+    assert (entry.lora and entry.lora.name) == expected
+    assert (entry.label, entry.appearance) == ("woman A", "silver hair")
+
+
+def test_six_loras_at_most_and_each_file_once():
+    # The first two share a file, so eight people have seven files.
+    files = [0, 0, 1, 2, 3, 4, 5, 6]
+    cast = [
+        CastEntry(f"woman {n}", n, f"look {n}", Lora(f"{file}.safetensors", f"word{file}", 0.8))
+        for n, file in enumerate(files)
+    ]
+    people = [{"id": entry.label, "action": "standing"} for entry in cast]
+    reply = scene(characters=people)
+    characters = resolve(reply, cast)
+    loras = choose_loras(characters)
+    assert [lora.name for lora in loras] == [f"{n}.safetensors" for n in range(MAX_LORAS)]
+
+    loaded = {lora.name for lora in loras}
+    line = flatten(reply, characters, rating="general", loaded=loaded)
+    assert "word5" in line and "look 7" in line
+    assert "word6" not in line and "look 6" not in line
 
 
 @pytest.mark.parametrize(

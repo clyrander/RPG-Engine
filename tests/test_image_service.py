@@ -8,6 +8,7 @@ import pytest
 
 from app.errors import ImageError
 from app.services import comfyui_workflow, image_service
+from app.services.image_cast import Lora
 from app.services.settings_service import OPENROUTER_BASE_URL, ImageConnection, ImageOptions
 
 KEY = "sk-image-supersecret-abcd"
@@ -197,6 +198,68 @@ def test_workflow_is_queued_polled_and_fetched(image_server, clock):
     assert nodes["3"]["inputs"]["text"] == "blurry"
     assert (nodes["4"]["inputs"]["width"], nodes["4"]["inputs"]["height"]) == (832, 1216)
     assert isinstance(nodes["5"]["inputs"]["seed"], int)
+
+
+@pytest.mark.parametrize("count", [1, 6])
+def test_loras_are_chained_after_the_checkpoint(count):
+    workflow = options().workflow
+    loras = [Lora(f"%seed%{n}.safetensors", None, 0.5) for n in range(count)]
+    nodes = comfyui_workflow.add_loras(workflow, loras)
+    # The stored workflow is left as it was.
+    assert workflow == options().workflow
+
+    added = [str(8 + n) for n in range(count)]
+    assert list(nodes) == [*workflow, *added]
+    for source, node_id, lora in zip(["1", *added], added, loras, strict=False):
+        assert nodes[node_id] == {
+            "class_type": "LoraLoader",
+            "inputs": {
+                "model": [source, 0],
+                "clip": [source, 1],
+                "lora_name": lora.name,
+                "strength_model": 0.5,
+                "strength_clip": 0.5,
+            },
+        }
+    assert nodes["5"]["inputs"]["model"] == [added[-1], 0]
+    assert nodes["2"]["inputs"]["clip"] == nodes["3"]["inputs"]["clip"] == [added[-1], 1]
+    assert nodes["6"] == workflow["6"]
+
+
+def test_without_loras_the_workflow_is_the_same():
+    workflow = options().workflow
+    assert comfyui_workflow.add_loras(workflow, []) is workflow
+
+
+def test_loras_need_one_checkpoint_loader_whose_model_and_clip_are_used():
+    workflow = options().workflow
+    assert comfyui_workflow.supports_loras(workflow)
+    assert not comfyui_workflow.supports_loras({**workflow, "8": workflow["1"]})
+    others = {key: node for key, node in workflow.items() if key != "1"}
+    assert not comfyui_workflow.supports_loras(others)
+    assert not comfyui_workflow.supports_loras({"1": workflow["1"], "5": workflow["5"]})
+
+
+def test_loras_are_sent_with_the_workflow(image_server):
+    image_server.replies = [queued(), finished({"7": {"images": [PREVIEW]}}), image()]
+    loras = [Lora("%seed%.safetensors", "elara_char", 0.7)]
+    image_service.generate_image(COMFYUI, options(), "a harbour", loras)
+    nodes = json.loads(image_server.requests[0].content)["prompt"]
+    # Not taken for a placeholder.
+    assert nodes["8"]["inputs"]["lora_name"] == "%seed%.safetensors"
+
+
+def test_loras_are_listed(image_server):
+    image_server.reply = httpx.Response(200, json=["a.safetensors", "b\\c.safetensors"])
+    assert image_service.list_loras(COMFYUI) == ["a.safetensors", "b\\c.safetensors"]
+    assert str(image_server.requests[0].url) == f"{COMFYUI.base_url}/models/loras"
+
+
+@pytest.mark.parametrize("reply", [httpx.Response(404), httpx.Response(200, json={"a": 1})])
+def test_a_bad_lora_list_is_an_error(image_server, reply):
+    image_server.reply = reply
+    with pytest.raises(ImageError):
+        image_service.list_loras(COMFYUI)
 
 
 @pytest.mark.parametrize("level", ["DEBUG", "INFO"])

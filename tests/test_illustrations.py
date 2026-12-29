@@ -406,6 +406,74 @@ def test_a_lora_outside_the_scene_changes_nothing(scene, call, draw):
     assert '"characters"' not in scene.prompt()
 
 
+def use_comfyui(scene, image_server, lora_list):
+    """Draw with ComfyUI, which has the given reply for its list of LoRAs."""
+    changes = {"image_provider": "comfyui", "comfyui_base_url": "http://gpu:8188"}
+    assert scene.client.patch("/api/settings", json=changes).status_code == 200
+    prompt_id = "0f5c2f3e-1111-4222-8333-444455556666"
+    output = {"filename": "p.png", "subfolder": "", "type": "temp"}
+    entry = {"outputs": {"7": {"images": [output]}}, "status": {"status_str": "success"}}
+
+    def handle(request):
+        image_server.requests.append(request)
+        path = request.url.path
+        if path == "/models/loras":
+            return lora_list
+        if path == "/prompt":
+            return httpx.Response(200, json={"prompt_id": prompt_id})
+        if path == "/view":
+            return httpx.Response(200, content=PNG)
+        return httpx.Response(200, json={prompt_id: entry})
+
+    image_server.handle = handle
+    reply = {"count": "1girl", "characters": [{"id": "person A", "action": "waving"}]}
+    scene.provider.reply = scene.completion(json.dumps(reply))
+
+
+def queued_nodes(image_server):
+    (request,) = [item for item in image_server.requests if item.url.path == "/prompt"]
+    return json.loads(request.content)["prompt"]
+
+
+def test_a_lora_that_comfyui_has_is_loaded(scene, call, image_server, draw):
+    add_lora(call, "Mira", "companion", "silver hair")
+    use_comfyui(scene, image_server, httpx.Response(200, json=["elara_v1.safetensors"]))
+    image = draw()
+    assert image["prompt"] == "1girl, rating:general, waving, elara_char"
+    assert image["note"] is None
+    nodes = queued_nodes(image_server)
+    assert nodes["8"]["inputs"]["lora_name"] == "elara_v1.safetensors"
+    assert nodes["5"]["inputs"]["model"] == ["8", 0]
+    assert "elara_char" in nodes["2"]["inputs"]["text"]
+
+
+@pytest.mark.parametrize(
+    ("lora_list", "noted"),
+    [
+        (httpx.Response(200, json=["other.safetensors"]), True),
+        (httpx.Response(200, json=[]), True),
+        (httpx.Response(500), False),
+    ],
+)
+def test_without_the_lora_the_appearance_is_used(
+    scene, call, image_server, draw, lora_list, noted
+):
+    add_lora(call, "Mira", "companion", "silver hair")
+    use_comfyui(scene, image_server, lora_list)
+    image = draw()
+    assert image["prompt"] == "1girl, rating:general, waving, silver hair"
+    assert ("elara_v1.safetensors" in (image["note"] or "")) is noted
+    assert "LoraLoader" not in {node["class_type"] for node in queued_nodes(image_server).values()}
+
+
+def test_loras_are_not_listed_unless_someone_has_one(scene, call, image_server, draw):
+    create(call, "Mira", "companion", "eyepatch")
+    use_comfyui(scene, image_server, httpx.Response(500))
+    scene.provider.reply = scene.completion("harbour")
+    draw()
+    assert "/models/loras" not in [item.url.path for item in image_server.requests]
+
+
 # --- Serving -----------------------------------------------------------------
 
 
