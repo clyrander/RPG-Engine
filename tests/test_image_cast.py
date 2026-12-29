@@ -10,6 +10,9 @@ from app.errors import LlmError
 from app.schemas.scene_image import ScenePrompt
 from app.services.image_cast import (
     COLUMNS,
+    GRID_FIVE,
+    GRID_FOUR,
+    GRID_SIX,
     MAX_ANCHORS,
     MAX_APPEARANCE,
     MAX_LORAS,
@@ -21,6 +24,8 @@ from app.services.image_cast import (
     flatten,
     regional,
     resolve,
+    sanitize,
+    strip_labels,
     with_available,
 )
 from app.services.llm_parser import parse_scene
@@ -256,7 +261,7 @@ def test_three_people_get_columns_even_if_stacked():
 
 @pytest.mark.parametrize(
     "ids",
-    [["woman A"], ["woman A", "man B", "guard", "bard"], ["woman A", "Woman A "]],
+    [["woman A"], [f"guard {n}" for n in range(7)], ["woman A", "Woman A "]],
 )
 def test_other_numbers_of_people_are_not_split(ids):
     reply = scene(characters=[{"id": name, "action": "standing"} for name in ids])
@@ -266,3 +271,96 @@ def test_other_numbers_of_people_are_not_split(ids):
 def test_someone_with_nothing_to_say_is_not_given_a_part():
     reply = scene(characters=[{"id": "woman A"}, {"id": "stranger"}])
     assert regional(reply, resolve(reply, PAIR), rating="explicit") is None
+
+
+# --- Sanitizing --------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("holding female A, fog", "holding female, fog"),
+        ("kissing Female B", "kissing Female"),
+        ("female A/B, fog", "fog"),
+        ("looking at male A/B", "looking at male"),
+        ("hugging person A/person B", "hugging person"),
+        ("controlsfemale B", "controls female"),
+        ("person_A, fog, man B2.", "fog"),
+        ("woman A's lantern", "woman's lantern"),
+        # Not labels.
+        ("human A-frame house", "human A-frame house"),
+        ("man V-neck shirt", "man V-neck shirt"),
+        ("female focus, 1boy", "female focus, 1boy"),
+    ],
+)
+def test_labels_are_removed(raw, expected):
+    assert strip_labels(raw) == expected
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("breaks rhythm, fog", "fog"),
+        ("straddling him while matching his rhythm", "straddling him"),
+        ("matches rhythm", ""),
+        ("matching her rhythm, sitting", "sitting"),
+        ("loses control, losing control of herself, fog", "fog"),
+        ("Reacts to the blow, fog", "fog"),
+        ("gasping and reacting", "gasping"),
+        ("lying, driving from beneath", "lying"),
+        ("(reacting:1.2), fog", "fog"),
+        ("(fog, reacting:1.2)", "(fog:1.2)"),
+        # Literal, or only part of another word.
+        ("riding a horse, driving a cart", "riding a horse, driving a cart"),
+        ("chain reaction, (fog, mist:1.2)", "chain reaction, (fog, mist:1.2)"),
+    ],
+)
+def test_abstract_phrases_are_removed(raw, expected):
+    assert sanitize(raw) == expected
+
+
+def test_structured_replies_are_sanitized_but_trigger_words_are_not():
+    lora = Lora("a.safetensors", "reacting", 0.8)
+    cast = [CastEntry("woman A", 1, "silver hair", lora)]
+    people = [{"id": "woman A", "action": "reacts, hugging female A/B"}]
+    reply = scene(characters=people, scene={"place": "quay", "mood": "losing control"})
+    line = flatten(reply, resolve(reply, cast), rating="general", loaded={lora.name})
+    assert line == "1girl, 1boy, rating:general, reacting, silver hair, hugging female, quay"
+
+
+# --- Grids for four to six ---------------------------------------------------
+
+CROWD = [*PAIR, *(CastEntry(f"woman {letter}", None, f"look {letter}") for letter in "CDEF")]
+
+
+@pytest.mark.parametrize(("count", "grid"), [(4, GRID_FOUR), (5, GRID_FIVE), (6, GRID_SIX)])
+def test_four_to_six_people_get_a_grid_and_are_painted_again(count, grid):
+    prompt = split(*["standing"] * count, cast=CROWD[:count])
+    assert prompt.two_step and boxes(prompt) == grid
+    first, second, third = prompt.zones[:3]
+    # The first step has no LoRAs, so their words would mean nothing.
+    assert first.text == "silver hair, blue eyes, clothes 0, standing"
+    assert first.detail == (
+        "1girl, rating:explicit, elara_char, silver hair, blue eyes, clothes 0, standing, "
+        "stone quay, moonlight"
+    )
+    assert (first.lora, second.lora, third.lora) == (LORA, KAELEN, None)
+    assert second.detail.startswith("1boy, rating:explicit, kaelen_char")
+    assert not any("silver" in zone.detail for zone in prompt.zones[1:])
+
+
+@pytest.mark.parametrize("grid", [GRID_FOUR, GRID_FIVE, GRID_SIX])
+def test_grids_cover_the_picture_and_neighbors_overlap(grid):
+    points = [(x / 20, y / 20) for x in range(21) for y in range(21)]
+    for x, y in points:
+        assert any(a <= x <= c and b <= y <= d for a, b, c, d in grid)
+    for row in {(box[1], box[3]) for box in grid}:
+        across = [box for box in grid if (box[1], box[3]) == row]
+        assert all(left[2] > right[0] for left, right in zip(across, across[1:]))
+    assert len({(box[1], box[3]) for box in grid}) == 2
+
+
+def test_two_or_three_are_not_painted_again():
+    prompt = split("standing", "sitting")
+    assert not prompt.two_step
+    assert all(zone.detail == "" and zone.lora is None for zone in prompt.zones)

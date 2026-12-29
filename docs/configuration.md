@@ -189,7 +189,7 @@ all the same. 16,384 or more is recommended.
 | `image_provider` | `disabled` | `disabled`, `comfyui`, `openrouter`, `custom` | Who makes pictures |
 | `image_mode` | `manual` | `manual`, `automatic` | On request, or after every turn |
 | `image_model` | empty | Up to 200 characters | Needed, unless a ComfyUI workflow has no `%model%` |
-| `image_size` | empty | `<width>x<height>`, 3 or 4 digits each | Empty is `1216x832` for ComfyUI, and the server's choice for others |
+| `image_size` | empty | `<width>x<height>`, 3 or 4 digits each | Empty is `1216x832` for ComfyUI, and the server's choice for others. ComfyUI scenes with four to six people painted in two steps are always `1344x1024` |
 | `image_prompt_prefix` | empty | Up to 4,000 characters | Put before every prompt |
 | `image_negative_prompt` | built-in list | Up to 4,000 characters | ComfyUI only |
 | `comfyui_base_url` | empty | `http(s)` address | Needed for `comfyui` |

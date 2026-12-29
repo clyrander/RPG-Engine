@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -24,6 +25,14 @@ ZONE_STRENGTH = 1.0
 # ComfyUI's smallest area, and the steps its sizes and positions go in.
 MIN_AREA = 64
 AREA_STEP = 8
+# With four or more people, the whole picture is made at this size, whatever the settings say.
+TWO_STEP_SIZE = (1344, 1024)
+# Each person is then painted again at about as many pixels as a square with this side.
+INPAINT_SIDE = 768
+# How much of the first picture that may change, from 0 to 1.
+INPAINT_DENOISE = 0.55
+# In pixels, on the sides of a part that lie inside the picture.
+FEATHER = 64
 
 _placeholder = re.compile(f"%({'|'.join(PLACEHOLDERS)})%")
 
@@ -199,6 +208,160 @@ def add_loras(workflow: dict[str, Any], loras: Sequence[Lora]) -> dict[str, Any]
     rewired = {
         node_id: {**node, "inputs": {key: moved(item) for key, item in node["inputs"].items()}}
         for node_id, node in workflow.items()
+    }
+    return {**rewired, **added}
+
+
+def two_step_nodes(workflow: Mapping[str, Any]) -> tuple[str, str, str] | None:
+    """The nodes of the prompt, the sampler and the decoder, if it is clear how to paint parts
+    of the picture again.
+
+    It takes a regional_node() and support for LoRAs, one KSampler that uses that prompt, and
+    one VAEDecode of what it makes.
+    """
+    prompt = regional_node(workflow)
+    if prompt is None or not supports_loras(workflow):
+        return None
+    samplers = [key for key, node in workflow.items() if "KSampler" in node["class_type"]]
+    if len(samplers) != 1:
+        return None
+    sampler = workflow[samplers[0]]
+    if sampler["class_type"] != "KSampler" or sampler["inputs"].get("positive") != [prompt, 0]:
+        return None
+    decoders = [
+        key
+        for key, node in workflow.items()
+        if node["class_type"] == "VAEDecode" and node["inputs"].get("samples") == [samplers[0], 0]
+    ]
+    return (prompt, samplers[0], decoders[0]) if len(decoders) == 1 else None
+
+
+def _working_size(width: int, height: int) -> tuple[int, int]:
+    """The size to paint a part at, with the same shape."""
+    scale = INPAINT_SIDE / math.sqrt(width * height)
+    return tuple(round(side * scale / AREA_STEP) * AREA_STEP for side in (width, height))
+
+
+def add_inpainting(
+    workflow: dict[str, Any],
+    nodes: tuple[str, str, str],
+    zones: Sequence[Zone],
+    width: int,
+    height: int,
+) -> dict[str, Any]:
+    """Paint each zone again from its detail, one after another, and save the result.
+
+    For a filled workflow, which is not changed, and the nodes of its two_step_nodes(). Use
+    add_regions() first or after, but not add_loras(): each zone gets only its own LoRA, at
+    full weight, and the first picture none. What used the decoded image uses the last one.
+    """
+    prompt_id, sampler_id, decoder_id = nodes
+    prompt, sampler = workflow[prompt_id], workflow[sampler_id]["inputs"]
+    vae = workflow[decoder_id]["inputs"]["vae"]
+    (loader,) = _checkpoint_loaders(workflow)
+    number = _last_id(workflow)
+    added: dict[str, Any] = {}
+
+    def add(class_type: str, inputs: dict[str, Any]) -> list[Any]:
+        nonlocal number
+        number += 1
+        added[str(number)] = {"class_type": class_type, "inputs": inputs}
+        return [str(number), 0]
+
+    def with_lora(value: Any, lora: list[Any], copies: dict[str, str], depth: int = 0) -> Any:
+        """The same input, but with the LoRA after the checkpoint. What lies between them,
+        such as a CLIPSetLastLayer, is copied for it."""
+        is_link = isinstance(value, list) and len(value) == 2 and isinstance(value[0], str)
+        if not (is_link and value[0] in workflow):
+            return value
+        source, output = value
+        if source == loader:
+            return [lora[0], output] if output in (0, 1) else value
+        # A loop, which ComfyUI refuses by itself.
+        if depth > MAX_DEPTH:
+            return value
+        if source not in copies:
+            node = workflow[source]
+            inputs = {
+                name: with_lora(item, lora, copies, depth + 1)
+                for name, item in node["inputs"].items()
+            }
+            if inputs == node["inputs"]:
+                return value
+            copies[source] = add(node["class_type"], inputs)[0]
+        return [copies[source], output]
+
+    image: list[Any] = [decoder_id, 0]
+    for index, zone in enumerate(zones):
+        x, part_width = _span(zone.left, zone.right, width)
+        y, part_height = _span(zone.top, zone.bottom, height)
+        model, clip, negative = sampler["model"], prompt["inputs"]["clip"], sampler["negative"]
+        if lora := zone.lora:
+            loaded = add(
+                "LoraLoader",
+                {
+                    "model": [loader, 0],
+                    "clip": [loader, 1],
+                    "lora_name": lora.name,
+                    "strength_model": lora.weight,
+                    "strength_clip": lora.weight,
+                },
+            )
+            copies: dict[str, str] = {}
+            model, clip, negative = (
+                with_lora(value, loaded, copies) for value in (model, clip, negative)
+            )
+        text = {**prompt["inputs"], "clip": clip, "text": zone.detail}
+        positive = add(prompt["class_type"], text)
+
+        def scaled(source: list[Any], size: tuple[int, int]) -> list[Any]:
+            inputs = {"image": source, "upscale_method": "lanczos", "crop": "disabled"}
+            return add("ImageScale", {**inputs, "width": size[0], "height": size[1]})
+
+        box = {"width": part_width, "height": part_height}
+        part = add("ImageCrop", {"image": image, **box, "x": x, "y": y})
+        larger = scaled(part, _working_size(part_width, part_height))
+        latent = add("VAEEncode", {"pixels": larger, "vae": vae})
+        inputs = {**sampler, "model": model, "positive": positive, "negative": negative}
+        inputs |= {"latent_image": latent, "denoise": INPAINT_DENOISE}
+        # With less than 1 to denoise, KSampler still takes all the steps it is given.
+        if isinstance(steps := inputs.get("steps"), int):
+            inputs["steps"] = max(1, round(steps * INPAINT_DENOISE))
+        if isinstance(seed := inputs.get("seed"), int):
+            inputs["seed"] = seed + index + 1
+        painted = add("VAEDecode", {"samples": add("KSampler", inputs), "vae": vae})
+        smaller = scaled(painted, (part_width, part_height))
+        mask = add("SolidMask", {"value": 1.0, **box})
+        # The edges of the picture have nothing to blend with.
+        inside = {
+            "left": x > 0,
+            "top": y > 0,
+            "right": x + part_width < width // AREA_STEP * AREA_STEP,
+            "bottom": y + part_height < height // AREA_STEP * AREA_STEP,
+        }
+        feather = {side: FEATHER if is_inside else 0 for side, is_inside in inside.items()}
+        mask = add("FeatherMask", {"mask": mask, **feather})
+        image = add(
+            "ImageCompositeMasked",
+            {
+                "destination": image,
+                "source": smaller,
+                "x": x,
+                "y": y,
+                "resize_source": False,
+                "mask": mask,
+            },
+        )
+
+    rewired = {
+        key: {
+            **node,
+            "inputs": {
+                name: image if value == [decoder_id, 0] else value
+                for name, value in node["inputs"].items()
+            },
+        }
+        for key, node in workflow.items()
     }
     return {**rewired, **added}
 

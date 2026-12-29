@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, replace
+from itertools import pairwise
 
 from app.schemas.scene_image import ScenePrompt
 
@@ -21,8 +22,35 @@ MAX_APPEARANCE = 300
 MAX_ANCHORS = 120
 # What someone usually has on may not fit the scene, which only the translator can tell.
 _usual_clothes = re.compile(r"usually wears:[^.\n]*\.?", re.IGNORECASE)
-# The labels of image_terms.label_people(), which the image model does not understand.
-_label = re.compile(r"\b(woman|man|girl|boy|female|male|person) [A-Z]\d*\b")
+# The labels of image_terms.label_people(), which the image model does not understand. A
+# translator may join two, as in "female A/B", or run one into the word before it.
+_NOUNS = "female|male|woman|man|girl|boy|person"
+_LETTER = r"[A-Z]\d*(?![\w-])"
+_label = re.compile(
+    # Only the longer words are looked for inside another, as "human" ends in "man".
+    r"(?:\b|(?<=[^\W\d_])(?=(?i:female|male|woman|person)))"
+    rf"((?i:{_NOUNS}))[ _]{_LETTER}(?:\s*/\s*(?:(?i:{_NOUNS})[ _])?{_LETTER})*"
+)
+# Phrases that say nothing of what is seen, and confuse the image model. The rest of their tag
+# goes with them, and a word that joined them to what came before.
+_abstract = re.compile(
+    r"(?:\b(?:and|while|as|then|but|is|are)[ _]+)*"
+    r"\b(?:(?:break(?:s|ing)?|match(?:es|ing)?)[ _]+(?:(?:his|her|their|the)[ _]+)?rhythm"
+    r"|los(?:es?|ing)[ _]+(?:(?:his|her|their)[ _]+)?control"
+    r"|react(?:s|ing)"
+    r"|driving[ _]+(?:up[ _]+)?from[ _]+(?:beneath|below))\b"
+    r"[^,()\[\]{}:]*",
+    re.IGNORECASE,
+)
+# What is left of a weighted tag without its words.
+_weight_only = re.compile(r"[()\[\]{},\s]|:[\d.]+")
+# A comma inside brackets with nothing left on one side of it.
+_stray_comma = re.compile(r"(?<=[(\[{])\s*,\s*|\s*,\s*(?=[:)\]}])")
+# Escaped brackets, as in "saber \(fate\)", are a part of the tag.
+_separator = re.compile(r"\\.|[()\[\]{},]")
+_closing = {"(": ")", "[": "]", "{": "}"}
+_female = re.compile(r"\b(woman|girl|female)\b", re.IGNORECASE)
+_male = re.compile(r"\b(man|boy|male)\b", re.IGNORECASE)
 # Actions that tell that one of two people is above the other.
 _on_top = re.compile(r"\b(riding|straddling|on top)\b")
 _lying = re.compile(r"\blying\b")
@@ -30,6 +58,22 @@ _lying = re.compile(r"\blying\b")
 SIDE_BY_SIDE = ((0.0, 0.0, 0.55, 1.0), (0.45, 0.0, 1.0, 1.0))
 STACKED = ((0.0, 0.0, 1.0, 0.575), (0.0, 0.425, 1.0, 1.0))
 COLUMNS = ((0.0, 0.0, 0.4, 1.0), (0.3, 0.0, 0.7, 1.0), (0.6, 0.0, 1.0, 1.0))
+# For four to six people, row by row.
+GRID_FOUR = tuple(
+    (left, top, right, bottom)
+    for top, bottom in ((0.0, 0.55), (0.45, 1.0))
+    for left, right in ((0.0, 0.55), (0.45, 1.0))
+)
+GRID_SIX = tuple(
+    (left, top, right, bottom)
+    for top, bottom in ((0.0, 0.55), (0.45, 1.0))
+    for left, _, right, _ in COLUMNS
+)
+# Three above, and two wider ones below.
+GRID_FIVE = (*GRID_SIX[:3], *GRID_FOUR[2:])
+GRIDS = {4: GRID_FOUR, 5: GRID_FIVE, 6: GRID_SIX}
+# With this many people, each is painted again by themselves; see RegionalPrompt.two_step.
+TWO_STEP_FROM = 4
 
 
 @dataclass(frozen=True)
@@ -70,6 +114,9 @@ class Zone:
     top: float
     right: float
     bottom: float
+    # For painting the person again by themselves, and the LoRA to do it with.
+    detail: str = ""
+    lora: Lora | None = None
 
 
 @dataclass(frozen=True)
@@ -78,6 +125,57 @@ class RegionalPrompt:
 
     base: str
     zones: tuple[Zone, ...]
+
+    @property
+    def two_step(self) -> bool:
+        """Whether there are too many people to keep apart by their prompts alone."""
+        return len(self.zones) >= TWO_STEP_FROM
+
+
+def split_tags(text: str) -> list[str]:
+    """Split at commas, but not inside brackets, as in (fog, mist:1.2)."""
+    commas: list[int] = []
+    # Each open bracket, and how many commas came before it.
+    opened: list[tuple[str, int]] = []
+    for match in _separator.finditer(text):
+        found = match[0]
+        if found == ",":
+            commas.append(match.start())
+        elif found in _closing:
+            opened.append((_closing[found], len(commas)))
+        elif opened and found == opened[-1][0]:
+            # Only a pair hides its commas, so a bracket that is never closed does no harm.
+            del commas[opened.pop()[1] :]
+    edges = [-1, *commas, len(text)]
+    return [text[start + 1 : end] for start, end in pairwise(edges)]
+
+
+def _noun(match: re.Match[str]) -> str:
+    before = match.string[: match.start()][-1:]
+    return f" {match[1]}" if before.isalpha() else match[1]
+
+
+def strip_labels(text: str) -> str:
+    """Keep the word of each label, but drop a tag that is nothing but a label."""
+    kept = (
+        _label.sub(_noun, tag)
+        for tag in split_tags(text)
+        if not _label.fullmatch(tag.strip(" ."))
+    )
+    return ",".join(kept).strip(" ,")
+
+
+def sanitize(text: str) -> str:
+    """Remove labels and abstract phrases that the translator let through."""
+    kept = []
+    for tag in split_tags(strip_labels(text)):
+        cleaned, found = _abstract.subn("", tag)
+        if found:
+            if not _weight_only.sub("", cleaned):
+                continue
+            cleaned = _stray_comma.sub("", cleaned).rstrip()
+        kept.append(cleaned)
+    return ",".join(kept).strip(" ,")
 
 
 def has_lora(cast: Sequence[CastEntry]) -> bool:
@@ -183,17 +281,18 @@ def _opening(scene: ScenePrompt, rating: str) -> list[str]:
 
 
 def _person(character: ResolvedCharacter, loaded: Collection[str]) -> list[str]:
-    return [_looks(character, loaded), character.clothing, character.action]
+    return [_looks(character, loaded), sanitize(character.clothing), sanitize(character.action)]
 
 
 def _surroundings(scene: ScenePrompt) -> list[str]:
     setting = scene.scene
-    return [setting.place, setting.lighting, setting.mood, setting.background]
+    parts = (setting.place, setting.lighting, setting.mood, setting.background)
+    return [sanitize(part) for part in parts]
 
 
 def _line(parts: Iterable[str]) -> str:
-    text = ", ".join(" ".join(part.split()) for part in parts if part.strip())
-    return _label.sub(r"\1", text)
+    cleaned = (" ".join(strip_labels(part).split()) for part in parts)
+    return ", ".join(filter(None, cleaned))
 
 
 def _stacked(characters: Sequence[ResolvedCharacter]) -> list[int] | None:
@@ -207,6 +306,15 @@ def _stacked(characters: Sequence[ResolvedCharacter]) -> list[int] | None:
     return [above[0], 1 - above[0]]
 
 
+def _count(label: str, appearance: str) -> str:
+    """1girl or 1boy for one person, or nothing if that is not clear."""
+    text = f"{label}, {appearance}"
+    female, male = _female.search(text), _male.search(text)
+    if bool(female) == bool(male):
+        return ""
+    return "1girl" if female else "1boy"
+
+
 def regional(
     scene: ScenePrompt,
     characters: Sequence[ResolvedCharacter],
@@ -216,16 +324,34 @@ def regional(
 ) -> RegionalPrompt | None:
     """The same tags as flatten(), with each person's in a part of the picture of their own.
 
-    None unless two or three different people are seen and there is something to say of each.
+    None unless two to six different people are seen and there is something to say of each.
+    From four, the zones also say how to paint each person again. Their first text then has no
+    trigger word, as the picture they are painted into is made without the LoRAs.
     """
     ids = [name for item in scene.characters if (name := item.id.strip().casefold())]
-    if len(characters) not in (2, 3) or len(set(ids)) != len(ids):
+    number = len(characters)
+    if not 2 <= number <= MAX_LORAS or len(set(ids)) != len(ids):
         return None
-    texts = [_line(_person(item, loaded)) for item in characters]
+    two_step = number >= TWO_STEP_FROM
+    first = () if two_step else loaded
+    texts = [_line(_person(item, first)) for item in characters]
     if not all(texts):
         return None
-    boxes = COLUMNS if len(texts) == 3 else SIDE_BY_SIDE
-    if order := _stacked(characters):
-        boxes, texts = STACKED, [texts[number] for number in order]
-    zones = tuple(Zone(text, *box) for text, box in zip(texts, boxes, strict=True))
-    return RegionalPrompt(_line([*_opening(scene, rating), *_surroundings(scene)]), zones)
+    if two_step:
+        boxes = GRIDS[number]
+    else:
+        boxes = COLUMNS if number == 3 else SIDE_BY_SIDE
+    zones = [Zone(text, *box) for text, box in zip(texts, boxes, strict=True)]
+    if two_step:
+        # Without the number of people and the background, which would add more to each part.
+        rating_tag = _rating_tag(scene.rating, rating)
+        around = [sanitize(scene.scene.place), sanitize(scene.scene.lighting)]
+        for index, (item, told) in enumerate(zip(characters, scene.characters, strict=True)):
+            count = _count(told.id, item.appearance)
+            detail = _line([count, rating_tag, *_person(item, loaded), *around])
+            lora = item.lora if item.lora and item.lora.name in loaded else None
+            zones[index] = replace(zones[index], detail=detail, lora=lora)
+    elif order := _stacked(characters):
+        zones = [Zone(texts[index], *box) for index, box in zip(order, STACKED, strict=True)]
+    base = _line([*_opening(scene, rating), *_surroundings(scene)])
+    return RegionalPrompt(base, tuple(zones))

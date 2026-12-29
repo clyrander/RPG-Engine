@@ -207,7 +207,7 @@ turn with the network disconnected. The pages load no fonts or scripts from othe
   Settings only tells the app what the server is set to. Temperature, Top P and a limit for
   replies are sent if you fill in the
   [generation settings](configuration.md#generation-settings).
-- **Fixed timeouts.** The app waits 300 seconds for an LLM answer, and as long for ComfyUI.
+- **Fixed timeouts.** The app waits 300 seconds for an LLM answer, and as long for ComfyUI, or 600 for a scene with four to six people that is painted in two steps.
 - **Answers are not streamed.** The text appears when the whole answer is ready.
 - **One custom LLM address.** The Dungeon Master and the prompt translator can use different
   models, but not two different custom servers.

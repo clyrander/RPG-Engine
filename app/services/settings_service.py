@@ -38,6 +38,7 @@ are given into one prompt that shows its most striking moment as a single pictur
 - The content rating and limits below come first. If the content rating is general or
   sensitive, or if anyone seen is or looks under 18 or has an unclear age, always write
   rating:general and show everyone clothed.
+- For portraits, always use rating:general.
 - Then, in this order: what they do and their position, their body, what they wear now, the
   place, the light.
 - Never write names of people or places, or labels such as person A. Describe what they
@@ -52,7 +53,14 @@ are given into one prompt that shows its most striking moment as a single pictur
   intense.
 - Translate every word that is not English. Use common words for what is seen instead of
   invented or rare ones, such as wool skirt for yllekjol.
+- Only literal, concrete visual tags. Never use metaphors, idioms, or ambiguous verbs such as
+  driving, riding a wave, exploding, matching rhythm, or losing control. Describe the exact
+  physical pose or action instead.
 - Only what can be seen. Leave out sounds, smells, feelings, thoughts, speech and game rules.
+- If there is a crowd or people in the background, do not count them. Say briefly what they
+  wear to fit the place, such as clothed patrons in a tavern, and vary them, such as diverse
+  crowd, varied hair colors, varied skin tones or varied species. Write scantily clad only
+  for adults, and only if the rating rules above allow it.
 - Only for a portrait, keep the usual clothes and gear, and always include the light you are
   asked for and a fitting environment behind the character, never a plain or studio
   background. In all other pictures, the place and the light come from the scene.

@@ -1072,9 +1072,10 @@ applies to its values, which are short English tags separated by commas.
 - rating is general, sensitive, questionable or explicit, by what is visible and not by the
   mood. A clothed kiss or embrace is sensitive, suggestive or partly dressed is questionable,
   and only visible nudity or a sexual act is explicit.
-- characters has one entry for everyone seen. For those listed above, id is their label, such
-  as woman A, and action is only what they do. Leave out their physical features, which are
-  added afterwards. Describe anyone else by their looks and what they do in action.
+- characters has one entry for each main person seen, six at most. A crowd or people in the
+  background get no entry, so describe them in background. For those listed above, id is their
+  label, such as woman A, and action is only what they do. Leave out their physical features,
+  which are added afterwards. Describe anyone else by their looks and what they do in action.
 - clothing is never empty. It says what they wear now, such as clothed, linen shirt, leather
   coat. Go by the scene and what happened before. If neither says, use their usual clothes if
   they fit, or else write clothed. Write shirtless, partially clothed or nude only if the text

@@ -226,7 +226,7 @@ Playing a turn in `static/js/app.js`:
 
 If the request fails, the page fetches `/turns` to see what happened. It polls every 3 seconds
 while a turn is still `pending`, and in the same way while a picture has `image_pending`, though
-for at most 15 minutes. Pictures are made one at a time, and one that waits is pending too. If the
+for at most 20 minutes. Pictures are made one at a time, and one that waits is pending too. If the
 outcome is unknown, **Retry** sends the same `client_turn_id`.
 
 For Undo and Regenerate, `undo.warning` in `/state` tells the page to ask before the player's own

@@ -394,9 +394,20 @@ stores nothing: the draft is sent with the request, and only the sections asked 
   built-in `ConditioningSetArea` and `ConditioningCombine`. Two are side by side, or above each
   other if one is riding, straddling or on top and the other lying. Three are in columns. The
   stored prompt is still the one line.
+- With four to six, the picture is made in two steps, in one workflow. First the whole of it at
+  1344x1024, whatever size is set, with the areas in a grid (2x2, three above two, or 3x2) and
+  no LoRA or trigger word. Then each area in turn is cut out, scaled to about the pixels of
+  768x768, painted again with a denoise of 0.55 and only that person's LoRA at full weight, and
+  blended back with a feathered mask. Only built-in nodes are used: `ImageCrop`, `ImageScale`,
+  `VAEEncode`, `KSampler`, `VAEDecode`, `SolidMask`, `FeatherMask` and `ImageCompositeMasked`.
+  The constants are in `comfyui_workflow`. The workflow must also have a single `KSampler` and
+  a `VAEDecode` of it, and support LoRAs. Otherwise, and with seven or more, it gets the one
+  line. **Limits:** ComfyUI may take ten minutes instead of five. A person who the first step
+  puts outside their area can be painted with someone else's features. The larger size needs
+  more graphics memory. As above, this needs someone in the cast to have a LoRA.
 - This needs a workflow where one `CLIPTextEncode` has `%prompt%`, is used only as a `positive`
   input, and the size comes from `%width%` and `%height%`. Others get the one line.
-  **Limit:** only the text is kept apart. Every LoRA still changes the whole picture, so their
+  **Limit:** with two or three, only the text is kept apart. Every LoRA still changes the whole picture, so their
   features can still mix, and an area may get a body of its own.
 - A portrait loads the character's LoRA at its full weight, after the same checks. The trigger
   word and up to 120 characters of the appearance are put before the translator's tags. The
@@ -404,6 +415,9 @@ stores nothing: the draft is sent with the request, and only the sections asked 
   LoRA or a trigger word, the prompt is the translator's alone.
 - `clean_prompt()` removes what small models add, such as `<think>` blocks. `normalize_tags()`
   then drops empty and repeated tags, but never splits a weight such as `(fog, mist:1.2)`.
+- `image_cast.sanitize()` removes labels that got through, such as `female A/B`, and a few
+  phrases that show nothing, such as `matching her rhythm` or `reacts`, with the rest of their
+  tag. Sheets and trigger words only lose labels.
 - `image_terms` replaces the names of characters and known people with labels such as `woman A`,
   and common Swedish clothes with English tags, before the translator sees them. **Limit:** other
   names, and single names in lowercase, are only kept out by an instruction to the translator.
@@ -434,7 +448,8 @@ stores nothing: the draft is sent with the request, and only the sections asked 
 - `openrouter` and `custom` use `POST /images/generations`. A link in the reply is only
   followed to the configured server, or a reply could make the app request any address.
 - `comfyui` posts the workflow to `/prompt`, polls `/history/{prompt_id}` and fetches the
-  file from `/view`. A saved image is preferred to a preview. After five minutes it gives
+  file from `/view`. A saved image is preferred to a preview. After five minutes, or ten
+  for a picture in two steps, it gives
   up and removes the workflow from the queue, but never stops one that is running.
 - Placeholders are filled in after the workflow is parsed, so a prompt cannot change its
   structure. One that is a whole value keeps its type, as the seed must be a number.
@@ -803,7 +818,7 @@ A blueprint with `map` on any location makes a world with `generator_version` 2.
   new id. `POST /turns` could add a turn without replacing the old one.
 - A picture's area is kept when its turn is rendered again, so one being made is not
   forgotten. After a reload or a lost connection, `image_pending` says whether to wait. The page
-  gives up after 15 minutes and shows Retry, which waits again if the server is still at it.
+  gives up after 20 minutes and shows Retry, which waits again if the server is still at it.
 - Pictures change the height of turns, so `keepPlace()` in `images.js` keeps the text being
   read in place when one above it changes.
 - `--visible-height` follows `visualViewport`, because iOS lays the keyboard over the page

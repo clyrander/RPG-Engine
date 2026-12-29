@@ -10,6 +10,9 @@ from app.errors import ImageError
 from app.services import comfyui_workflow, image_service
 from app.services.image_cast import (
     COLUMNS,
+    GRID_FIVE,
+    GRID_FOUR,
+    GRID_SIX,
     SIDE_BY_SIDE,
     STACKED,
     Lora,
@@ -438,3 +441,148 @@ def test_comfyui_failures_are_clean_errors(image_server, replies, message):
     image_server.replies = replies.copy()
     assert message in fails(COMFYUI)
     assert len(image_server.requests) == len(replies)
+
+
+# --- Four to six people: painted again one by one ----------------------------
+
+
+def crowd(count):
+    grid = {4: GRID_FOUR, 5: GRID_FIVE, 6: GRID_SIX}[count]
+    zones = tuple(
+        Zone(
+            f"coarse {n}",
+            *box,
+            detail=f"detail {n}",
+            lora=Lora(f"{n}.safetensors", None, 0.8) if n else None,
+        )
+        for n, box in enumerate(grid)
+    )
+    return RegionalPrompt("base", zones)
+
+
+def of_class(nodes, class_type):
+    found = {key: node for key, node in nodes.items() if node["class_type"] == class_type}
+    return [(key, node["inputs"]) for key, node in found.items()]
+
+
+def links(nodes):
+    return [
+        value
+        for node in nodes.values()
+        for value in node["inputs"].values()
+        if isinstance(value, list)
+    ]
+
+
+@pytest.mark.parametrize("count", [4, 5, 6])
+def test_each_of_many_is_painted_again_with_their_own_lora(image_server, count):
+    prompt = crowd(count)
+    loras = [zone.lora for zone in prompt.zones if zone.lora]
+    # The size in the settings does not apply.
+    nodes = sent_nodes(image_server, prompt, loras, size="832x1216", prompt_prefix="score_9")
+    assert all(link[0] in nodes for link in links(nodes))
+    latent = nodes["4"]["inputs"]
+    assert (latent["width"], latent["height"]) == (1344, 1024)
+
+    # The first step has the areas, and no LoRA.
+    assert nodes["5"]["inputs"]["model"] == ["1", 0]
+    assert nodes["5"]["inputs"]["denoise"] == 1
+    assert nodes["2"]["inputs"] == {"clip": ["1", 1], "text": "score_9, base"}
+    assert len(of_class(nodes, "ConditioningSetArea")) == count
+
+    samplers = of_class(nodes, "KSampler")[1:]
+    composites = of_class(nodes, "ImageCompositeMasked")
+    assert len(samplers) == len(composites) == len(of_class(nodes, "ImageCrop")) == count
+    assert len(of_class(nodes, "LoraLoader")) == count - 1
+    before = ["6", 0]
+    for number, ((_, sampler), (composite_id, composite)) in enumerate(
+        zip(samplers, composites, strict=True)
+    ):
+        assert (sampler["denoise"], sampler["steps"]) == (0.55, 15)
+        assert sampler["seed"] == nodes["5"]["inputs"]["seed"] + number + 1
+        text = nodes[sampler["positive"][0]]["inputs"]
+        assert text["text"] == f"score_9, detail {number}"
+        negative = nodes[sampler["negative"][0]]["inputs"]
+        assert negative["text"] == "blurry"
+        if number:
+            lora = nodes[sampler["model"][0]]["inputs"]
+            assert lora["lora_name"] == f"{number}.safetensors"
+            assert (lora["strength_model"], lora["strength_clip"]) == (0.8, 0.8)
+            assert lora["model"] == ["1", 0]
+            assert text["clip"] == negative["clip"] == [sampler["model"][0], 1]
+        else:
+            assert sampler["model"] == ["1", 0] and text["clip"] == ["1", 1]
+
+        assert composite["destination"] == before
+        before = [composite_id, 0]
+        back = nodes[composite["source"][0]]["inputs"]
+        feather = nodes[composite["mask"][0]]["inputs"]
+        width, height = back["width"], back["height"]
+        assert composite["x"] + width <= 1344 and composite["y"] + height <= 1024
+        # Feathered only where there is something to blend with.
+        assert feather["left"] == (64 if composite["x"] else 0)
+        assert feather["right"] == (64 if composite["x"] + width < 1344 else 0)
+        assert feather["top"] == (64 if composite["y"] else 0)
+        assert feather["bottom"] == (64 if composite["y"] + height < 1024 else 0)
+    assert nodes["7"]["inputs"]["images"] == before
+
+    for _, crop in of_class(nodes, "ImageCrop"):
+        larger = next(
+            inputs
+            for _, inputs in of_class(nodes, "ImageScale")
+            if nodes[inputs["image"][0]]["inputs"] == crop
+        )
+        width, height = larger["width"], larger["height"]
+        assert width % 8 == 0 and height % 8 == 0
+        assert width * height == pytest.approx(768**2, rel=0.05)
+        assert width / height == pytest.approx(crop["width"] / crop["height"], rel=0.05)
+
+
+def test_nodes_between_the_checkpoint_and_the_sampler_get_the_lora_too():
+    workflow = options().workflow
+    workflow["8"] = {"class_type": "CLIPSetLastLayer", "inputs": {"clip": ["1", 1]}}
+    workflow["2"]["inputs"]["clip"] = workflow["3"]["inputs"]["clip"] = ["8", 0]
+    workflow["9"] = {"class_type": "FreeU", "inputs": {"model": ["1", 0]}}
+    workflow["5"]["inputs"]["model"] = ["9", 0]
+    workflow["1"]["inputs"] = {"ckpt_name": "m"}
+    text = json.dumps(workflow).replace('"%steps%"', "20")
+    workflow = json.loads(text)
+    zones = crowd(4).zones[1:2]
+    nodes = comfyui_workflow.add_inpainting(workflow, ("2", "5", "6"), zones, 1344, 1024)
+    ((lora_id, _),) = of_class(nodes, "LoraLoader")
+    sampler = of_class(nodes, "KSampler")[-1][1]
+    free_u = nodes[sampler["model"][0]]
+    assert free_u == {"class_type": "FreeU", "inputs": {"model": [lora_id, 0]}}
+    for name in ("positive", "negative"):
+        clip = nodes[sampler[name][0]]["inputs"]["clip"]
+        assert nodes[clip[0]]["inputs"] == {"clip": [lora_id, 1]}
+    assert workflow == json.loads(text)
+
+
+@pytest.mark.parametrize("change", ["second pass", "other decoder", "no preview of a decoder"])
+def test_many_keep_the_single_prompt_in_an_unclear_workflow(image_server, change):
+    workflow = options().workflow
+    if change == "second pass":
+        workflow["8"] = {"class_type": "KSamplerAdvanced", "inputs": {}}
+    elif change == "other decoder":
+        workflow["6"]["class_type"] = "VAEDecodeTiled"
+    else:
+        workflow["6"]["inputs"]["samples"] = ["4", 0]
+    loras = [Lora("1.safetensors", None, 0.8)]
+    nodes = sent_nodes(image_server, crowd(4), loras, workflow=workflow)
+    assert nodes["2"]["inputs"]["text"] == "flat"
+    assert nodes["4"]["inputs"]["width"] == 1216
+    assert not of_class(nodes, "ImageCrop") and len(of_class(nodes, "LoraLoader")) == 1
+
+
+def test_painting_in_two_steps_may_take_longer(image_server):
+    def handle(request):
+        image_server.requests.append(request)
+        if request.url.path == "/queue":
+            return httpx.Response(200)
+        return queued() if request.url.path == "/prompt" else waiting()
+
+    image_server.handle = handle
+    with pytest.raises(ImageError):
+        image_service.generate_image(COMFYUI, options(), "flat", (), crowd(4))
+    assert len(image_server.requests) == image_service.TWO_STEP_MAX_WAIT + 2

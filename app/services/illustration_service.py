@@ -14,7 +14,6 @@ from collections import deque
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
-from itertools import pairwise
 
 from app.config import Settings
 from app.db.campaign_db import campaign_db_path
@@ -50,9 +49,6 @@ QUOTES = "\"'“”"
 
 _fence = re.compile(r"```\w*\n|```")
 _negative = re.compile(r"\n[\s*#]*negative prompt\b", re.IGNORECASE)
-# Escaped brackets, as in "saber \(fate\)", are a part of the tag.
-_separator = re.compile(r"\\.|[()\[\]{},]")
-_closing = {"(": ")", "[": "]", "{": "}"}
 _label = re.compile(r"[\s*#]*(?:(?:image|positive) )?prompt[\s*]*:[\s*]*", re.IGNORECASE)
 
 # Pictures being made or waiting for it, the first one first. One process, as elsewhere.
@@ -80,27 +76,9 @@ def in_turn() -> Iterator[None]:
             _queue_changed.notify_all()
 
 
-def _split_tags(text: str) -> list[str]:
-    """Split at commas, but not inside brackets, as in (fog, mist:1.2)."""
-    commas: list[int] = []
-    # Each open bracket, and how many commas came before it.
-    opened: list[tuple[str, int]] = []
-    for match in _separator.finditer(text):
-        found = match[0]
-        if found == ",":
-            commas.append(match.start())
-        elif found in _closing:
-            opened.append((_closing[found], len(commas)))
-        elif opened and found == opened[-1][0]:
-            # Only a pair hides its commas, so a bracket that is never closed does no harm.
-            del commas[opened.pop()[1] :]
-    edges = [-1, *commas, len(text)]
-    return [text[start + 1 : end] for start, end in pairwise(edges)]
-
-
 def normalize_tags(text: str) -> str:
     """Remove empty and repeated tags, and full stops after them. Weights are kept."""
-    tags = (tag.strip().rstrip(". ") for tag in _split_tags(text))
+    tags = (tag.strip().rstrip(". ") for tag in image_cast.split_tags(text))
     # The first of each, whatever its case.
     unique: dict[str, str] = {}
     for tag in filter(None, tags):
@@ -118,13 +96,18 @@ def clean_prompt(raw: str) -> str:
     text = " ".join(text.split())
     if text[:1] in QUOTES and text[-1:] in QUOTES:
         text = text[1:-1].strip()
-    return normalize_tags(text)[:MAX_PROMPT]
+    return normalize_tags(image_cast.sanitize(text))[:MAX_PROMPT]
 
 
 def _tidied(regional: image_cast.RegionalPrompt) -> image_cast.RegionalPrompt:
     """Tidy each part by itself, as two people can have the same tag, such as blue eyes."""
     zones = tuple(
-        replace(zone, text=normalize_tags(zone.text)[:MAX_PROMPT]) for zone in regional.zones
+        replace(
+            zone,
+            text=normalize_tags(zone.text)[:MAX_PROMPT],
+            detail=normalize_tags(zone.detail)[:MAX_PROMPT],
+        )
+        for zone in regional.zones
     )
     return image_cast.RegionalPrompt(normalize_tags(regional.base)[:MAX_PROMPT], zones)
 
@@ -218,7 +201,7 @@ class Painter:
         self, request: list[dict[str, str]], cast: Sequence[image_cast.CastEntry] = ()
     ) -> tuple[str, list[image_cast.Lora], image_cast.RegionalPrompt | None]:
         """The prompt, the LoRAs to load for the trigger words in it, and the same prompt
-        in parts if two or three people can each have their own part of the picture.
+        in parts if two to six people can each have their own part of the picture.
 
         The cast must come from with_loras() for any to be loaded.
         """

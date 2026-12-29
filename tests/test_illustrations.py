@@ -237,6 +237,11 @@ def test_the_built_in_instructions_give_the_rating_and_the_order():
     assert "nude only if the text says so" in text
     assert "under 18 or has an unclear age, always write\n  rating:general" in text
     assert '"Usually wears:"' in text
+    assert "Only literal, concrete visual tags" in text
+    assert "For portraits, always use rating:general." in text
+    assert "If there is a crowd" in text and "do not count them" in text
+    assert "only if the rating rules above allow it" in " ".join(text.split())
+    assert "fantasy" not in text
     examples = [line for line in text.splitlines() if line.startswith("Example: ")]
     assert len(examples) == 2
     assert all(clean_prompt(line) == line for line in examples)
@@ -515,6 +520,26 @@ def test_loras_are_not_listed_unless_someone_has_one(scene, call, image_server, 
     scene.provider.reply = scene.completion("harbour")
     draw()
     assert "/models/loras" not in [item.url.path for item in image_server.requests]
+
+
+def test_four_people_are_painted_one_by_one(scene, call, image_server, draw):
+    add_lora(call, "Mira", "companion", "woman, silver hair")
+    for name in ("Örjan", "Brom", "Tova"):
+        create(call, name, "pc", f"look of {name}")
+    use_comfyui(scene, image_server, httpx.Response(200, json=["elara_v1.safetensors"]))
+    people = [{"id": label, "action": "waving, reacting"} for label in ("woman A", "b", "c", "d")]
+    reply = {"count": "4girls", "scene": {"place": "harbour"}, "characters": people}
+    scene.provider.reply = scene.completion(json.dumps(reply))
+    image = draw()
+    assert "reacting" not in image["prompt"]
+    assert "six at most" in scene.prompt()
+    nodes = queued_nodes(image_server)
+    classes = [node["class_type"] for node in nodes.values()]
+    assert classes.count("ImageCompositeMasked") == 4 and classes.count("LoraLoader") == 1
+    texts = [n["inputs"]["text"] for n in nodes.values() if n["class_type"] == "CLIPTextEncode"]
+    assert not any("reacting" in text for text in texts)
+    (detail,) = [text for text in texts if "elara_char" in text]
+    assert detail.startswith("score_9, ") and "4girls" not in detail
 
 
 # --- Serving -----------------------------------------------------------------

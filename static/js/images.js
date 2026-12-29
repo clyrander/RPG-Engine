@@ -5,8 +5,8 @@ import { button, element } from "./dom.js";
 
 const POLL_MS = 3000;
 const POLL_TIMEOUT_MS = 15_000; // for one answer, or a lost one would stop the polling
-// One picture can take over ten minutes: five for its prompt and five for ComfyUI.
-const MAX_WAIT_MS = 15 * 60_000;
+// One picture can take over fifteen minutes: five for its prompt and ten for ComfyUI.
+const MAX_WAIT_MS = 20 * 60_000;
 const LOADING_TEXT = "The scene is being painted…";
 
 const areas = new Map(); // client_turn_id -> the area below that turn
