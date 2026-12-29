@@ -391,9 +391,13 @@ stores nothing: the draft is sent with the request, and only the sections asked 
 - With two or three people in a structured reply, ComfyUI gets regional prompts instead of the
   one line. The prompt for the whole picture has the prefix, count, rating and setting. Each
   person's trigger word, looks, clothing and action are in an area of their own, made with the
-  built-in `ConditioningSetArea` and `ConditioningCombine`. Two are side by side, or above each
-  other if one is riding, straddling or on top and the other lying. Three are in columns. The
-  stored prompt is still the one line.
+  built-in `ConditioningSetArea` and `ConditioningCombine`. Each area starts with `1girl` or
+  `1boy` if the label or appearance makes that clear. Two are side by side, or above each other
+  if their actions tell, such as riding and lying, meeting thrusts and thrusting up, or a
+  cowgirl pose. Three are in columns. The stored prompt is still the one line.
+- In an area, `strip_partner()` removes who an action is done with, as in `against female` or
+  `riding male`, so the other's features do not end up there. **Limit:** only known verbs and
+  prepositions, at the end of a tag or before `and`, `while` or `as`.
 - With four to six, the picture is made in two steps, in one workflow. First the whole of it at
   1344x1024, whatever size is set, with the areas in a grid (2x2, three above two, or 3x2) and
   no LoRA or trigger word. Then each area in turn is cut out, scaled to about the pixels of

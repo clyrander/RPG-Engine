@@ -26,6 +26,7 @@ from app.services.image_cast import (
     resolve,
     sanitize,
     strip_labels,
+    strip_partner,
     with_available,
 )
 from app.services.llm_parser import parse_scene
@@ -219,8 +220,8 @@ def test_the_people_are_split_from_the_rest_of_the_picture():
     prompt = split("holding lantern of woman A", "sitting")
     assert prompt.base == "1girl, 1boy, rating:explicit, stone quay, moonlight"
     assert [zone.text for zone in prompt.zones] == [
-        "elara_char, silver hair, blue eyes, clothes 0, holding lantern of woman",
-        "kaelen_char, black hair, blue eyes, clothes 1, sitting",
+        "1girl, elara_char, silver hair, blue eyes, clothes 0, holding lantern of woman",
+        "1boy, kaelen_char, black hair, blue eyes, clothes 1, sitting",
     ]
     assert boxes(prompt) == SIDE_BY_SIDE
 
@@ -232,8 +233,8 @@ def test_one_above_the_other_is_split_from_top_to_bottom(upper, first):
     prompt = split(*actions)
     assert boxes(prompt) == STACKED
     # The one above comes first, whatever the order of the reply.
-    trigger = "elara_char" if first else "kaelen_char"
-    assert prompt.zones[0].text.startswith(trigger)
+    start = "1girl, elara_char" if first else "1boy, kaelen_char"
+    assert prompt.zones[0].text.startswith(start)
 
 
 @pytest.mark.parametrize(
@@ -248,6 +249,103 @@ def test_one_above_the_other_is_split_from_top_to_bottom(upper, first):
 )
 def test_without_clear_stacking_two_are_side_by_side(actions):
     assert boxes(split(*actions)) == SIDE_BY_SIDE
+
+
+@pytest.mark.parametrize(
+    ("upper", "lower"),
+    [
+        ("meeting his thrusts", "thrusting up against female"),
+        ("arching back", "thrusting from beneath"),
+        ("meeting her thrusts", "from_below"),
+        ("arching her back", "lying flat on his back"),
+        ("riding male", "thrusting up"),
+        ("straddling", "on back"),
+        ("on top of male", "(on back:1.2)"),
+    ],
+)
+@pytest.mark.parametrize("swapped", [True, False])
+def test_stacked_poses_are_split_from_top_to_bottom(upper, lower, swapped):
+    prompt = split(*((lower, upper) if swapped else (upper, lower)))
+    assert boxes(prompt) == STACKED
+    # The man has the upper action when swapped.
+    assert prompt.zones[0].text.startswith("1boy" if swapped else "1girl")
+
+
+@pytest.mark.parametrize("pose", ["cowgirl position", "reverse cowgirl"])
+@pytest.mark.parametrize("hers", [True, False])
+def test_the_woman_is_above_in_a_cowgirl_pose_whoever_it_is_said_of(pose, hers):
+    prompt = split(*((pose, "holding hips") if hers else ("holding hips", pose)))
+    assert boxes(prompt) == STACKED
+    assert prompt.zones[0].text.startswith("1girl")
+
+
+@pytest.mark.parametrize(
+    "actions",
+    [
+        ("arching back", "standing"),
+        ("meeting his thrusts", "hand on back"),
+        ("arching back", "view from below"),
+        ("cowgirl hat", "sitting"),
+        ("riding", "carrying a bag on back of horse"),
+        ("arching back, on back", "arching back, on back"),
+    ],
+)
+def test_unclear_poses_stay_side_by_side(actions):
+    assert boxes(split(*actions)) == SIDE_BY_SIDE
+
+
+def test_the_one_on_top_of_someone_on_their_back_may_be_the_man():
+    prompt = split("on back, arching back", "on top")
+    assert boxes(prompt) == STACKED
+    assert prompt.zones[0].text.startswith("1boy")
+
+
+def test_a_bedroom_scene_keeps_each_to_their_own_part():
+    prompt = split("arching back, meeting his thrusts", "thrusting up against female")
+    assert boxes(prompt) == STACKED
+    assert [zone.text for zone in prompt.zones] == [
+        "1girl, elara_char, silver hair, blue eyes, clothes 0, arching back, "
+        "meeting his thrusts",
+        "1boy, kaelen_char, black hair, blue eyes, clothes 1, thrusting up",
+    ]
+
+
+def test_without_a_known_gender_there_is_no_solo_count():
+    cast = [CastEntry("person A", 1, "silver hair"), CastEntry("person B", 2, "kvinna")]
+    prompt = split("standing", "sitting", cast=cast)
+    assert [zone.text.split(", ")[0] for zone in prompt.zones] == ["silver hair", "kvinna"]
+
+
+def test_the_single_line_still_says_who_it_is_done_with():
+    people = [{"id": "man B", "action": "thrusting up against female"}]
+    reply = scene(characters=people)
+    assert "against female" in flatten(reply, resolve(reply, PAIR), rating="explicit")
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("thrusting up against female", "thrusting up"),
+        ("thrusting_up_against_female", "thrusting_up"),
+        ("leaning against male, fog", "leaning, fog"),
+        ("with female", ""),
+        ("with male, sitting", "sitting"),
+        ("on top of male", "on top"),
+        ("lying beneath male", "lying"),
+        ("moving with the woman while gasping", "moving while gasping"),
+        ("thrusting from behind female", "thrusting from behind"),
+        ("riding male", "riding"),
+        ("hugging female", "hugging"),
+        ("(against female:1.2), fog", "fog"),
+        ("(riding male:1.2)", "(riding:1.2)"),
+        # About themselves, or not at the end of what is said.
+        ("with female guard", "with female guard"),
+        ("female focus, standing man", "female focus, standing man"),
+        ("holding mandolin", "holding mandolin"),
+    ],
+)
+def test_the_partner_is_removed_from_an_action(raw, expected):
+    assert strip_partner(raw) == expected
 
 
 def test_three_people_get_columns_even_if_stacked():
