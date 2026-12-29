@@ -22,12 +22,15 @@ from app.services.image_cast import (
     Lora,
     choose_loras,
     flatten,
+    left_out,
     regional,
     resolve,
     sanitize,
     strip_labels,
     strip_partner,
+    tone_down,
     with_available,
+    without_crowd,
 )
 from app.services.llm_parser import parse_scene
 
@@ -488,7 +491,6 @@ def test_two_or_three_are_not_painted_again():
 )
 def test_two_who_touch_in_an_intimate_picture_are_not_split(actions, rating):
     assert split(*actions, rating=rating) is None
-    assert split(*actions) is not None
 
 
 @pytest.mark.parametrize(
@@ -500,7 +502,7 @@ def test_two_apart_in_an_explicit_picture_are_still_split(actions):
 
 
 def test_an_intimate_picture_is_still_split_if_the_campaign_does_not_allow_it():
-    people = [{"id": entry.label, "action": "kissing"} for entry in PAIR]
+    people = [{"id": entry.label, "action": "straddling"} for entry in PAIR]
     reply = scene(characters=people)
     assert regional(reply, resolve(reply, PAIR), rating="general") is not None
 
@@ -533,3 +535,118 @@ def test_empty_fields_said_as_none_are_left_out():
     reply = scene(count="none", characters=people, scene=setting)
     line = flatten(reply, resolve(reply, PAIR), rating="general")
     assert line == "rating:general, silver hair, blue eyes, standing, quay"
+
+
+# --- People left out, contact, crowds and ratings ----------------------------
+
+
+@pytest.mark.parametrize("action", ["riding male", "straddling", "cowgirl position"])
+def test_what_can_be_done_alone_is_still_split_when_not_intimate(action):
+    assert split(action, "sitting") is not None
+
+THREE = [*PAIR, CastEntry("man C", 3, "red beard")]
+
+
+@pytest.mark.parametrize(
+    ("shown", "absent", "missing"),
+    [
+        (["woman A"], [], ["man B", "man C"]),
+        (["Woman A", "man B"], ["Man C"], []),
+        (["woman A", "man B"], "man C", []),
+        (["woman A"], [None, 3], ["man B", "man C"]),
+    ],
+)
+def test_who_a_reply_leaves_out(shown, absent, missing):
+    reply = scene(characters=[{"id": name} for name in shown], absent=absent)
+    assert left_out(reply, THREE) == missing
+
+
+def test_two_are_never_called_left_out():
+    assert left_out(scene(characters=[{"id": "woman A"}]), PAIR) == []
+
+
+@pytest.mark.parametrize(
+    "action",
+    [
+        "lying on top of him",
+        "lying on top of male",
+        "lying on top, hands on chest",
+        "driving her movements",
+        "guiding his hips",
+        "pinning female down",
+    ],
+)
+def test_new_kinds_of_contact_are_found(action):
+    assert split(action, "standing", rating="explicit") is None
+
+
+@pytest.mark.parametrize(
+    "action", ["lying on top of blanket", "lying on top of her bed", "guiding her horse"]
+)
+def test_words_that_only_look_like_contact(action):
+    assert split(action, "standing", rating="explicit") is not None
+
+
+@pytest.mark.parametrize("action", ["kissing", "embracing", "hugging female"])
+def test_two_who_clearly_hold_each_other_share_one_prompt_at_any_rating(action):
+    assert split(action, "standing") is None
+
+
+@pytest.mark.parametrize("crop", ["close-up", "upper body", "face_focus"])
+def test_two_in_a_tight_crop_share_one_prompt(crop):
+    assert split("standing", "drinking", scene={"place": f"tavern, {crop}"}) is None
+
+
+@pytest.mark.parametrize(
+    ("look", "expected"), [("man", "2boys, dwarf"), ("stout", "1boy, 1other, dwarf")]
+)
+def test_a_count_by_kind_is_made_plain(look, expected):
+    cast = [CastEntry("man A", 1, "tall"), CastEntry("person B", 2, look)]
+    people = [{"id": entry.label, "action": "drinking"} for entry in cast]
+    reply = scene(count="1boy, 1dwarf", characters=people)
+    line = flatten(reply, resolve(reply, cast), rating="general")
+    assert line.startswith(f"{expected}, rating:general")
+    prompt = regional(reply, resolve(reply, cast), rating="general")
+    assert prompt.zones[1].text.startswith("1boy" if look == "man" else "1other")
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("azurbl\u00e5 r\u00e5kristall pulserar, fog", "fog"),
+        ("glow och mist, fog", "fog"),
+        ("doppelg\u00e4nger, fog", "doppelg\u00e4nger, fog"),
+    ],
+)
+def test_swedish_tags_are_removed(raw, expected):
+    assert sanitize(raw) == expected
+
+
+@pytest.mark.parametrize(
+    ("tags", "expected"),
+    [
+        ("empty tavern, diverse crowd, patrons, candle", "empty tavern, candle"),
+        ("obsidian dome, varied patrons, hooded crowd", "obsidian dome, hooded crowd"),
+        ("secret chamber, varied hair colors, altar", "secret chamber, altar"),
+        ("busy tavern, diverse crowd", "busy tavern, diverse crowd"),
+    ],
+)
+def test_crowds_fit_the_place(tags, expected):
+    assert [tag.strip() for tag in without_crowd(tags).split(",")] == expected.split(", ")
+
+
+@pytest.mark.parametrize(
+    ("rating", "clothing", "action", "expected"),
+    [
+        ("questionable", "clothed, corset", "drinking", "sensitive"),
+        ("questionable", "partially clothed", "drinking", "questionable"),
+        ("questionable", "clothed", "straddling him", "questionable"),
+        ("questionable", "clothed", "lying on top of him", "questionable"),
+        ("questionable", "", "drinking", "questionable"),
+        ("explicit", "clothed", "drinking", "explicit"),
+        ("general", "clothed", "drinking", "general"),
+    ],
+)
+def test_only_a_clothed_questionable_picture_is_toned_down(rating, clothing, action, expected):
+    people = [{"id": "woman A", "clothing": clothing, "action": action}]
+    assert tone_down(scene(rating=rating, characters=people)).rating == expected

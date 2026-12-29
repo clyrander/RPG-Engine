@@ -6,7 +6,7 @@ import unicodedata
 
 import pytest
 
-from app.services.image_terms import label_people, replace_names, translate_clothes
+from app.services.image_terms import label_people, replace_names, translate_words
 
 
 @pytest.mark.parametrize(
@@ -16,12 +16,14 @@ from app.services.image_terms import label_people, replace_names, translate_clot
         ("Yllekjolen, STÖVLAR", "wool skirt, boots"),
         ("kjol och bälte", "skirt och belt"),
         (unicodedata.normalize("NFD", "klänning"), "dress"),
+        ("azurbl\u00e5 r\u00e5kristall pulserar", "azure raw crystal pulsing"),
+        ("obsidiankupolen p\u00e5 krogen", "obsidian dome p\u00e5 tavern"),
         # Parts of other words, and words that are also English.
         ("skorsten, by the mantel, a rock", "skorsten, by the mantel, a rock"),
     ],
 )
 def test_swedish_clothes_become_english(text, expected):
-    assert translate_clothes(text) == expected
+    assert translate_words(text) == expected
 
 
 def test_labels_say_only_what_the_look_does():

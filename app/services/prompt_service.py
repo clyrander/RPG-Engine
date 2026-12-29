@@ -1062,18 +1062,27 @@ def _image_rules(instructions: str, rating: str, boundaries: Sequence[str]) -> s
     return "\n\n".join([instructions, IMAGE_CONTENT_RULES[rating], *boundaries, CONTENT_LIMITS])
 
 
+# The last part of a turn is often about one person, and small models then drop the others.
+ACTIVE_CAST = """\
+ACTIVE CAST ({number}): {labels}
+Everyone here who is still in the place is in the picture and in the count, even if the last
+lines are only about one of them or about an intimate moment. Leave out only those who are not
+there."""
 # Asked for only when someone has a LoRA, so that Python knows who does what.
 STRUCTURED_REPLY = """\
 Reply with only this JSON object instead of a line of tags. The rest of your instructions still
 applies to its values, which are short English tags separated by commas.
 {"count": "", "rating": "", "scene": {"place": "", "lighting": "", "mood": "", "background": ""},
- "characters": [{"id": "", "clothing": "", "action": ""}]}
+ "characters": [{"id": "", "clothing": "", "action": ""}], "absent": []}
 - count says how many people are seen, such as 1girl, 1boy.
 - rating is general, sensitive, questionable or explicit, by what is visible and not by the
-  mood. A clothed kiss or embrace is sensitive, suggestive or partly dressed is questionable,
-  and only visible nudity or a sexual act is explicit.
-- characters has one entry for each main person seen, six at most. A crowd or people in the
-  background get no entry, so describe them in background. For those listed above, id is their
+  mood. Drinking, flirting, tension, a corset or a low neckline is general or sensitive, as is
+  a clothed kiss or embrace. Only clearly suggestive poses or partly undressed people are
+  questionable, and only visible nudity or a sexual act is explicit.
+- characters has one entry for each main person present, six at most, even if the last moment
+  is about only one or two of them. absent has the labels of those listed above who are only
+  talked about or are somewhere else. A crowd or people in the background get no entry, so
+  describe them in background. For those listed above, id is their
   label, such as woman A, and action is only what they do. Leave out their physical features,
   which are added afterwards. Describe anyone else by their looks and what they do in action.
 - clothing is never empty. It says what they wear now, such as clothed, linen shirt, leather
@@ -1126,7 +1135,7 @@ def build_image_prompt(
     labels = image_terms.label_people(people)
 
     def plain(text: str) -> str:
-        return image_terms.translate_clothes(image_terms.replace_names(text, labels))
+        return image_terms.translate_words(image_terms.replace_names(text, labels))
 
     # The player can change a sheet, so it comes before what the author wrote. A sheet with
     # only a LoRA says nothing of the looks, so then the author's are kept.
@@ -1163,6 +1172,9 @@ def build_image_prompt(
         parts.append(_section(title, appearances, MAX_APPEARANCES))
     if places:
         parts.append(_section("LOOK OF PLACES, IF THEY ARE SEEN", places, MAX_SURROUNDINGS))
+    if len(appearances) > 1:
+        labels_seen = [labels[name_key(name)] for name, _, _ in seen]
+        parts.append(ACTIVE_CAST.format(number=len(labels_seen), labels=", ".join(labels_seen)))
     parts.append(STRUCTURED_REPLY if cast else "Reply with the image prompt only.")
     # After the player's own instructions, which may say nothing about it.
     system = _image_rules(instructions, rating, boundaries)
@@ -1202,7 +1214,7 @@ def build_portrait_prompt(
             "and the character's class, species and appearance. Never use a plain or studio "
             "background."
         )
-    look = image_terms.translate_clothes(_appearance(character))
+    look = image_terms.translate_words(_appearance(character))
     user = "\n\n".join(
         [
             "THE SCENE TO DRAW\nA portrait of one character alone: head and shoulders, "

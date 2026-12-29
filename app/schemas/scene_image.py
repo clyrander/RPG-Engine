@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from app.schemas.common import LlmModel
 
@@ -32,6 +32,15 @@ class ScenePrompt(LlmModel):
     rating: str = ""
     scene: SceneSetting = Field(default_factory=SceneSetting)
     characters: list[SceneCharacter]
+    # The labels of those listed who are only talked about or are somewhere else.
+    absent: list[str] = Field(default_factory=list)
+
+    @field_validator("absent", mode="before")
+    @classmethod
+    def _labels(cls, value: object) -> list[str]:
+        """A small model may write one label, or something else. That must not lose the reply."""
+        items = value if isinstance(value, list) else [value]
+        return [item for item in items if isinstance(item, str)]
 
 
 class SceneImage(BaseModel):

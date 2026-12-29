@@ -49,6 +49,20 @@ CLOTHES: dict[str, tuple[str, ...]] = {
     "shield": ("sköld", "skölden", "sköldar"),
     "sword": ("svärd", "svärdet", "svärden"),
 }
+# Other common words that translators have copied into the prompt.
+WORDS: dict[str, tuple[str, ...]] = {
+    "azure": ("azurblå", "azurblått"),
+    "raw crystal": ("råkristall", "råkristallen"),
+    "crystal": ("kristall", "kristallen", "kristaller"),
+    "pulsing": ("pulserar", "pulserande"),
+    "glinting": ("glimmar", "glittrar"),
+    "obsidian dome": ("obsidiankupol", "obsidiankupolen"),
+    "tavern": ("krog", "krogen"),
+    "inn": ("värdshus", "värdshuset"),
+    "ale": ("öl", "ölet"),
+    "goblet": ("bägare", "bägaren"),
+    "dwarf": ("dvärg", "dvärgen"),
+}
 # Words in an appearance that say who someone is. The age is never guessed from the others.
 KINDS: dict[str, tuple[str, ...]] = {
     "woman": ("woman", "kvinna", "kvinnan"),
@@ -59,7 +73,7 @@ KINDS: dict[str, tuple[str, ...]] = {
     "male": ("male", "manlig"),
 }
 
-_english = {word: tag for tag, words in CLOTHES.items() for word in words}
+_english = {word: tag for tag, words in (CLOTHES | WORDS).items() for word in words}
 _kind = {word: kind for kind, words in KINDS.items() for word in words}
 
 
@@ -68,13 +82,14 @@ def _words(words: Iterable[str]) -> str:
     return "|".join(map(re.escape, sorted(words, key=len, reverse=True)))
 
 
-_clothes = re.compile(rf"(?<!\w)(?:{_words(_english)})(?!\w)", re.IGNORECASE)
+_known = re.compile(rf"(?<!\w)(?:{_words(_english)})(?!\w)", re.IGNORECASE)
 _kinds = re.compile(rf"(?<!\w)(?:{_words(_kind)})(?!\w)", re.IGNORECASE)
 
 
-def translate_clothes(text: str) -> str:
+def translate_words(text: str) -> str:
+    """Swap known Swedish words, mostly for clothes, for English tags."""
     text = unicodedata.normalize("NFC", text)
-    return _clothes.sub(lambda match: _english[match[0].lower()], text)
+    return _known.sub(lambda match: _english[match[0].lower()], text)
 
 
 def label_people(people: Iterable[tuple[str, str]]) -> dict[str, str]:

@@ -32,9 +32,10 @@ are given into one prompt that shows its most striking moment as a single pictur
   a woman, girl or female as girl, and a man, boy or male as boy. Use 1other if nothing tells.
   These tags only count people and say nothing of their age.
 - Right after the count, write one rating tag for what is visible in this picture, not for its
-  mood: rating:general for ordinary scenes, rating:sensitive for a clothed kiss, embrace or
-  romantic tension, rating:questionable for suggestive or partly dressed scenes, light
-  clothing or bathing, and rating:explicit only for visible nudity or sexual acts.
+  mood: rating:general for ordinary scenes, also drinking in a tavern, rating:sensitive for
+  flirting, a corset, a low neckline, a clothed kiss, embrace or romantic tension,
+  rating:questionable only for clearly suggestive poses, partly undressed people or bathing,
+  and rating:explicit only for visible nudity or sexual acts.
 - The content rating and limits below come first. If the content rating is general or
   sensitive, or if anyone seen is or looks under 18 or has an unclear age, always write
   rating:general and show everyone clothed.
@@ -58,9 +59,10 @@ are given into one prompt that shows its most striking moment as a single pictur
   physical pose or action instead.
 - Only what can be seen. Leave out sounds, smells, feelings, thoughts, speech and game rules.
 - If there is a crowd or people in the background, do not count them. Say briefly what they
-  wear to fit the place, such as clothed patrons in a tavern, and vary them, such as diverse
-  crowd, varied hair colors, varied skin tones or varied species. Write scantily clad only
-  for adults, and only if the rating rules above allow it.
+  wear to fit the place, such as clothed patrons in a tavern. Only in a busy public place,
+  vary them, such as diverse crowd, varied hair colors, varied skin tones or varied species.
+  Never add a crowd to an empty, closed or secret place. Write scantily clad only for adults,
+  and only if the rating rules above allow it.
 - Only for a portrait, keep the usual clothes and gear, and always include the light you are
   asked for and a fitting environment behind the character, never a plain or studio
   background. In all other pictures, the place and the light come from the scene.

@@ -8,6 +8,8 @@ LoRA file.
 from __future__ import annotations
 
 import re
+import unicodedata
+from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass, replace
 from itertools import pairwise
@@ -16,6 +18,8 @@ from app.schemas.scene_image import ScenePrompt
 
 # In one picture. Others are described by their appearance.
 MAX_LORAS = 6
+# With an entry of their own in a structured reply.
+MAX_PEOPLE = 6
 # In characters. The translator shortens a long appearance, but here it is added as it is.
 MAX_APPEARANCE = 300
 # Beside a trigger word, to keep hair and eyes from ending up on someone else.
@@ -76,12 +80,77 @@ _nothing = re.compile(
 )
 # Ratings at which two people who touch are drawn from one prompt.
 _INTIMATE = ("rating:questionable", "rating:explicit")
-# Actions that entangle two people, even if they do not name the other.
+# Actions that always mean that two bodies meet, even if they do not name the other.
+_CLOSE = (
+    r"kiss(?:es|ing)?|making out|embrac(?:es?|ing)|hug(?:s|ging)?(?! (?:(?:his|her) )?own)"
+    r"|cuddl(?:es?|ing)"
+    rf"|pinn(?:ing|ed) (?:(?:(?:a|the|another) )?(?:{_NOUNS})|(?:him|her) down)"
+    # Not "lying on top of blanket" or "on top of her bed".
+    r"|(?:lying|laying) on top(?:(?! of\b)"
+    rf"| of (?:(?:him|her|them)(?![ ](?!(?:and|while|as)\b)\w)"
+    rf"|(?:(?:a|the|another) )?(?:{_NOUNS})))"
+    r"|(?:driv(?:es|ing)|guid(?:es|ing)|control(?:s|ling)) (?:his|her|their) "
+    r"(?:movements?|hips|pace)"
+    rf"|(?:against|beneath|underneath) (?:(?:a|the|his|her|another) )?(?:{_NOUNS})"
+)
+_close = re.compile(rf"\b(?:{_CLOSE})\b", re.IGNORECASE)
+# Also those that can be done alone, such as straddling a chair, so they only count in an
+# intimate picture.
 _contact = re.compile(
-    r"\b(?:kiss(?:es|ing)?|making out|embrac(?:es?|ing)|hug(?:s|ging)?(?! (?:(?:his|her) )?own)"
-    r"|cuddl(?:es?|ing)|straddl(?:es?|ing)|thrust(?:s|ing)?|pinn(?:ing|ed)|grop(?:es?|ing)"
-    r"|penetrat(?:es?|ing|ion)|fuck(?:s|ing)?|sex|missionary"
-    rf"|(?:against|beneath|underneath) (?:(?:a|the|his|her|another) )?(?:{_NOUNS}))\b",
+    rf"\b(?:{_CLOSE}|straddl(?:es?|ing)|thrust(?:s|ing)?|pinn(?:ing|ed)|grop(?:es?|ing)"
+    r"|penetrat(?:es?|ing|ion)|fuck(?:s|ing)?|sex|missionary)\b",
+    re.IGNORECASE,
+)
+# A tight crop, where two heads would be where the parts of the picture meet.
+_tight = re.compile(
+    r"\b(?:close[- _]?up|upper[ _]body|head[ _]?shot|face[ _]focus)\b", re.IGNORECASE
+)
+# What may show that a picture is more than clothed.
+_revealing = re.compile(
+    r"\b(?:nude|nudity|naked|topless|shirtless|bottomless|undress(?:ed|es|ing)?"
+    r"|partially|partly|half[- ](?:dressed|naked)|unbutton(?:ed|ing)?|see[- ]through"
+    r"|bare[ _](?:chest|breasts?|back|skin|thighs?|midriff|torso)|breasts?|nipples?"
+    r"|open[ _](?:shirt|robe|dress|clothes)|skirt[ _]lift|lifted[ _]skirt|underwear"
+    r"|panties|bra|lingerie|bikini|swimsuit|loincloth|towel|bath(?:ing|tub)?|bed|sex"
+    r"|penetrat\w*|fuck\w*|straddl\w*|thrust\w*|grop\w*|cowgirl|missionary|fellatio|oral"
+    r"|(?:lying|laying) on top|(?:driving|guiding|controlling) (?:his|her|their) "
+    r"(?:movements?|hips|pace))\b",
+    re.IGNORECASE,
+)
+# Tags that are Swedish, by their letters or by words that are not also English.
+_swedish = re.compile(
+    r"[åäö]|\b(?:och|inte|eller|utan|ett|mellan|bredvid|pulserar|glimmar|glittrar"
+    r"|ligger|krog|kropp|ansikte|kristall)\b",
+    re.IGNORECASE,
+)
+# English all the same.
+_loanwords = re.compile(r"doppelgänger|jäger|äther\w*", re.IGNORECASE)
+# Kinds that a translator may count as if they were 1girl or 1boy, as in "1dwarf".
+_species_count = re.compile(
+    r"\s*(\d+)\+?[ _]*(dwarf|dwarves|elf|elves|half-orc|orc|tiefling|halfling|gnome|human"
+    r"|goblin|dragonborn)s?\s*",
+    re.IGNORECASE,
+)
+_count_tag = re.compile(r"\s*(\d+)\+?(girl|boy|other)s?\s*")
+# Filler for a public place, which does not belong in a closed or secret one.
+_filler = re.compile(
+    r"\W*(?:clothed )?(?:(?:diverse|varied) (?:crowd|patrons)"
+    r"|varied (?:hair colou?rs|skin tones|species))[\W\d]*",
+    re.IGNORECASE,
+)
+_crowd = re.compile(
+    r"\b(?:crowd(?:ed)?|patrons|bystanders|onlookers|audience|people in (?:the )?background"
+    r"|varied (?:hair colou?rs|skin tones|species))\b",
+    re.IGNORECASE,
+)
+_nobody = re.compile(
+    r"\b(?:(?:empty|deserted|abandoned) (?:\w+ )?(?:tavern|inn|bar|room|hall|street|chamber"
+    r"|dome|square|market|temple)|no (?:patrons|people|crowd))\b",
+    re.IGNORECASE,
+)
+_secluded = re.compile(
+    r"\b(?:(?:secret|hidden|sealed|private|locked) (?:\w+ )?(?:room|chamber|sanctum|vault"
+    r"|dome|hall|study|cellar)|obsidian (?:dome|chamber|sanctum|vault))\b",
     re.IGNORECASE,
 )
 # Actions that tell that one of two people is above the other.
@@ -213,9 +282,70 @@ def strip_labels(text: str) -> str:
 
 
 def sanitize(text: str) -> str:
-    """Remove labels, abstract phrases and tags such as "none" that the translator let
-    through."""
-    return _without(_nothing, _without(_abstract, strip_labels(text)))
+    """Remove labels, abstract phrases, Swedish tags and tags such as "none" that the
+    translator let through, and count other kinds as 1other."""
+    text = unicodedata.normalize("NFC", text)
+    text = _without(_nothing, _without(_abstract, strip_labels(text)))
+    kept = [tag for tag in split_tags(text) if not _swedish.search(_loanwords.sub("", tag))]
+    return _plain_counts(",".join(kept).strip(" ,"))
+
+
+def _plain_counts(text: str) -> str:
+    """Turn a tag such as "1dwarf" into 1other and dwarf."""
+    tags = split_tags(text)
+    if not any(map(_species_count.fullmatch, tags)):
+        return text
+    totals: dict[str, int] = {}
+    rest = []
+    for tag in tags:
+        if match := _species_count.fullmatch(tag):
+            totals["other"] = totals.get("other", 0) + int(match[1])
+            kind = match[2].lower()
+            rest.append({"dwarves": "dwarf", "elves": "elf"}.get(kind, kind))
+        elif match := _count_tag.fullmatch(tag):
+            totals[match[2]] = totals.get(match[2], 0) + int(match[1])
+        else:
+            rest.append(tag.strip())
+    return ", ".join([*(_counted(kind, number) for kind, number in totals.items()), *rest])
+
+
+def _counted(kind: str, number: int) -> str:
+    return f"{number}{kind}{'s' if number > 1 else ''}"
+
+
+def without_crowd(tags: str, setting: str | None = None) -> str:
+    """Remove crowd tags that clash with the setting, which is the tags themselves if not
+    given: all of them in an empty place, and only the filler in a closed or secret one."""
+    setting = tags if setting is None else setting
+    kept = split_tags(tags)
+    if _nobody.search(setting):
+        kept = [tag for tag in kept if _nobody.search(tag) or not _crowd.search(tag)]
+    elif _secluded.search(setting):
+        kept = [tag for tag in kept if not _filler.fullmatch(tag)]
+    return ",".join(kept).strip(" ,")
+
+
+def left_out(scene: ScenePrompt, cast: Sequence[CastEntry]) -> list[str]:
+    """The labels of a cast of three or more that a reply neither shows nor calls absent."""
+    if len(cast) < 3 or len(scene.characters) >= MAX_PEOPLE:
+        return []
+    said = [item.id for item in scene.characters] + scene.absent
+    named = {name.strip().casefold() for name in said}
+    return [entry.label for entry in cast if entry.label.casefold() not in named]
+
+
+def tone_down(scene: ScenePrompt) -> ScenePrompt:
+    """Call a questionable picture sensitive if everyone is clothed and nothing shows more.
+    A rating is never raised, and explicit is left alone."""
+    if scene.rating.strip().casefold().removeprefix("rating:") != "questionable":
+        return scene
+    clothed = all(sanitize(item.clothing) for item in scene.characters)
+    said = [text for item in scene.characters for text in (item.clothing, item.action)]
+    said += scene.scene.model_dump().values()
+    seen = ", ".join(said).replace("_", " ")
+    if not scene.characters or not clothed or _revealing.search(seen):
+        return scene
+    return scene.model_copy(update={"rating": "sensitive"})
 
 
 def strip_partner(action: str) -> str:
@@ -330,14 +460,33 @@ def flatten(
     appearance. Others, and those whose LoRA has none, are described by their appearance. Each
     person's looks come before what they wear and do.
     """
-    parts = _opening(scene, rating)
+    parts = _opening(scene, characters, rating)
     for item in characters:
         parts += _person(item, loaded)
-    return _line([*parts, *_surroundings(scene)])
+    return without_crowd(_line([*parts, *_surroundings(scene)]))
 
 
-def _opening(scene: ScenePrompt, rating: str) -> list[str]:
-    return [sanitize(scene.count), _rating_tag(scene.rating, rating)]
+def _solo_counts(scene: ScenePrompt, characters: Sequence[ResolvedCharacter]) -> list[str]:
+    return [
+        _count(told.id, item.appearance)
+        for item, told in zip(characters, scene.characters, strict=True)
+    ]
+
+
+def _opening(
+    scene: ScenePrompt, characters: Sequence[ResolvedCharacter], rating: str
+) -> list[str]:
+    """The count and the rating. A count by kind, as in "1dwarf", is made anew from the
+    people if it is clear who is a girl and who a boy."""
+    count = sanitize(scene.count)
+    by_kind = any(map(_species_count.fullmatch, split_tags(scene.count)))
+    if by_kind and len(characters) == len(scene.characters):
+        solo = _solo_counts(scene, characters)
+        if solo and all(solo):
+            totals = Counter(one[1:] for one in solo)
+            kinds = [tag.strip() for tag in split_tags(count) if not tag.strip()[:1].isdigit()]
+            count = ", ".join([*(_counted(*item) for item in totals.items()), *kinds])
+    return [count, _rating_tag(scene.rating, rating)]
 
 
 def _person(character: ResolvedCharacter, loaded: Collection[str]) -> list[str]:
@@ -416,6 +565,22 @@ def _in_contact(characters: Sequence[ResolvedCharacter], counts: Sequence[str]) 
     return False
 
 
+def _would_merge(
+    scene: ScenePrompt,
+    characters: Sequence[ResolvedCharacter],
+    counts: Sequence[str],
+    intimate: bool,
+) -> bool:
+    """Whether two people are too close to have a part of the picture each."""
+    actions = [sanitize(item.action).replace("_", " ") for item in characters]
+    seen = [*actions, *(item.clothing for item in characters), *scene.scene.model_dump().values()]
+    if _tight.search(", ".join([scene.count, *seen])):
+        return True
+    if intimate and _in_contact(characters, counts):
+        return True
+    return not _stacked(characters, counts) and any(map(_close.search, actions))
+
+
 def regional(
     scene: ScenePrompt,
     characters: Sequence[ResolvedCharacter],
@@ -429,8 +594,9 @@ def regional(
     part starts with 1girl or 1boy, if that is clear.
 
     None unless two to six different people are seen and there is something to say of each.
-    Also None for two who touch in a questionable or explicit picture, as their bodies would
-    merge where the parts meet.
+    Also None for two whose bodies would merge where the parts meet: in a tight crop, when they
+    touch in a questionable or explicit picture, and at any rating when they clearly hold each
+    other and neither is told to be above the other.
     From four, the zones also say how to paint each person again. Their first text then has no
     trigger word, as the picture they are painted into is made without the LoRAs.
     """
@@ -444,15 +610,23 @@ def regional(
     texts = [_line(_person(item, first)) for item in people]
     if not all(texts):
         return None
-    counts = [
-        _count(told.id, item.appearance)
-        for item, told in zip(characters, scene.characters, strict=True)
-    ]
+    counts = _solo_counts(scene, characters)
     intimate = _rating_tag(scene.rating, rating) in _INTIMATE
-    if number == 2 and intimate and _in_contact(characters, counts):
+    if number == 2 and _would_merge(scene, characters, counts, intimate):
         return None
+    opening = _opening(scene, characters, rating)
     if not two_step:
-        texts = [_line([count, text]) for count, text in zip(counts, texts, strict=True)]
+        solo = counts
+        # A kind that was counted, as in "1dwarf", belongs to one person and not to all.
+        if any(map(_species_count.fullmatch, split_tags(scene.count))):
+            solo = [count or "1other" for count in counts]
+            opening[0] = ",".join(
+                tag
+                for tag in split_tags(opening[0])
+                if tag.strip()[:1].isdigit()
+                or not any(re.search(rf"\b{re.escape(tag.strip())}\b", t, re.I) for t in texts)
+            )
+        texts = [_line([count, text]) for count, text in zip(solo, texts, strict=True)]
     if two_step:
         boxes = GRIDS[number]
     else:
@@ -469,5 +643,6 @@ def regional(
     # From the actions as they were, which may only tell the pose by naming the other.
     elif order := _stacked(characters, counts):
         zones = [Zone(texts[index], *box) for index, box in zip(order, STACKED, strict=True)]
-    base = _line([*_opening(scene, rating), *_surroundings(scene)])
+    surroundings = _surroundings(scene)
+    base = without_crowd(_line([*opening, *surroundings]), _line(surroundings))
     return RegionalPrompt(base, tuple(zones))

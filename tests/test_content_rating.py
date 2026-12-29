@@ -92,7 +92,7 @@ def test_the_prompt_translator_gets_the_rating(game, call, image_server, rating)
 def test_the_negative_prompt_follows_the_rating(game, call, monkeypatch, rating, expected):
     seen = []
 
-    def generate(_server, options, _prompt, loras=()):
+    def generate(_server, options, _prompt, loras=(), regional=None):
         seen.append(options.negative_prompt)
         return PNG
 

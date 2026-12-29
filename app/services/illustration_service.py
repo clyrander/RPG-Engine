@@ -20,7 +20,7 @@ from app.db.campaign_db import campaign_db_path
 from app.db.connection import open_db
 from app.errors import ImageError, LlmError, NotFound
 from app.schemas.blueprint import Blueprint
-from app.schemas.scene_image import TurnImageOut
+from app.schemas.scene_image import ScenePrompt, TurnImageOut
 from app.services import (
     bible_brief,
     bible_service,
@@ -45,6 +45,12 @@ logger = logging.getLogger(__name__)
 # The turn to draw and the one before it.
 STORY_TURNS = 2
 MAX_PROMPT = 4_000
+# Sent once, after a structured reply that lost people.
+RETRY = (
+    "You left out {labels}. Reply with the whole JSON object again. Everyone who is still in the "
+    "place has an entry in characters, even if the last moment is about someone else. Put the "
+    "label of anyone who is not there in absent instead. All other rules still apply."
+)
 QUOTES = "\"'“”"
 
 _fence = re.compile(r"```\w*\n|```")
@@ -96,7 +102,7 @@ def clean_prompt(raw: str) -> str:
     text = " ".join(text.split())
     if text[:1] in QUOTES and text[-1:] in QUOTES:
         text = text[1:-1].strip()
-    return normalize_tags(image_cast.sanitize(text))[:MAX_PROMPT]
+    return normalize_tags(image_cast.without_crowd(image_cast.sanitize(text)))[:MAX_PROMPT]
 
 
 def _tidied(regional: image_cast.RegionalPrompt) -> image_cast.RegionalPrompt:
@@ -199,26 +205,28 @@ class Painter:
 
     def write_scene(
         self, request: list[dict[str, str]], cast: Sequence[image_cast.CastEntry] = ()
-    ) -> tuple[str, list[image_cast.Lora], image_cast.RegionalPrompt | None]:
-        """The prompt, the LoRAs to load for the trigger words in it, and the same prompt
-        in parts if two to six people can each have their own part of the picture.
+    ) -> tuple[str, list[image_cast.Lora], image_cast.RegionalPrompt | None, str | None]:
+        """The prompt, the LoRAs to load for the trigger words in it, the same prompt in parts
+        if two to six people can each have their own part of the picture, and a note for the
+        player if people are missing from it.
 
         The cast must come from with_loras() for any to be loaded.
         """
-        regional = None
+        regional = note = None
         loras: list[image_cast.Lora] = []
         try:
-            reply = llm_service.chat(
-                self.translator,
-                self.model,
-                request,
-                json_mode=False,
-                options=self.generation,
-            )
+            reply = self._ask(request)
             scene = llm_parser.parse_scene(reply) if cast else None
             if scene is None:
                 prompt = clean_prompt(reply)
             else:
+                scene, left = self._with_everyone(request, reply, scene, cast)
+                if left:
+                    note = (
+                        f"The prompt translator left {len(left)} of the people in the scene out "
+                        "of the picture."
+                    )
+                scene = image_cast.tone_down(scene)
                 characters = image_cast.resolve(scene, cast)
                 loras = image_cast.choose_loras(characters)
                 loaded = {lora.name for lora in loras}
@@ -234,7 +242,38 @@ class Painter:
         except LlmError as exc:
             # The translator can be another server than the Dungeon Master's.
             raise LlmError(f"The image prompt could not be written. {exc.message}") from exc
-        return prompt, loras, regional
+        return prompt, loras, regional, note
+
+    def _ask(self, request: list[dict[str, str]]) -> str:
+        return llm_service.chat(
+            self.translator, self.model, request, json_mode=False, options=self.generation
+        )
+
+    def _with_everyone(
+        self,
+        request: list[dict[str, str]],
+        reply: str,
+        scene: ScenePrompt,
+        cast: Sequence[image_cast.CastEntry],
+    ) -> tuple[ScenePrompt, list[str]]:
+        """Ask once more if a reply lost people. Also returns who is still missing."""
+        left = image_cast.left_out(scene, cast)
+        if not left:
+            return scene, left
+        again = [
+            *request,
+            {"role": "assistant", "content": reply},
+            {"role": "user", "content": RETRY.format(labels=", ".join(left))},
+        ]
+        try:
+            second = llm_parser.parse_scene(self._ask(again))
+        except LlmError as exc:
+            # The first reply can still be drawn.
+            logger.warning("Could not ask the prompt translator again: %s", exc.message)
+            return scene, left
+        if second is None or len(still := image_cast.left_out(second, cast)) >= len(left):
+            return scene, left
+        return second, still
 
     def paint(
         self,
@@ -302,7 +341,8 @@ def illustrate(
             looks=looks,
         )
         painter, cast = painter.with_loras(cast)
-        prompt, loras, regional = painter.write_scene(request, cast)
+        prompt, loras, regional, missing = painter.write_scene(request, cast)
+        note = " ".join(filter(None, (painter.note, missing))) or None
         image = scene_image_service.store(
             conn,
             settings,
@@ -312,4 +352,4 @@ def illustrate(
             prompt=prompt,
             model=painter.options.model or None,
         )
-    return TurnImageOut(filename=image.filename, prompt=image.prompt, note=painter.note)
+    return TurnImageOut(filename=image.filename, prompt=image.prompt, note=note)

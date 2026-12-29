@@ -383,6 +383,16 @@ stores nothing: the draft is sent with the request, and only the sections asked 
   and eyes are less likely to end up on someone else. Everyone else gets up to 300. What
   follows "Usually wears:" is left out. The text is added as it is, past the translator and its
   content rules. A rating above `general` only counts in campaigns for adults.
+- A turn often ends on one person, and small translators then drop the others. With two or more
+  appearances, the request names them as the active cast. The structured reply also has `absent`,
+  for those only talked about or elsewhere. If three or more are listed and someone is neither
+  shown nor absent, the translator is asked once more. The better reply is used, with a `note`
+  if people are still missing. Python never adds a person itself, as the translator decides what
+  the rating and age limits allow them to be shown doing. **Limits:** the second request may be
+  billed, and it needs the structured reply, so someone in the cast must have a LoRA.
+- A `questionable` structured reply becomes `sensitive` if everyone has clothing and no word
+  tells of nudity, undress, bed, bath or a sexual pose. Python never raises a rating or lowers
+  `explicit`.
 - ComfyUI's list of LoRAs is read only when someone in the cast has one. A missing file gives
   the answer a `note`. `add_loras()` chains up to six `LoraLoader` nodes after the checkpoint
   loader, in the player's own workflow too if it has exactly one `CheckpointLoaderSimple` whose
@@ -395,9 +405,13 @@ stores nothing: the draft is sent with the request, and only the sections asked 
   `1boy` if the label or appearance makes that clear. Two are side by side, or above each other
   if their actions tell, such as riding and lying, meeting thrusts and thrusting up, or a
   cowgirl pose. Three are in columns. The stored prompt is still the one line.
-- Two who touch in a `questionable` or `explicit` picture get the one line instead, as their
-  bodies merged where the areas overlap. **Limit:** contact is told from known words in the
-  actions, and hair, outfits and LoRA features can mix more without areas.
+- Two get the one line instead where their bodies merged in the overlap of the areas: when they
+  touch in a `questionable` or `explicit` picture, in a tight crop such as `close-up` or
+  `upper body`, and at any rating when they kiss, embrace or lie on each other without a pose
+  that puts one above. **Limit:** this is told from known words, and hair, outfits and LoRA
+  features can mix more without areas.
+- A count such as `1dwarf` becomes `1girl`, `1boy` or `1other`, with the kind as a tag of its
+  own, so each area starts with a count that the image model knows.
 - In an area, `strip_partner()` removes who an action is done with, as in `against female` or
   `riding male`, so the other's features do not end up there. **Limit:** only known verbs and
   prepositions, at the end of a tag or before a few words, such as `and`, `down` or `over`.
@@ -424,9 +438,13 @@ stores nothing: the draft is sent with the request, and only the sections asked 
   then drops empty and repeated tags, but never splits a weight such as `(fog, mist:1.2)`.
 - `image_cast.sanitize()` removes labels that got through, such as `female A/B`, and a few
   phrases that show nothing, such as `matching her rhythm` or `reacts`, with the rest of their
-  tag. Tags that are only `none` or `n/a` are dropped. Sheets and trigger words only lose labels.
+  tag. Tags that are only `none` or `n/a` are dropped, and so are the translator's tags with å,
+  ä, ö or a few Swedish words. Sheets and trigger words only lose labels.
+- In an empty or deserted place, crowd tags are dropped. In a closed or secret one, only filler
+  such as `diverse crowd` is, so that the people the story puts there stay.
 - `image_terms` replaces the names of characters and known people with labels such as `woman A`,
-  and common Swedish clothes with English tags, before the translator sees them. **Limit:** other
+  and common Swedish clothes and a few other words with English tags, before the translator sees
+  them. **Limit:** other
   names, and single names in lowercase, are only kept out by an instruction to the translator.
 
 ### Style

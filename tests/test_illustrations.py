@@ -566,6 +566,34 @@ def test_four_people_are_painted_one_by_one(scene, call, image_server, draw):
     assert detail.startswith("score_9, ") and "4girls" not in detail
 
 
+def three_with_a_lora(scene, call, *replies):
+    """A translator that answers with the given people, one reply at a time."""
+    add_lora(call, "Mira", "companion", "silver hair")
+    for name, look in (("Örjan", "black hair"), ("Brom", "red beard")):
+        create(call, name, "pc", look)
+    scene.provider.replies = [
+        scene.completion(
+            json.dumps({"characters": [{"id": name, "action": "waving"} for name in names]})
+        )
+        for names in replies
+    ]
+
+
+def test_the_translator_is_asked_again_for_people_it_left_out(scene, call, draw):
+    three_with_a_lora(scene, call, ["person A"], ["person A", "person B", "person C"])
+    image = draw()
+    assert image["note"] is None and "red beard" in image["prompt"]
+    first, second = (json.loads(r.content)["messages"] for r in scene.provider.requests)
+    assert "ACTIVE CAST (3): " in first[1]["content"]
+    assert second[:2] == first and second[-1]["content"].startswith("You left out person ")
+
+
+def test_the_player_is_told_if_people_are_still_missing(scene, call, draw):
+    three_with_a_lora(scene, call, ["person A"], ["person A"])
+    assert "left 2 of the people" in draw()["note"]
+    assert len(scene.provider.requests) == 2
+
+
 # --- Serving -----------------------------------------------------------------
 
 
