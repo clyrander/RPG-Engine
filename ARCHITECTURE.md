@@ -387,7 +387,11 @@ stores nothing: the draft is sent with the request, and only the sections asked 
   the answer a `note`. `add_loras()` chains up to six `LoraLoader` nodes after the checkpoint
   loader, in the player's own workflow too if it has exactly one `CheckpointLoaderSimple` whose
   model and CLIP are used. With two or more, each weight is multiplied by 0.75 to reduce bleed.
-  **Limit:** portraits and other image servers load none.
+  **Limit:** other image servers load none.
+- A portrait loads the character's LoRA at its full weight, after the same checks. The trigger
+  word and up to 120 characters of the appearance are put before the translator's tags. The
+  translator still gets the whole appearance and replies with a line of tags. Without a usable
+  LoRA or a trigger word, the prompt is the translator's alone.
 - `clean_prompt()` removes what small models add, such as `<think>` blocks. `normalize_tags()`
   then drops empty and repeated tags, but never splits a weight such as `(fog, mist:1.2)`.
 - `image_terms` replaces the names of characters and known people with labels such as `woman A`,

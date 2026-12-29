@@ -150,7 +150,8 @@ A picture takes two steps. The prompt translator, a text model, describes the sc
 the image server draws it. Without a translator model of its own, the Dungeon Master's
 model is used. Write what characters look like under **Appearance** on their sheets, in
 English, so that they look the same in every picture. **Advanced image settings** on a sheet
-takes an optional LoRA. It is not loaded into ComfyUI yet, so keep the appearance filled in.
+takes an optional LoRA, which ComfyUI loads for scenes and portraits. Keep the appearance
+filled in, as it is used if the LoRA is missing and portraits need it.
 
 **ComfyUI:**
 

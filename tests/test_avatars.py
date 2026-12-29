@@ -9,6 +9,8 @@ from fastapi.testclient import TestClient
 
 from app.db.campaign_db import campaign_dir
 from app.main import create_app
+from app.services.image_cast import MAX_ANCHORS
+from tests.test_illustrations import queued_nodes, use_comfyui
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"pixels"
 JPEG = b"\xff\xd8\xff" + b"pixels"
@@ -126,6 +128,87 @@ def test_painting_needs_an_appearance(call, mira, painter):
     error = call("POST", f"/characters/{mira['id']}/avatar", status=409)["error"]
     assert "Appearance" in error["message"]
     assert painter.requests == []
+
+
+@pytest.fixture
+def paint_with_lora(game, call, mira, image_server):
+    """Paint Mira with ComfyUI, which has the given reply for its list of LoRAs."""
+
+    def send(lora_list=None, **changes):
+        if lora_list is None:
+            lora_list = httpx.Response(200, json=["elara_v1.safetensors"])
+        sheet = {"lora_name": "elara_v1.safetensors", "lora_trigger": "elara_char"}
+        call("PATCH", f"/characters/{mira['id']}", sheet | changes)
+        assert game.client.patch("/api/settings", json={"image_model": "m"}).status_code == 200
+        use_comfyui(game, image_server, lora_list)
+        game.provider.reply = game.completion("portrait, candlelight")
+        return call("POST", f"/characters/{mira['id']}/avatar")
+
+    return send
+
+
+def loaders(nodes):
+    return [node["inputs"] for node in nodes.values() if node["class_type"] == "LoraLoader"]
+
+
+def test_a_portrait_loads_the_lora_at_full_weight(game, paint_with_lora, image_server):
+    assert paint_with_lora(lora_weight=1.3)["note"] is None
+    nodes = queued_nodes(image_server)
+    (lora,) = loaders(nodes)
+    assert lora["lora_name"] == "elara_v1.safetensors"
+    assert (lora["strength_model"], lora["strength_clip"]) == (1.3, 1.3)
+    assert nodes["5"]["inputs"]["model"] == ["8", 0]
+    assert nodes["2"]["inputs"]["text"] == "elara_char, red hair, portrait, candlelight"
+    # The translator never learns of the file or its trigger word.
+    assert "elara" not in game.provider.requests[-1].content.decode()
+
+
+@pytest.mark.parametrize(
+    ("lora_list", "noted"),
+    [
+        (httpx.Response(200, json=["other.safetensors"]), True),
+        (httpx.Response(200, json=[]), True),
+        (httpx.Response(500), False),
+    ],
+)
+def test_a_portrait_without_the_lora_uses_the_appearance(
+    game, paint_with_lora, image_server, lora_list, noted
+):
+    note = paint_with_lora(lora_list)["note"]
+    assert ("elara_v1.safetensors" in (note or "")) is noted
+    nodes = queued_nodes(image_server)
+    assert loaders(nodes) == []
+    assert nodes["2"]["inputs"]["text"] == "portrait, candlelight"
+    assert "red hair" in game.prompt()
+
+
+def test_a_portrait_with_a_weight_of_zero_loads_nothing(paint_with_lora, image_server):
+    assert paint_with_lora(lora_weight=0)["note"] is None
+    nodes = queued_nodes(image_server)
+    assert loaders(nodes) == []
+    assert nodes["2"]["inputs"]["text"] == "portrait, candlelight"
+    assert "/models/loras" not in [item.url.path for item in image_server.requests]
+
+
+def test_a_portrait_lora_needs_no_trigger_word(paint_with_lora, image_server):
+    paint_with_lora(lora_trigger=None)
+    nodes = queued_nodes(image_server)
+    assert len(loaders(nodes)) == 1
+    assert nodes["2"]["inputs"]["text"] == "portrait, candlelight"
+
+
+def test_the_appearance_beside_a_portrait_trigger_word_is_short(
+    game, paint_with_lora, image_server
+):
+    # Distinct tags, as repeated ones are dropped from a prompt anyway.
+    tags = [f"freckle {number}" for number in range(30)]
+    appearance = ", ".join(tags) + ". Usually wears: green cloak."
+    paint_with_lora(visual_prompt=appearance)
+    text = queued_nodes(image_server)["2"]["inputs"]["text"]
+    anchors = text.removeprefix("elara_char, ").removesuffix(", portrait, candlelight")
+    assert len(anchors) <= MAX_ANCHORS
+    assert anchors.split(", ") == tags[: len(anchors.split(", "))]
+    assert appearance in game.prompt()
 
 
 def test_failed_painting_keeps_the_old_portrait(call, mira, upload, painter, files):

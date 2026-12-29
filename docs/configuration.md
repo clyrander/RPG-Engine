@@ -206,6 +206,9 @@ built-in instructions keep pictures of anyone whose age is unclear at `rating:ge
 `rating:*` tags in the built-in translator instructions are designed for tag-based models, such
 as Illustrious.
 
+With ComfyUI, a portrait also loads the character's LoRA, if ComfyUI has the file and its weight
+is above 0.
+
 A campaign can change these with the `style_profile` of its blueprint:
 
 | Field | Effect | Servers |

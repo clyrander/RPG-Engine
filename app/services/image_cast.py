@@ -121,11 +121,15 @@ def _rating_tag(wanted: str, campaign_rating: str) -> str:
     return "rating:general"
 
 
+def with_trigger(lora: Lora, appearance: str) -> str:
+    """The trigger word and a short part of the appearance."""
+    return ", ".join(filter(None, (lora.trigger, _shortened(appearance, MAX_ANCHORS))))
+
+
 def _looks(character: ResolvedCharacter, loaded: Collection[str]) -> str:
     lora = character.lora
     if lora and lora.name in loaded and lora.trigger:
-        anchors = _shortened(character.appearance, MAX_ANCHORS)
-        return ", ".join(filter(None, (lora.trigger, anchors)))
+        return with_trigger(lora, character.appearance)
     return character.appearance
 
 

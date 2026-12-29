@@ -1179,8 +1179,10 @@ def build_portrait_prompt(
     rating: str,
     boundaries: Sequence[str] = (),
     mood: str = "",
-) -> list[dict[str, str]]:
+) -> tuple[list[dict[str, str]], list[image_cast.CastEntry]]:
     """Ask the prompt translator to describe one character as a portrait.
+
+    Also returns the character as a cast of one, for their LoRA.
 
     mood is what the campaign says of its tone and style, if anything. The background is
     asked for here and not on the sheet, as that would follow the character into scenes.
@@ -1199,17 +1201,20 @@ def build_portrait_prompt(
             "and the character's class, species and appearance. Never use a plain or studio "
             "background."
         )
+    look = image_terms.translate_clothes(_appearance(character))
     user = "\n\n".join(
         [
             "THE SCENE TO DRAW\nA portrait of one character alone: head and shoulders, "
             f"facing the viewer.\n{light}",
             *([f"MOOD OF THE CAMPAIGN\n{mood}"] if mood else []),
             f"APPEARANCE OF THE CHARACTER, A {character.class_name.upper()}\n"
-            f"{image_terms.translate_clothes(_appearance(character))}",
+            f"{look}",
             "Reply with the image prompt only.",
         ]
     )
-    return [
+    request = [
         {"role": "system", "content": _image_rules(instructions, rating, boundaries)},
         {"role": "user", "content": user},
     ]
+    # The translator needs no label, as there is only one person.
+    return request, [image_cast.CastEntry("", character.id, look, _lora(character))]

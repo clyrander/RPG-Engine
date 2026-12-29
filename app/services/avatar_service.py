@@ -136,14 +136,16 @@ def generate(
     reserved = scene_image_service.drawing(slug, f"avatar:{character_id}")
     with reserved, illustration_service.in_turn():
         painter = painter.with_model()
-        request = prompt_service.build_portrait_prompt(
+        request, cast = prompt_service.build_portrait_prompt(
             painter.instructions,
             character,
             rating=painter.rating,
             boundaries=bible_brief.boundaries(bible, picture=True),
             mood=painter.mood,
         )
-        data = painter.paint(painter.write_prompt(request))
+        painter, cast = painter.with_loras(cast)
+        prompt, loras = painter.write_portrait(request, cast)
+        data = painter.paint(prompt, loras)
         shown = store(conn, settings, slug, character_id, data, made_for=character)
     return PaintedOut(**shown.model_dump(), note=painter.note)
 

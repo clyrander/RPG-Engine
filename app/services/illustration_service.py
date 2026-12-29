@@ -191,6 +191,21 @@ class Painter:
         """The translator's line of tags. With a cast, its reply may also be structured."""
         return self.write_scene(request, cast)[0]
 
+    def write_portrait(
+        self, request: list[dict[str, str]], cast: Sequence[image_cast.CastEntry]
+    ) -> tuple[str, list[image_cast.Lora]]:
+        """The prompt and LoRA of a portrait. The cast must come from with_loras()."""
+        prompt = self.write_prompt(request)
+        loras = [entry.lora for entry in cast if entry.lora]
+        looks = [
+            image_cast.with_trigger(entry.lora, entry.appearance)
+            for entry in cast
+            if entry.lora and entry.lora.trigger
+        ]
+        if looks:
+            prompt = normalize_tags(", ".join([*looks, prompt]))[:MAX_PROMPT]
+        return prompt, loras
+
     def write_scene(
         self, request: list[dict[str, str]], cast: Sequence[image_cast.CastEntry] = ()
     ) -> tuple[str, list[image_cast.Lora]]:
