@@ -208,7 +208,8 @@ def split(*actions, cast=PAIR, **changes):
         {"id": entry.label, "clothing": f"clothes {number}", "action": action}
         for number, (entry, action) in enumerate(zip(cast, actions, strict=True))
     ]
-    reply = scene(characters=people, **changes)
+    # Below the ratings at which two who touch are not split.
+    reply = scene(characters=people, **{"rating": "sensitive"} | changes)
     return regional(reply, resolve(reply, cast), rating="explicit", loaded=LOADED)
 
 
@@ -218,7 +219,7 @@ def boxes(prompt):
 
 def test_the_people_are_split_from_the_rest_of_the_picture():
     prompt = split("holding lantern of woman A", "sitting")
-    assert prompt.base == "1girl, 1boy, rating:explicit, stone quay, moonlight"
+    assert prompt.base == "1girl, 1boy, rating:sensitive, stone quay, moonlight"
     assert [zone.text for zone in prompt.zones] == [
         "1girl, elara_char, silver hair, blue eyes, clothes 0, holding lantern of woman",
         "1boy, kaelen_char, black hair, blue eyes, clothes 1, sitting",
@@ -342,6 +343,15 @@ def test_the_single_line_still_says_who_it_is_done_with():
         ("with female guard", "with female guard"),
         ("female focus, standing man", "female focus, standing man"),
         ("holding mandolin", "holding mandolin"),
+        # In the middle of a phrase.
+        ("pinning female down", "pinning down"),
+        ("pinning male down", "pinning down"),
+        ("pinning_woman_down", "pinning_down"),
+        ("pinning the man down, fog", "pinning down, fog"),
+        ("bending girl over", "bending over"),
+        ("pulling boy close", "pulling close"),
+        ("(pinning female down:1.2)", "(pinning down:1.2)"),
+        ("holding girl in red dress", "holding girl in red dress"),
     ],
 )
 def test_the_partner_is_removed_from_an_action(raw, expected):
@@ -439,11 +449,11 @@ def test_four_to_six_people_get_a_grid_and_are_painted_again(count, grid):
     # The first step has no LoRAs, so their words would mean nothing.
     assert first.text == "silver hair, blue eyes, clothes 0, standing"
     assert first.detail == (
-        "1girl, rating:explicit, elara_char, silver hair, blue eyes, clothes 0, standing, "
+        "1girl, rating:sensitive, elara_char, silver hair, blue eyes, clothes 0, standing, "
         "stone quay, moonlight"
     )
     assert (first.lora, second.lora, third.lora) == (LORA, KAELEN, None)
-    assert second.detail.startswith("1boy, rating:explicit, kaelen_char")
+    assert second.detail.startswith("1boy, rating:sensitive, kaelen_char")
     assert not any("silver" in zone.detail for zone in prompt.zones[1:])
 
 
@@ -462,3 +472,64 @@ def test_two_or_three_are_not_painted_again():
     prompt = split("standing", "sitting")
     assert not prompt.two_step
     assert all(zone.detail == "" and zone.lora is None for zone in prompt.zones)
+
+
+@pytest.mark.parametrize("rating", ["questionable", "explicit"])
+@pytest.mark.parametrize(
+    "actions",
+    [
+        ("kissing", "standing"),
+        ("pinning female down", "lying"),
+        ("riding male", "sitting"),
+        ("leaning against male", "standing"),
+        ("arching back, meeting his thrusts", "thrusting up"),
+        ("cowgirl position", "holding hips"),
+    ],
+)
+def test_two_who_touch_in_an_intimate_picture_are_not_split(actions, rating):
+    assert split(*actions, rating=rating) is None
+    assert split(*actions) is not None
+
+
+@pytest.mark.parametrize(
+    "actions",
+    [("standing", "sitting"), ("riding a horse", "looking at female"), ("hugging own knees", "waving")],
+)
+def test_two_apart_in_an_explicit_picture_are_still_split(actions):
+    assert split(*actions, rating="explicit") is not None
+
+
+def test_an_intimate_picture_is_still_split_if_the_campaign_does_not_allow_it():
+    people = [{"id": entry.label, "action": "kissing"} for entry in PAIR]
+    reply = scene(characters=people)
+    assert regional(reply, resolve(reply, PAIR), rating="general") is not None
+
+
+def test_three_who_touch_keep_their_columns():
+    cast = [*PAIR, CastEntry("man C", 3, "red beard")]
+    prompt = split("kissing", "hugging", "standing", cast=cast, rating="explicit")
+    assert boxes(prompt) == COLUMNS
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("none", ""),
+        ("None.", ""),
+        ("N/A, fog", "fog"),
+        ("fog, none, quay", "fog, quay"),
+        ("(none:1.2), fog", "fog"),
+        ("(fog, n/a:1.2)", "(fog:1.2)"),
+        ("none of them armed, nonetheless", "none of them armed, nonetheless"),
+    ],
+)
+def test_tags_that_say_nothing_are_removed(raw, expected):
+    assert sanitize(raw) == expected
+
+
+def test_empty_fields_said_as_none_are_left_out():
+    setting = {"place": "quay", "lighting": "N/A", "mood": "None", "background": "none"}
+    people = [{"id": "woman A", "clothing": "none", "action": "standing"}]
+    reply = scene(count="none", characters=people, scene=setting)
+    line = flatten(reply, resolve(reply, PAIR), rating="general")
+    assert line == "rating:general, silver hair, blue eyes, standing, quay"

@@ -59,13 +59,29 @@ _partner = re.compile(
     r"|rid(?:es|ing)|straddl(?:es|ing)|mount(?:s|ing)|hug(?:s|ging)|kiss(?:es|ing)"
     r"|embrac(?:es|ing)|cuddl(?:es|ing)|hold(?:s|ing)|grab(?:s|bing)|grip(?:s|ping)"
     r"|clutch(?:es|ing)|touch(?:es|ing)|caress(?:es|ing)|grop(?:es|ing)|lick(?:s|ing)"
-    r"|suck(?:s|ing)|fuck(?:s|ing)|penetrat(?:es|ing)|pin(?:s|ning)|carr(?:ies|ying))"
+    r"|suck(?:s|ing)|fuck(?:s|ing)|penetrat(?:es|ing)|pin(?:s|ning|ned)|carr(?:ies|ying)"
+    r"|press(?:es|ing)|push(?:es|ing)|pull(?:s|ing)|lift(?:s|ing)|bend(?:s|ing))"
     r"(?:[ _]+of)?"
     r"|[ _]*(?<![^\W_])(?:against|with|beneath|underneath|under|below|behind|onto|on|into"
     r"|inside|over|towards?|to|at))"
     r"[ _]+(?:(?:a|an|the|his|her|their|another)[ _]+)?"
     rf"(?:{_NOUNS})(?:[ _]+(?:partner|lover))?"
-    r"(?=\s*(?:$|[:)\]}])|[ _]+(?:and|while|as)(?![^\W_]))",
+    r"(?=\s*(?:$|[:)\]}])|[ _]+(?:and|while|as|down|up|over|close|tight|still|in[ _]+place"
+    r"|against|from[ _]+behind)(?![^\W_]))",
+    re.IGNORECASE,
+)
+# A field that the translator filled in to say that there is nothing to say.
+_nothing = re.compile(
+    r"(?:^|(?<=[(\[{,]))\s*(?:none|n/a)\s*\.?\s*(?=$|[,:)\]}])", re.IGNORECASE
+)
+# Ratings at which two people who touch are drawn from one prompt.
+_INTIMATE = ("rating:questionable", "rating:explicit")
+# Actions that entangle two people, even if they do not name the other.
+_contact = re.compile(
+    r"\b(?:kiss(?:es|ing)?|making out|embrac(?:es?|ing)|hug(?:s|ging)?(?! (?:(?:his|her) )?own)"
+    r"|cuddl(?:es?|ing)|straddl(?:es?|ing)|thrust(?:s|ing)?|pinn(?:ing|ed)|grop(?:es?|ing)"
+    r"|penetrat(?:es?|ing|ion)|fuck(?:s|ing)?|sex|missionary"
+    rf"|(?:against|beneath|underneath) (?:(?:a|the|his|her|another) )?(?:{_NOUNS}))\b",
     re.IGNORECASE,
 )
 # Actions that tell that one of two people is above the other.
@@ -197,8 +213,9 @@ def strip_labels(text: str) -> str:
 
 
 def sanitize(text: str) -> str:
-    """Remove labels and abstract phrases that the translator let through."""
-    return _without(_abstract, strip_labels(text))
+    """Remove labels, abstract phrases and tags such as "none" that the translator let
+    through."""
+    return _without(_nothing, _without(_abstract, strip_labels(text)))
 
 
 def strip_partner(action: str) -> str:
@@ -320,7 +337,7 @@ def flatten(
 
 
 def _opening(scene: ScenePrompt, rating: str) -> list[str]:
-    return [scene.count, _rating_tag(scene.rating, rating)]
+    return [sanitize(scene.count), _rating_tag(scene.rating, rating)]
 
 
 def _person(character: ResolvedCharacter, loaded: Collection[str]) -> list[str]:
@@ -385,6 +402,20 @@ def _count(label: str, appearance: str) -> str:
     return "1girl" if female else "1boy"
 
 
+def _in_contact(characters: Sequence[ResolvedCharacter], counts: Sequence[str]) -> bool:
+    """Whether the actions of two people tell that their bodies meet."""
+    if _stacked(characters, counts):
+        return True
+    for item in characters:
+        action = sanitize(item.action).replace("_", " ")
+        # Only a verb or a pose done with the other, and not such as "looking at female".
+        if _contact.search(action) or any(
+            match["keep"] for tag in split_tags(action) for match in _partner.finditer(tag)
+        ):
+            return True
+    return False
+
+
 def regional(
     scene: ScenePrompt,
     characters: Sequence[ResolvedCharacter],
@@ -398,6 +429,8 @@ def regional(
     part starts with 1girl or 1boy, if that is clear.
 
     None unless two to six different people are seen and there is something to say of each.
+    Also None for two who touch in a questionable or explicit picture, as their bodies would
+    merge where the parts meet.
     From four, the zones also say how to paint each person again. Their first text then has no
     trigger word, as the picture they are painted into is made without the LoRAs.
     """
@@ -415,6 +448,9 @@ def regional(
         _count(told.id, item.appearance)
         for item, told in zip(characters, scene.characters, strict=True)
     ]
+    intimate = _rating_tag(scene.rating, rating) in _INTIMATE
+    if number == 2 and intimate and _in_contact(characters, counts):
+        return None
     if not two_step:
         texts = [_line([count, text]) for count, text in zip(counts, texts, strict=True)]
     if two_step:

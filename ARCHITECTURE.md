@@ -395,9 +395,12 @@ stores nothing: the draft is sent with the request, and only the sections asked 
   `1boy` if the label or appearance makes that clear. Two are side by side, or above each other
   if their actions tell, such as riding and lying, meeting thrusts and thrusting up, or a
   cowgirl pose. Three are in columns. The stored prompt is still the one line.
+- Two who touch in a `questionable` or `explicit` picture get the one line instead, as their
+  bodies merged where the areas overlap. **Limit:** contact is told from known words in the
+  actions, and hair, outfits and LoRA features can mix more without areas.
 - In an area, `strip_partner()` removes who an action is done with, as in `against female` or
   `riding male`, so the other's features do not end up there. **Limit:** only known verbs and
-  prepositions, at the end of a tag or before `and`, `while` or `as`.
+  prepositions, at the end of a tag or before a few words, such as `and`, `down` or `over`.
 - With four to six, the picture is made in two steps, in one workflow. First the whole of it at
   1344x1024, whatever size is set, with the areas in a grid (2x2, three above two, or 3x2) and
   no LoRA or trigger word. Then each area in turn is cut out, scaled to about the pixels of
@@ -421,7 +424,7 @@ stores nothing: the draft is sent with the request, and only the sections asked 
   then drops empty and repeated tags, but never splits a weight such as `(fog, mist:1.2)`.
 - `image_cast.sanitize()` removes labels that got through, such as `female A/B`, and a few
   phrases that show nothing, such as `matching her rhythm` or `reacts`, with the rest of their
-  tag. Sheets and trigger words only lose labels.
+  tag. Tags that are only `none` or `n/a` are dropped. Sheets and trigger words only lose labels.
 - `image_terms` replaces the names of characters and known people with labels such as `woman A`,
   and common Swedish clothes with English tags, before the translator sees them. **Limit:** other
   names, and single names in lowercase, are only kept out by an instruction to the translator.

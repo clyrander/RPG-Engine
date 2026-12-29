@@ -483,6 +483,30 @@ def test_two_people_are_drawn_in_parts_of_their_own(scene, call, image_server, d
     assert classes.count("ConditioningSetArea") == classes.count("ConditioningCombine") == 2
 
 
+def test_two_who_touch_in_an_explicit_scene_share_one_prompt(scene, call, image_server, draw):
+    changes = {"content_rating": "explicit"}
+    assert scene.client.patch(f"/api/campaigns/{scene.slug}", json=changes).status_code == 200
+    add_lora(call, "Mira", "companion", "silver hair")
+    create(call, "Örjan", "pc", "black hair")
+    use_comfyui(scene, image_server, httpx.Response(200, json=["elara_v1.safetensors"]))
+    reply = {
+        "count": "1girl, 1boy",
+        "rating": "explicit",
+        "scene": {"place": "harbour", "background": "none"},
+        "characters": [
+            {"id": "person A", "action": "kissing"},
+            {"id": "person B", "action": "embracing"},
+        ],
+    }
+    scene.provider.reply = scene.completion(json.dumps(reply))
+    image = draw()
+    assert "none" not in image["prompt"]
+    nodes = queued_nodes(image_server)
+    assert nodes["2"]["inputs"]["text"] == f"score_9, {image['prompt']}"
+    classes = [node["class_type"] for node in nodes.values()]
+    assert "ConditioningSetArea" not in classes and classes.count("LoraLoader") == 1
+
+
 def test_one_person_is_drawn_with_the_single_prompt(scene, call, image_server, draw):
     add_lora(call, "Mira", "companion", "silver hair")
     use_comfyui(scene, image_server, httpx.Response(200, json=["elara_v1.safetensors"]))
