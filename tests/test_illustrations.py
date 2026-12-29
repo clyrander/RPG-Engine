@@ -359,6 +359,53 @@ def test_prompt_is_cleaned(raw, expected):
     assert clean_prompt(raw) == expected
 
 
+# --- LoRAs and structured replies --------------------------------------------
+
+
+def add_lora(call, name, role, visual_prompt):
+    body = {"name": name, "role": role, "class_name": "Bard", "abilities": ABILITIES}
+    body |= {"visual_prompt": visual_prompt, "lora_name": "elara_v1.safetensors"}
+    call("POST", "/characters", body | {"lora_trigger": "elara_char"}, status=201)
+
+
+@pytest.mark.parametrize("appearance", ["silver hair", ""])
+def test_a_lora_asks_for_a_structured_reply(scene, call, draw, appearance):
+    add_lora(call, "Mira", "companion", appearance)
+    reply = {
+        "count": "1girl",
+        "rating": "explicit",
+        "scene": {"place": "harbour"},
+        "characters": [{"id": "person A", "action": "holding lantern"}],
+    }
+    scene.provider.reply = scene.completion(json.dumps(reply))
+    expected = ["1girl", "rating:general", "holding lantern", appearance, "harbour"]
+    assert draw()["prompt"] == ", ".join(filter(None, expected))
+    request = scene.prompt()
+    assert '"characters"' in request and f"person A: {appearance or 'no appearance'}" in request
+    # The translator never learns of the files.
+    assert "elara" not in scene.provider.requests[-1].content.decode()
+
+
+def test_a_line_of_tags_still_works_with_a_lora(scene, call, draw):
+    add_lora(call, "Mira", "companion", "silver hair")
+    assert draw()["prompt"] == "foggy harbour, lantern light"
+
+
+def test_broken_json_makes_no_image(scene, call, image_server, draw):
+    add_lora(call, "Mira", "companion", "silver hair")
+    scene.provider.reply = scene.completion('{"count": "1girl", "charac')
+    assert draw(status=502)["code"] == "llm_error"
+    assert image_server.requests == []
+
+
+def test_a_lora_outside_the_scene_changes_nothing(scene, call, draw):
+    add_lora(call, "Baron", "npc", "tall hat")
+    create(call, "Mira", "companion", "eyepatch")
+    draw()
+    assert "Reply with the image prompt only." in scene.prompt()
+    assert '"characters"' not in scene.prompt()
+
+
 # --- Serving -----------------------------------------------------------------
 
 

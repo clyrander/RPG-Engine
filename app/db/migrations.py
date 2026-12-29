@@ -404,6 +404,15 @@ CAMPAIGN_MIGRATIONS: tuple[Migration, ...] = (
         ) STRICT
         """,
     ),
+    # An optional LoRA for pictures of a character. Without a name there is none.
+    (
+        "ALTER TABLE characters ADD COLUMN lora_name TEXT",
+        "ALTER TABLE characters ADD COLUMN lora_trigger TEXT",
+        """
+        ALTER TABLE characters ADD COLUMN lora_weight REAL NOT NULL DEFAULT 0.8
+        CHECK (lora_weight BETWEEN 0 AND 2)
+        """,
+    ),
 )
 
 

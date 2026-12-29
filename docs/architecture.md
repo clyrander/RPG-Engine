@@ -70,7 +70,7 @@ which takes the write lock at once.
 ## Migrations
 
 The version is SQLite's `PRAGMA user_version`. `app/db/migrations.py` has one tuple per
-database type: 3 migrations for `global.db` and 17 for `campaign.db`.
+database type: 3 migrations for `global.db` and 18 for `campaign.db`.
 
 | Campaign version | Added |
 |---|---|
@@ -88,6 +88,7 @@ database type: 3 migrations for `global.db` and 17 for `campaign.db`.
 | 15 | The secret notebook |
 | 16 | Turn order and enemies |
 | 17 | Journeys, and the author's names of places |
+| 18 | Optional LoRA of a character |
 
 - An existing database is copied to `data/backups/` before it is migrated.
 - Each migration commits together with its version number.

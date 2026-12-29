@@ -24,6 +24,9 @@ PROFILE = {
     "secrets": "Sank the Gull",
     "starting_disposition": "friendly",
     "romanceable": True,
+    "lora_name": "party/elara_v1.safetensors",
+    "lora_trigger": "elara_char",
+    "lora_weight": 0.65,
 }
 
 
@@ -83,6 +86,13 @@ def test_profiles_are_stored_edited_and_exported(game, call, create):
         {"romanceable": None},
         {"backstory": "x" * 2001},
         {"species": "x" * 121},
+        {"lora_name": "elara.ckpt"},
+        {"lora_name": "../elara.safetensors"},
+        {"lora_name": "/loras/elara.safetensors"},
+        {"lora_name": "C:\\elara.safetensors"},
+        {"lora_trigger": "elara\nchar"},
+        {"lora_weight": 2.5},
+        {"lora_weight": None},
     ],
 )
 def test_invalid_profiles_are_refused(call, create, changes):
@@ -192,6 +202,15 @@ def test_long_profiles_are_shortened_alike(game, create):
     assert all(f"Hero {number}" in prompt for number in range(8))
     assert prompt.count("x" * 1000) == 24
     assert prompt.count("x") < prompt_service.MAX_PROFILES + 100
+
+
+def test_a_lora_is_optional_and_can_be_removed(call, create):
+    mira = create()
+    assert (mira["lora_name"], mira["lora_trigger"], mira["lora_weight"]) == (None, None, 0.8)
+    path = f"/characters/{mira['id']}"
+    call("PATCH", path, {"lora_name": "elara.safetensors", "lora_trigger": "elara_char"})
+    changed = call("PATCH", path, {"lora_name": " ", "lora_trigger": None})
+    assert (changed["lora_name"], changed["lora_trigger"]) == (None, None)
 
 
 # --- Starting disposition ----------------------------------------------------

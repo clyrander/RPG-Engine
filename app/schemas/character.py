@@ -8,7 +8,14 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, Field, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 from app.schemas.common import Name, Note, StrictModel
 from app.services.rules_engine import (
@@ -37,7 +44,11 @@ PROFILE_FIELDS = (
     "secrets",
     "starting_disposition",
     "romanceable",
+    "lora_name",
+    "lora_trigger",
+    "lora_weight",
 )
+DEFAULT_LORA_WEIGHT = 0.8
 
 
 def _known_class(value: str) -> str:
@@ -64,6 +75,42 @@ def _no_duplicates(value: list[str]) -> list[str]:
     return value
 
 
+def _blank_as_none(value: object) -> object:
+    return None if isinstance(value, str) and not value.strip() else value
+
+
+def _one_line(value: str) -> str:
+    if not value.isprintable():
+        raise ValueError("Must be a single line of text")
+    return value
+
+
+def _lora_file(value: str) -> str:
+    """A name as ComfyUI lists it, possibly in a subfolder, but never outside its folder."""
+    parts = value.replace("\\", "/").split("/")
+    if not value.endswith(".safetensors") or ":" in value or {"", ".", ".."} & set(parts):
+        raise ValueError("The LoRA must be a .safetensors file in ComfyUI's LoRA folder")
+    return value
+
+
+LoraName = Annotated[
+    Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, max_length=200),
+        AfterValidator(_one_line),
+        AfterValidator(_lora_file),
+    ]
+    | None,
+    BeforeValidator(_blank_as_none),
+]
+LoraTrigger = Annotated[
+    Annotated[
+        str, StringConstraints(strip_whitespace=True, max_length=120), AfterValidator(_one_line)
+    ]
+    | None,
+    BeforeValidator(_blank_as_none),
+]
+LoraWeight = Annotated[float, Field(ge=0, le=2)]
 ClassName = Annotated[str, AfterValidator(_known_class)]
 Level = Annotated[int, Field(ge=1, le=MAX_LEVEL)]
 HitPoints = Annotated[int, Field(ge=0, le=MAX_HP)]
@@ -159,6 +206,10 @@ class Character(BaseModel):
     # These two only matter for companions.
     starting_disposition: Disposition = "neutral"
     romanceable: bool = False
+    # Missing in snapshots made before migration v18.
+    lora_name: LoraName = None
+    lora_trigger: LoraTrigger = None
+    lora_weight: LoraWeight = DEFAULT_LORA_WEIGHT
 
     @model_validator(mode="after")
     def _check_together(self) -> Character:
@@ -204,6 +255,9 @@ class CharacterCreate(StrictModel):
     secrets: Note = ""
     starting_disposition: Disposition = "neutral"
     romanceable: bool = False
+    lora_name: LoraName = None
+    lora_trigger: LoraTrigger = None
+    lora_weight: LoraWeight = DEFAULT_LORA_WEIGHT
 
 
 class PartyMemberCreate(CharacterCreate):
@@ -246,6 +300,9 @@ class CharacterUpdate(StrictModel):
     secrets: Note = ""
     starting_disposition: Disposition = "neutral"
     romanceable: bool = False
+    lora_name: LoraName = None
+    lora_trigger: LoraTrigger = None
+    lora_weight: LoraWeight = DEFAULT_LORA_WEIGHT
 
 
 class LevelUpRequest(StrictModel):

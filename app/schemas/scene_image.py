@@ -2,10 +2,34 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints
+
+from app.schemas.common import LlmModel
 
 # Made by scene_image_service, and never a path. Imported databases are untrusted.
 SceneFilename = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}\.(png|jpg|webp)$")]
+
+
+class SceneSetting(LlmModel):
+    place: str = ""
+    lighting: str = ""
+    mood: str = ""
+    background: str = ""
+
+
+class SceneCharacter(LlmModel):
+    # The label the translator was given, such as "woman A".
+    id: str = ""
+    action: str = ""
+
+
+class ScenePrompt(LlmModel):
+    """A structured reply of the prompt translator, instead of one line of tags."""
+
+    count: str = ""
+    rating: str = ""
+    scene: SceneSetting = Field(default_factory=SceneSetting)
+    characters: list[SceneCharacter]
 
 
 class SceneImage(BaseModel):

@@ -20,6 +20,7 @@ from app.services import (
     character_service,
     combat_service,
     context_budget,
+    image_cast,
     image_terms,
     notebook_brief,
     relationship_service,
@@ -1061,6 +1062,25 @@ def _image_rules(instructions: str, rating: str, boundaries: Sequence[str]) -> s
     return "\n\n".join([instructions, IMAGE_CONTENT_RULES[rating], *boundaries, CONTENT_LIMITS])
 
 
+# Asked for only when someone has a LoRA, so that Python knows who does what.
+STRUCTURED_REPLY = """\
+Reply with only this JSON object instead of a line of tags. The rest of your instructions still
+applies to its values, which are short English tags separated by commas.
+{"count": "", "rating": "", "scene": {"place": "", "lighting": "", "mood": "", "background": ""},
+ "characters": [{"id": "", "action": ""}]}
+- count says how many people are seen, such as 1girl, 1boy.
+- rating is general, questionable or explicit.
+- characters has one entry for everyone seen. For those listed above, id is their label, such
+  as woman A, and action is only what they do and what they wear now. Leave out their physical
+  features, which are added afterwards. Describe anyone else fully in action."""
+
+
+def _lora(character: Character) -> image_cast.Lora | None:
+    if character.lora_name is None:
+        return None
+    return image_cast.Lora(character.lora_name, character.lora_trigger, character.lora_weight)
+
+
 def build_image_prompt(
     instructions: str,
     story: list[TurnOut],
@@ -1069,8 +1089,12 @@ def build_image_prompt(
     rating: str,
     boundaries: Sequence[str] = (),
     looks: bible_brief.Looks | None = None,
-) -> list[dict[str, str]]:
-    """Ask the prompt translator to describe the last turn of the story as a picture."""
+) -> tuple[list[dict[str, str]], list[image_cast.CastEntry]]:
+    """Ask the prompt translator to describe the last turn of the story as a picture.
+
+    Also returns who it was told about, if a structured reply was asked for, and otherwise an
+    empty list.
+    """
     scene = _newest(_scene(story[-1:]), MAX_SCENE)
     earlier = _newest(_scene(story[:-1]), MAX_EARLIER)
     text = name_key("\n".join(scene))
@@ -1078,13 +1102,12 @@ def build_image_prompt(
     present = [
         item
         for item in characters
-        if item.visual_prompt and (item.role == "pc" or _is_mentioned(item.name, text))
+        if (item.visual_prompt or item.lora_name)
+        and (item.role == "pc" or _is_mentioned(item.name, text))
     ]
     # Last, as _section() keeps the end of a list that is too long.
     present.sort(key=lambda item: item.role == "pc")
     looks = looks or bible_brief.Looks([], [])
-    # The player can change a sheet, so it comes before what the author wrote.
-    described = {name_key(item.name) for item in present}
     # Only after everyone has been found by name, the names are replaced.
     told = name_key("\n".join([*earlier, *scene]))
     people = [
@@ -1098,16 +1121,29 @@ def build_image_prompt(
     def plain(text: str) -> str:
         return image_terms.translate_clothes(image_terms.replace_names(text, labels))
 
-    appearances = [
-        f"{labels[name_key(name)]}: {plain(tags)}"
-        for name, tags in looks.people
-        if name_key(name) not in described and _is_mentioned(name, text)
-    ]
-    appearances += [
-        f"{labels[name_key(item.name)]}{' (the player)' if item.role == 'pc' else ''}: "
-        f"{plain(_appearance(item))}"
+    # The player can change a sheet, so it comes before what the author wrote. A sheet with
+    # only a LoRA says nothing of the looks, so then the author's are kept.
+    sheets = {name_key(item.name): item for item in present}
+    seen: list[tuple[str, Character | None, str]] = []
+    for name, tags in looks.people:
+        sheet = sheets.get(name_key(name))
+        if (sheet is None or not sheet.visual_prompt) and _is_mentioned(name, text):
+            seen.append((name, sheet, tags))
+    authored = {name_key(name) for name, _, _ in seen}
+    seen += [
+        (item.name, item, _appearance(item))
         for item in present
+        if item.visual_prompt or name_key(item.name) not in authored
     ]
+    appearances, cast = [], []
+    for name, sheet, look in seen:
+        label, look = labels[name_key(name)], plain(look)
+        player = " (the player)" if sheet and sheet.role == "pc" else ""
+        appearances.append(f"{label}{player}: {look or 'no appearance given'}")
+        lora = _lora(sheet) if sheet else None
+        cast.append(image_cast.CastEntry(label, sheet.id if sheet else None, look, lora))
+    if not image_cast.has_lora(cast):
+        cast = []
     # By the whole name, as a part of it, such as "road", can be any place.
     places = [f"{name}: {tags}" for name, tags in looks.places if _mention(name, text) == 2]
     parts = []
@@ -1120,13 +1156,14 @@ def build_image_prompt(
         parts.append(_section(title, appearances, MAX_APPEARANCES))
     if places:
         parts.append(_section("LOOK OF PLACES, IF THEY ARE SEEN", places, MAX_SURROUNDINGS))
-    parts.append("Reply with the image prompt only.")
+    parts.append(STRUCTURED_REPLY if cast else "Reply with the image prompt only.")
     # After the player's own instructions, which may say nothing about it.
     system = _image_rules(instructions, rating, boundaries)
-    return [
+    request = [
         {"role": "system", "content": system},
         {"role": "user", "content": "\n\n".join(parts)},
     ]
+    return request, cast
 
 
 def build_portrait_prompt(

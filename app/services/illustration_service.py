@@ -10,7 +10,7 @@ import re
 import sqlite3
 import threading
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from itertools import pairwise
@@ -25,8 +25,10 @@ from app.services import (
     bible_brief,
     bible_service,
     campaign_service,
+    image_cast,
     image_service,
     image_style,
+    llm_parser,
     llm_service,
     prompt_service,
     scene_image_service,
@@ -151,17 +153,25 @@ class Painter:
         )
         return replace(self, note=note)
 
-    def write_prompt(self, request: list[dict[str, str]]) -> str:
+    def write_prompt(
+        self, request: list[dict[str, str]], cast: Sequence[image_cast.CastEntry] = ()
+    ) -> str:
+        """The translator's line of tags. With a cast, its reply may also be structured."""
         try:
-            prompt = clean_prompt(
-                llm_service.chat(
-                    self.translator,
-                    self.model,
-                    request,
-                    json_mode=False,
-                    options=self.generation,
-                )
+            reply = llm_service.chat(
+                self.translator,
+                self.model,
+                request,
+                json_mode=False,
+                options=self.generation,
             )
+            scene = llm_parser.parse_scene(reply) if cast else None
+            if scene is None:
+                prompt = clean_prompt(reply)
+            else:
+                characters = image_cast.resolve(scene, cast)
+                line = image_cast.flatten(scene, characters, rating=self.rating)
+                prompt = normalize_tags(line)[:MAX_PROMPT]
             if not prompt:
                 raise LlmError("The LLM sent an empty reply")
         except LlmError as exc:
@@ -221,7 +231,7 @@ def illustrate(
                 met={npc.name_key for npc in state.npcs},
                 places=world_service.place_keys(state.landmarks),
             )
-        request = prompt_service.build_image_prompt(
+        request, cast = prompt_service.build_image_prompt(
             painter.instructions,
             story,
             state.characters or [],
@@ -229,7 +239,7 @@ def illustrate(
             boundaries=bible_brief.boundaries(bible, picture=True),
             looks=looks,
         )
-        prompt = painter.write_prompt(request)
+        prompt = painter.write_prompt(request, cast)
         image = scene_image_service.store(
             conn,
             settings,

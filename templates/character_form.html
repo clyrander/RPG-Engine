@@ -67,6 +67,13 @@
   <label>Spells, one per line <textarea name="spells" rows="3" placeholder="Fireball&#10;2 A spell of my own"></textarea></label>
   <p class="muted small">Start with the spell level for spells of your own. Cantrips are level 0.</p>
   <label>Appearance <textarea name="visual_prompt" rows="2" maxlength="2000" placeholder="In English, for the pictures: red hair, green cloak"></textarea></label>
+  <details>
+    <summary>Advanced image settings</summary>
+    <label>LoRA file <input name="lora_name" maxlength="200" placeholder="elara_v1.safetensors"></label>
+    <label>LoRA trigger word <input name="lora_trigger" maxlength="120" placeholder="elara_char"></label>
+    <label>LoRA weight <input name="lora_weight" type="number" min="0" max="2" step="any" value="0.8" inputmode="decimal"></label>
+    <p class="muted small">All optional. LoRAs are not loaded yet, so keep the Appearance text filled in.</p>
+  </details>
   <label>Personality <textarea name="personality" rows="2" maxlength="2000" placeholder="Dry wit, hates being late, never breaks a promise"></textarea></label>
   <label>Backstory <textarea name="backstory" rows="4" maxlength="2000"></textarea></label>
   <label>Secrets and goals <textarea name="secrets" rows="3" maxlength="2000" placeholder="The Dungeon Master weaves these in when they fit the scene"></textarea></label>

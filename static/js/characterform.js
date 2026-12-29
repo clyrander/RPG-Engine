@@ -30,6 +30,8 @@ const TEXTS = [
   "secrets",
   "trust_note",
   "starting_disposition",
+  "lora_name",
+  "lora_trigger",
 ];
 // The rules fill these in for a new character.
 const CURRENT = [
@@ -110,6 +112,10 @@ function readForm() {
   for (const name of TEXTS) values[name] = fields[name].value.trim();
   for (const name of NUMBERS) values[name] = Number(fields[name].value);
   values.subclass ||= null;
+  values.lora_name ||= null;
+  values.lora_trigger ||= null;
+  // An empty field is the default, not zero.
+  values.lora_weight = Number(fields.lora_weight.value || fields.lora_weight.defaultValue);
   values.species = species.read();
   values.romanceable = fields.romanceable.checked;
   values.abilities = Object.fromEntries(
@@ -142,6 +148,7 @@ function fill(character) {
   for (const name of [...TEXTS, ...NUMBERS]) fields[name].value = character[name] ?? "";
   fields.hit_dice_remaining.max = character.level;
   fields.romanceable.checked = character.romanceable;
+  fields.lora_weight.value = character.lora_weight;
   for (const ability of ABILITIES) {
     fields[`ability-${ability}`].value = character.abilities[ability];
     fields[`save-${ability}`].checked = character.save_proficiencies.includes(ability);

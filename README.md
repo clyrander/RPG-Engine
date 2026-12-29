@@ -149,7 +149,8 @@ a picture is made, and undoing or regenerating a turn removes its picture.
 A picture takes two steps. The prompt translator, a text model, describes the scene, and
 the image server draws it. Without a translator model of its own, the Dungeon Master's
 model is used. Write what characters look like under **Appearance** on their sheets, in
-English, so that they look the same in every picture.
+English, so that they look the same in every picture. **Advanced image settings** on a sheet
+takes an optional LoRA. It is not loaded into ComfyUI yet, so keep the appearance filled in.
 
 **ComfyUI:**
 
