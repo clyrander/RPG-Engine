@@ -594,6 +594,56 @@ def test_the_player_is_told_if_people_are_still_missing(scene, call, draw):
     assert len(scene.provider.requests) == 2
 
 
+def turn_of(scene, *messages, text="I drink"):
+    scene.provider.reply = scene.completion(json.dumps({"messages": list(messages)}))
+    scene.play("turn-0002", text=text)
+    scene.provider.requests.clear()
+
+
+def test_someone_only_talked_of_is_not_drawn(scene, call, draw):
+    add_lora(call, "Mira", "companion", "silver hair")
+    create(call, "Drake", "npc", "chest tattoos")
+    line = {"speaker": "Mira", "type": "character", "text": "Drake will be angry."}
+    turn_of(scene, line, text='I laugh. "Drake can wait."')
+    people = [{"id": name, "action": "drinking"} for name in ("person A", "person B")]
+    reply = {"count": "2others", "characters": people}
+    scene.provider.reply = scene.completion(json.dumps(reply))
+    image = draw("turn-0002")
+    assert "chest tattoos" not in image["prompt"] and image["prompt"].startswith("1other,")
+    asked = scene.prompt()
+    assert "ONLY TALKED ABOUT, NOT IN THE PICTURE: person" in asked
+    assert "chest tattoos" not in asked and "ACTIVE CAST" not in asked
+    assert image["note"] is None and len(scene.provider.requests) == 1
+
+
+def test_someone_silent_from_the_turn_before_is_still_there(scene, call, draw):
+    create(call, "Drake", "npc", "chest tattoos")
+    scene.answer("Drake sits down.")
+    scene.play("turn-0002")
+    line = {"speaker": "DM", "type": "narration", "text": "Rain."}
+    scene.provider.reply = scene.completion(json.dumps({"messages": [line]}))
+    scene.play("turn-0003", text='"Drake, listen."')
+    scene.provider.reply = scene.completion("rain")
+    draw("turn-0003")
+    assert "chest tattoos" in scene.prompt() and "ONLY TALKED" not in scene.prompt()
+
+
+@pytest.mark.parametrize(
+    ("narration", "bath"),
+    [("The water of the pool is warm.", True), ('"Since the bathhouse," echoes.', False)],
+)
+def test_a_bath_leaves_out_the_usual_gear(scene, call, draw, narration, bath):
+    add_lora(call, "Mira", "companion", "silver hair. Usually wears: iron armor.")
+    turn_of(scene, {"speaker": "DM", "type": "narration", "text": f"Mira. {narration}"})
+    person = {"id": "person A", "clothing": "iron armor", "action": "sitting"}
+    scene.provider.reply = scene.completion(json.dumps({"characters": [person]}))
+    image = draw("turn-0002")
+    assert ("armor" in image["prompt"]) is not bath
+    assert ("clothed" in image["prompt"]) is bath
+    assert ("BATH SCENE" in scene.prompt()) is bath
+    assert ("Usually wears: iron" in scene.prompt()) is not bath
+
+
 def test_ooc_notes_are_kept_from_the_translator(scene, call, draw):
     create(call, "Brom", "companion", "red beard")
     scene.answer("Mira pours wine. (OOC: raise Brom (the dwarf) a little)")

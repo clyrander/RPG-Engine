@@ -220,12 +220,14 @@ class Painter:
             if scene is None:
                 prompt = clean_prompt(reply)
             else:
+                scene = image_cast.without_talked_of(scene, cast)
                 scene, left = self._with_everyone(request, reply, scene, cast)
                 if left:
                     note = (
                         f"The prompt translator left {len(left)} of the people in the scene out "
                         "of the picture."
                     )
+                scene = image_cast.without_gear(scene, cast)
                 told = scene.rating
                 scene = image_cast.tone_down(scene)
                 if scene.rating != told:
@@ -282,6 +284,8 @@ class Painter:
             # The first reply can still be drawn.
             logger.warning("Could not ask the prompt translator again: %s", exc.message)
             return scene, left
+        if second is not None:
+            second = image_cast.without_talked_of(second, cast)
         if second is None or len(still := image_cast.left_out(second, cast)) >= len(left):
             logger.debug("Image cast retry was no better, so the first reply is used")
             return scene, left

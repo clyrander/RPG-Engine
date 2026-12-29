@@ -20,6 +20,7 @@ from app.services.image_terms import label_people, replace_names, translate_word
         ("obsidiankupolen p\u00e5 krogen", "obsidian dome p\u00e5 tavern"),
         ("marmorkant, marmorbordet, marmortrappan", "marble edge, marble table, marble stairs"),
         ("karaff, krusen, br\u00e4nnvinet, bass\u00e4ngen", "carafe, mug, liquor, pool"),
+        ("torking beard, vindsloft, vindskupan", "wiping beard, attic, attic room"),
         # Parts of other words, and words that are also English.
         ("skorsten, by the mantel, a rock", "skorsten, by the mantel, a rock"),
     ],

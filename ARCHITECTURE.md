@@ -385,11 +385,22 @@ stores nothing: the draft is sent with the request, and only the sections asked 
   content rules. A rating above `general` only counts in campaigns for adults.
 - A turn often ends on one person, and small translators then drop the others. With two or more
   appearances, the request names them as the active cast. The structured reply also has `absent`,
-  for those only talked about or elsewhere. If three or more are listed and someone is neither
+  for those only talked about or elsewhere. If two or more are there and someone is neither
   shown nor absent, the translator is asked once more. The better reply is used, with a `note`
   if people are still missing. Python never adds a person itself, as the translator decides what
   the rating and age limits allow them to be shown doing. **Limits:** the second request may be
   billed, and it needs the structured reply, so someone in the cast must have a LoRA.
+- Someone is only talked about if the name is in what is said, but not in the player's text
+  outside quotes, narration, a speaker or an action, in this turn or the one before. The
+  translator is told so, and `without_talked_of()` removes them from a structured reply and
+  counts again. **Limit:** speech without quotes counts as being there, and someone who has
+  been silent and unnamed for both turns is left out.
+- In a bath, told by words outside what is said, the translator does not get "Usually wears:".
+  `without_gear()` takes coats, armor and weapons off the clothing of the cast in a bath, and of
+  those whose action is in or on a bed, unless this turn tells of that kind outside quotes.
+  Empty clothing becomes `clothed`, so Python never undresses anyone. **Limits:** gear that is
+  told to lie somewhere is kept too, narration about an earlier bath counts, and it needs the
+  structured reply.
 - A `questionable` or `explicit` structured reply becomes `sensitive` if everyone has clothing
   and no word tells of nudity, undress, bed, bath, genitals or a sexual act. Python never
   raises a rating. **Limit:** an act in unknown words is lowered too.

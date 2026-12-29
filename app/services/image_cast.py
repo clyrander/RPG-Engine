@@ -65,6 +65,7 @@ _partner = re.compile(
     r"|embrac(?:es|ing)|cuddl(?:es|ing)|hold(?:s|ing)|grab(?:s|bing)|grip(?:s|ping)"
     r"|clutch(?:es|ing)|touch(?:es|ing)|caress(?:es|ing)|grop(?:es|ing)|lick(?:s|ing)"
     r"|suck(?:s|ing)|fuck(?:s|ing)|penetrat(?:es|ing)|pin(?:s|ning|ned)|carr(?:ies|ying)"
+    r"|receiv(?:es|ing)"
     r"|press(?:es|ing)|push(?:es|ing)|pull(?:s|ing)|lift(?:s|ing)|bend(?:s|ing))"
     r"(?:[ _]+of)?"
     r"|[ _]*(?<![^\W_])(?:against|with|beneath|underneath|under|below|behind|onto|on|into"
@@ -122,10 +123,27 @@ _revealing = re.compile(
     r"(?:movements?|hips|pace))\b",
     re.IGNORECASE,
 )
+# Coats, armor and weapons, in English for clothing tags and in either language for the story.
+_GEAR = {
+    kind: re.compile(rf"\b(?:{words})\b", re.IGNORECASE)
+    for kind, words in {
+        "coat": r"(?:over|trench|great)?coats?|jackets?|\w*rock(?:en|ar|arna)|\w*kapp(?:a|an|or)",
+        "cloak": r"cloaks?|capes?|\w*mantel(?:n)?|\w*mantlar\w*",
+        "armor": r"armou?r(?:ed)?|chain ?mail|breast ?plate|pauldrons?|vambraces|bracers"
+        r"|gauntlets|fur shoulders|\w*rustning\w*|ringbrynj\w*|bröstplåt\w*",
+        "weapon": r"\w*swords?|daggers?|(?:battle|hand)?ax(?:es?)?|rapiers?"
+        r"|(?:long|short|cross)?bows?|spears?|kni(?:fe|ves)|maces?|(?:war ?)?hammers?|staff"
+        r"|weapons?|\w*svärd\w*|\w*dolk\w*|\w*yx(?:a|an|or)|rapir\w*|(?:pil)?båge(?:n)?"
+        r"|armborst\w*|spjut\w*|kniv\w*|\w*hammar\w*|stav(?:en)?|vapen\w*|vapnet",
+    }.items()
+}
+# Only of the person's own action, so that someone guarding the door keeps their armor.
+_in_bed = re.compile(r"\b(?:in|on) (?:(?:a|the|his|her|their) )?bed\b", re.IGNORECASE)
 # Tags that are Swedish, by their letters or by words that are not also English.
 _swedish = re.compile(
     r"[åäö]|\b(?:och|inte|eller|utan|ett|mellan|bredvid|pulserar|glimmar|glittrar"
-    r"|ligger|krog|kropp|ansikte|kristall|marmor(?!eal)\w*)\b",
+    r"|ligger|krog|kropp|ansikte|kristall|marmor(?!eal)\w*"
+    r"|tork(?:a|ar|ade|ande|ing)|vind(?:sloft|skup)\w*)\b",
     re.IGNORECASE,
 )
 # English all the same.
@@ -233,6 +251,11 @@ class CastEntry:
     character_id: int | None
     appearance: str
     lora: Lora | None = None
+    # Named in what is said, but not there.
+    talked_of: bool = False
+    # Whether the scene is a bath, and the kinds of gear that the story tells of.
+    bath: bool = False
+    gear: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -352,12 +375,57 @@ def without_crowd(tags: str, setting: str | None = None) -> str:
 
 
 def left_out(scene: ScenePrompt, cast: Sequence[CastEntry]) -> list[str]:
-    """The labels of a cast of three or more that a reply neither shows nor calls absent."""
-    if len(cast) < 3 or len(scene.characters) >= MAX_PEOPLE:
+    """The labels of a cast of two or more that a reply neither shows nor calls absent."""
+    there = [entry for entry in cast if not entry.talked_of]
+    if len(there) < 2 or len(scene.characters) >= MAX_PEOPLE:
         return []
     said = [item.id for item in scene.characters] + scene.absent
     named = {name.strip().casefold() for name in said}
-    return [entry.label for entry in cast if entry.label.casefold() not in named]
+    return [entry.label for entry in there if entry.label.casefold() not in named]
+
+
+def gear_in(text: str) -> frozenset[str]:
+    """The kinds of coats, armor and weapons that a text tells of."""
+    return frozenset(kind for kind, pattern in _GEAR.items() if pattern.search(text))
+
+
+def without_usual_clothes(appearance: str) -> str:
+    return _usual_clothes.sub("", appearance).strip(" \n,;")
+
+
+def without_talked_of(scene: ScenePrompt, cast: Sequence[CastEntry]) -> ScenePrompt:
+    """Remove those who are only talked about, and count the others again."""
+    known = {entry.label.casefold(): entry for entry in cast}
+    kept, counts = [], Counter[str]()
+    for item in scene.characters:
+        entry = known.get(item.id.strip().casefold())
+        if entry and entry.talked_of:
+            continue
+        kept.append(item)
+        one = _count(item.id, entry.appearance if entry else item.action)
+        counts[one[1:] or "other"] += 1
+    if len(kept) == len(scene.characters):
+        return scene
+    count = ", ".join(_counted(*item) for item in counts.items())
+    return scene.model_copy(update={"characters": kept, "count": count})
+
+
+def without_gear(scene: ScenePrompt, cast: Sequence[CastEntry]) -> ScenePrompt:
+    """Take coats, armor and weapons off those of the cast who are in a bath or a bed, unless
+    the story tells of them. A translator tends to copy what someone usually wears. Nobody is
+    undressed: clothing that would be empty becomes "clothed"."""
+    known = {entry.label.casefold(): entry for entry in cast}
+    people = []
+    for item in scene.characters:
+        entry = known.get(item.id.strip().casefold())
+        if entry and (entry.bath or _in_bed.search(item.action.replace("_", " "))):
+            tags = split_tags(item.clothing)
+            kept = [tag.strip() for tag in tags if not gear_in(tag) - entry.gear]
+            if len(kept) < len(tags):
+                clothing = ", ".join(filter(None, kept)) or "clothed"
+                item = item.model_copy(update={"clothing": clothing})
+        people.append(item)
+    return scene.model_copy(update={"characters": people})
 
 
 def tone_down(scene: ScenePrompt) -> ScenePrompt:

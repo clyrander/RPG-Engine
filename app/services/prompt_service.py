@@ -1039,6 +1039,36 @@ def _scene(turns: list[TurnOut]) -> list[str]:
     return lines
 
 
+# What is said aloud. A quote that is never closed is kept, as is the rest of its line.
+_quoted = re.compile(r'"[^"\n]*"|[“”][^“”\n]*[“”]|«[^»\n]*»')
+# Not "badhuset" in what is said, nor light that "bathed in" or a "pool of" blood.
+_bath = re.compile(
+    r"\b(?:badar|badade|badet|badhus\w*|badkar\w*|badvatt\w*|badbalj\w*|bassäng\w*"
+    r"|bath(?:es|ing|house|tub|room|water)?|bathed(?! in)|pool(?! of))\b",
+    re.IGNORECASE,
+)
+BATH_SCENE = """\
+BATH SCENE
+Those in the water do not have coats, armor or weapons on. Say where each of them is in their
+action, such as "sitting in water, wet hair" or "climbing out of water"."""
+
+
+def _shown(turns: list[TurnOut]) -> str:
+    """What the story tells apart from what is said aloud: who speaks, what is done, narration
+    and the player's text outside quotes."""
+    lines: list[str] = []
+    for turn in turns:
+        if turn.kind != "ooc":
+            lines.append(turn.player_text)
+        for item in turn.messages:
+            if item.type == "dice_check":
+                continue
+            lines += [item.speaker, item.action or ""]
+            if item.type == "narration":
+                lines.append(item.text)
+    return "\n".join(_quoted.sub(" ", line) for line in _without_notes(lines))
+
+
 def _has_any(names: Sequence[str], text: str) -> bool:
     pattern = "|".join(map(re.escape, names))
     # "Mira's" and the Swedish "Miras" are also Mira.
@@ -1169,13 +1199,26 @@ def build_image_prompt(
         for item in present
         if item.visual_prompt or name_key(item.name) not in authored
     ]
-    appearances, cast = [], []
+    # Someone only talked about is not drawn. The turn before counts too, for the silent.
+    around = name_key(_shown(story))
+    now = _shown(story[-1:])
+    bath, gear = _bath.search(now) is not None, image_cast.gear_in(now)
+    appearances, cast, there, away = [], [], [], []
     for name, sheet, look in seen:
         label, look = labels[name_key(name)], plain(look)
         player = " (the player)" if sheet and sheet.role == "pc" else ""
-        appearances.append(f"{label}{player}: {look or 'no appearance given'}")
+        if not player and not _is_mentioned(name, around):
+            away.append(label)
+            cast.append(image_cast.CastEntry(label, None, "", talked_of=True))
+            continue
+        there.append(label)
+        told_look = image_cast.without_usual_clothes(look) if bath else look
+        appearances.append(f"{label}{player}: {told_look or 'no appearance given'}")
         lora = _lora(sheet) if sheet else None
-        cast.append(image_cast.CastEntry(label, sheet.id if sheet else None, look, lora))
+        sheet_id = sheet.id if sheet else None
+        cast.append(
+            image_cast.CastEntry(label, sheet_id, look, lora, bath=bath, gear=gear)
+        )
     if not image_cast.has_lora(cast):
         cast = []
     # By the whole name, as a part of it, such as "road", can be any place.
@@ -1190,9 +1233,12 @@ def build_image_prompt(
         parts.append(_section(title, appearances, MAX_APPEARANCES))
     if places:
         parts.append(_section("LOOK OF PLACES, IF THEY ARE SEEN", places, MAX_SURROUNDINGS))
-    if len(appearances) > 1:
-        labels_seen = [labels[name_key(name)] for name, _, _ in seen]
-        parts.append(ACTIVE_CAST.format(number=len(labels_seen), labels=", ".join(labels_seen)))
+    if away:
+        parts.append(f"ONLY TALKED ABOUT, NOT IN THE PICTURE: {', '.join(away)}")
+    if bath:
+        parts.append(BATH_SCENE)
+    if len(there) > 1:
+        parts.append(ACTIVE_CAST.format(number=len(there), labels=", ".join(there)))
     parts.append(STRUCTURED_REPLY if cast else "Reply with the image prompt only.")
     # After the player's own instructions, which may say nothing about it.
     system = _image_rules(instructions, rating, boundaries)

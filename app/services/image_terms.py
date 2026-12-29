@@ -71,6 +71,10 @@ WORDS: dict[str, tuple[str, ...]] = {
     "liquor": ("brännvin", "brännvinet"),
     "pool": ("bassäng", "bassängen", "bassängens"),
     "dwarf": ("dvärg", "dvärgen"),
+    # "torking" is a translator's own mix of the two languages.
+    "wiping": ("torkar", "torkande", "torking"),
+    "attic": ("vindsloft", "vindsloftet"),
+    "attic room": ("vindskupa", "vindskupan"),
 }
 # Words in an appearance that say who someone is. The age is never guessed from the others.
 KINDS: dict[str, tuple[str, ...]] = {

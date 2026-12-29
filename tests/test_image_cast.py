@@ -22,6 +22,7 @@ from app.services.image_cast import (
     Lora,
     choose_loras,
     flatten,
+    gear_in,
     left_out,
     regional,
     resolve,
@@ -31,6 +32,8 @@ from app.services.image_cast import (
     tone_down,
     with_available,
     without_crowd,
+    without_gear,
+    without_talked_of,
 )
 from app.services.llm_parser import parse_scene
 
@@ -563,8 +566,46 @@ def test_who_a_reply_leaves_out(shown, absent, missing):
     assert left_out(reply, THREE) == missing
 
 
-def test_two_are_never_called_left_out():
-    assert left_out(scene(characters=[{"id": "woman A"}]), PAIR) == []
+def test_one_of_two_can_be_left_out():
+    assert left_out(scene(characters=[{"id": "woman A"}]), PAIR) == ["man B"]
+    assert left_out(scene(characters=[{"id": "woman A"}], absent="man B"), PAIR) == []
+    assert left_out(scene(characters=[]), PAIR[:1]) == []
+
+
+def test_the_one_in_the_loft_keeps_both_in_one_prompt():
+    assert split("lying on bed, receiving female B", "sitting", rating="explicit") is None
+    assert strip_partner("receiving female") == "receiving"
+
+
+def test_those_only_talked_of_are_removed_and_the_rest_counted():
+    cast = [
+        CastEntry("man A", 1, "tall"),
+        CastEntry("man B", 2, "elf"),
+        CastEntry("person D", None, "", talked_of=True),
+    ]
+    people = [{"id": entry.label, "action": "drinking"} for entry in cast]
+    reply = without_talked_of(scene(count="1boy, 3others", characters=people), cast)
+    assert [item.id for item in reply.characters] == ["man A", "man B"]
+    assert reply.count == "2boys"
+    assert left_out(reply, cast) == []
+
+
+@pytest.mark.parametrize(
+    ("bath", "told", "action", "clothing", "expected"),
+    [
+        (True, "", "standing", "linen shirt, leather coat, bastard sword", "linen shirt"),
+        (True, "", "standing", "heavy leather armor, holding battleaxe", "clothed"),
+        (True, "Vakten har rustningen p\u00e5.", "standing", "leather armor", "leather armor"),
+        (True, "He keeps his sword.", "standing", "leather coat, sword", "sword"),
+        (False, "", "lying on the bed", "nude, dark cloak", "nude"),
+        (False, "", "sitting", "leather armor", "leather armor"),
+        (True, "", "standing", "petticoat, corset", "petticoat, corset"),
+    ],
+)
+def test_gear_is_left_out_of_baths_and_beds(bath, told, action, clothing, expected):
+    cast = [CastEntry("man A", 1, "tall", bath=bath, gear=gear_in(told))]
+    people = [{"id": "man A", "clothing": clothing, "action": action}]
+    assert without_gear(scene(characters=people), cast).characters[0].clothing == expected
 
 
 @pytest.mark.parametrize(
