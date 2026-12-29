@@ -13,6 +13,7 @@ import re
 import secrets
 import time
 from collections.abc import Sequence
+from dataclasses import replace
 from typing import Any
 
 import httpx
@@ -20,7 +21,7 @@ import httpx
 from app.config import MIB
 from app.errors import ImageError
 from app.services import comfyui_workflow
-from app.services.image_cast import Lora
+from app.services.image_cast import Lora, RegionalPrompt
 from app.services.image_files import image_extension
 from app.services.settings_service import ImageConnection, ImageOptions
 
@@ -178,9 +179,18 @@ def _find_output(entry: dict[str, Any]) -> dict[str, str]:
 
 
 def _generate_comfyui(
-    connection: ImageConnection, options: ImageOptions, prompt: str, loras: Sequence[Lora]
+    connection: ImageConnection,
+    options: ImageOptions,
+    prompt: str,
+    loras: Sequence[Lora],
+    regional: RegionalPrompt | None,
 ) -> bytes:
     width, height = map(int, (options.size or DEFAULT_COMFYUI_SIZE).split("x"))
+    # Without a place for the zones, everyone stays in the one prompt.
+    node = comfyui_workflow.regional_node(options.workflow) if regional else None
+    zones = regional.zones if regional and node else ()
+    if regional and node:
+        prompt = regional.base
     workflow = comfyui_workflow.fill(
         options.workflow,
         {
@@ -194,10 +204,15 @@ def _generate_comfyui(
             "cfg": options.cfg,
         },
     )
-    # After filling in, so a file name is never taken for a placeholder.
+    # After filling in, so a tag or a file name is never taken for a placeholder. The LoRAs
+    # come last, to reach the text nodes of the zones.
+    if node:
+        workflow = comfyui_workflow.add_regions(workflow, node, zones, width, height)
     workflow = comfyui_workflow.add_loras(workflow, loras)
     # Only shown with RPG_LOG_LEVEL=DEBUG, as they tell what happens in the story.
     logger.debug("ComfyUI final_prompt=%r negative_prompt=%r", prompt, options.negative_prompt)
+    for zone in zones:
+        logger.debug("ComfyUI zone_prompt=%r", zone.text)
     reply = _request_json(connection, "POST", "/prompt", body={"prompt": workflow})
     prompt_id = reply.get("prompt_id") if isinstance(reply, dict) else None
     # It becomes part of an address.
@@ -223,14 +238,17 @@ def generate_image(
     options: ImageOptions,
     prompt: str,
     loras: Sequence[Lora] = (),
+    regional: RegionalPrompt | None = None,
 ) -> bytes:
     """Make one image and return it as PNG, JPEG or WebP. This can take minutes.
 
-    Only ComfyUI loads LoRAs.
+    Only ComfyUI loads LoRAs and uses the regional prompt, which then replaces the prompt.
     """
     prompt = with_prefix(options.prompt_prefix, prompt)
+    if regional:
+        regional = replace(regional, base=with_prefix(options.prompt_prefix, regional.base))
     if connection.provider == "comfyui":
-        data = _generate_comfyui(connection, options, prompt, loras)
+        data = _generate_comfyui(connection, options, prompt, loras, regional)
     else:
         data = _generate_openai(connection, options, prompt)
     if len(data) > MAX_IMAGE_BYTES or image_extension(data) is None:

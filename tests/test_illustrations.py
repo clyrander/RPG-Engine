@@ -450,6 +450,46 @@ def test_a_lora_that_comfyui_has_is_loaded(scene, call, image_server, draw):
     assert "elara_char" in nodes["2"]["inputs"]["text"]
 
 
+def test_two_people_are_drawn_in_parts_of_their_own(scene, call, image_server, draw):
+    add_lora(call, "Mira", "companion", "silver hair, blue eyes")
+    create(call, "Örjan", "pc", "black hair, blue eyes")
+    use_comfyui(scene, image_server, httpx.Response(200, json=["elara_v1.safetensors"]))
+    reply = {
+        "count": "1girl, 1boy",
+        "scene": {"place": "harbour"},
+        "characters": [
+            {"id": "person B", "clothing": "clothed", "action": "waving"},
+            {"id": "person A", "clothing": "clothed", "action": "waving"},
+        ],
+    }
+    scene.provider.reply = scene.completion(json.dumps(reply))
+    image = draw()
+    # The stored prompt is still one line.
+    assert image["prompt"].startswith("1girl, 1boy, rating:general, black hair")
+    nodes = queued_nodes(image_server)
+    texts = [n["inputs"]["text"] for n in nodes.values() if n["class_type"] == "CLIPTextEncode"]
+    # Both keep the tags that they share.
+    assert texts[0] == "score_9, 1girl, 1boy, rating:general, harbour"
+    assert texts[2:] == [
+        "black hair, blue eyes, clothed, waving",
+        "elara_char, silver hair, blue eyes, clothed, waving",
+    ]
+    classes = [node["class_type"] for node in nodes.values()]
+    assert classes.count("ConditioningSetArea") == classes.count("ConditioningCombine") == 2
+
+
+def test_one_person_is_drawn_with_the_single_prompt(scene, call, image_server, draw):
+    add_lora(call, "Mira", "companion", "silver hair")
+    use_comfyui(scene, image_server, httpx.Response(200, json=["elara_v1.safetensors"]))
+    image = draw()
+    nodes = queued_nodes(image_server)
+    assert nodes["2"]["inputs"]["text"] == f"score_9, {image['prompt']}"
+    assert not {node["class_type"] for node in nodes.values()} & {
+        "ConditioningSetArea",
+        "ConditioningCombine",
+    }
+
+
 @pytest.mark.parametrize(
     ("lora_list", "noted"),
     [

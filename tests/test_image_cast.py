@@ -9,13 +9,17 @@ import pytest
 from app.errors import LlmError
 from app.schemas.scene_image import ScenePrompt
 from app.services.image_cast import (
+    COLUMNS,
     MAX_ANCHORS,
     MAX_APPEARANCE,
     MAX_LORAS,
+    SIDE_BY_SIDE,
+    STACKED,
     CastEntry,
     Lora,
     choose_loras,
     flatten,
+    regional,
     resolve,
     with_available,
 )
@@ -181,3 +185,84 @@ def test_a_line_of_tags_is_not_structured(raw):
 def test_broken_json_is_refused(raw):
     with pytest.raises(LlmError):
         parse_scene(raw)
+
+
+# --- Regional prompts --------------------------------------------------------
+
+KAELEN = Lora("kaelen.safetensors", "kaelen_char", 0.8)
+PAIR = [
+    CastEntry("woman A", 1, "silver hair, blue eyes", LORA),
+    CastEntry("man B", 2, "black hair, blue eyes", KAELEN),
+]
+LOADED = {LORA.name, KAELEN.name}
+
+
+def split(*actions, cast=PAIR, **changes):
+    people = [
+        {"id": entry.label, "clothing": f"clothes {number}", "action": action}
+        for number, (entry, action) in enumerate(zip(cast, actions, strict=True))
+    ]
+    reply = scene(characters=people, **changes)
+    return regional(reply, resolve(reply, cast), rating="explicit", loaded=LOADED)
+
+
+def boxes(prompt):
+    return tuple((zone.left, zone.top, zone.right, zone.bottom) for zone in prompt.zones)
+
+
+def test_the_people_are_split_from_the_rest_of_the_picture():
+    prompt = split("holding lantern of woman A", "sitting")
+    assert prompt.base == "1girl, 1boy, rating:explicit, stone quay, moonlight"
+    assert [zone.text for zone in prompt.zones] == [
+        "elara_char, silver hair, blue eyes, clothes 0, holding lantern of woman",
+        "kaelen_char, black hair, blue eyes, clothes 1, sitting",
+    ]
+    assert boxes(prompt) == SIDE_BY_SIDE
+
+
+@pytest.mark.parametrize("upper", ["riding", "Straddling him", "on top", "on_top, kissing"])
+@pytest.mark.parametrize("first", [True, False])
+def test_one_above_the_other_is_split_from_top_to_bottom(upper, first):
+    actions = (upper, "lying on back") if first else ("lying on back", upper)
+    prompt = split(*actions)
+    assert boxes(prompt) == STACKED
+    # The one above comes first, whatever the order of the reply.
+    trigger = "elara_char" if first else "kaelen_char"
+    assert prompt.zones[0].text.startswith(trigger)
+
+
+@pytest.mark.parametrize(
+    "actions",
+    [
+        ("riding a horse", "standing"),
+        ("lying", "lying"),
+        ("overriding, lying", "lying"),
+        ("straddling", "on top, lying"),
+        ("lying on top of blanket", "sitting"),
+    ],
+)
+def test_without_clear_stacking_two_are_side_by_side(actions):
+    assert boxes(split(*actions)) == SIDE_BY_SIDE
+
+
+def test_three_people_get_columns_even_if_stacked():
+    cast = [*PAIR, CastEntry("man C", 3, "red beard")]
+    prompt = split("riding", "lying", "standing", cast=cast)
+    assert boxes(prompt) == COLUMNS
+    for zone, own in zip(prompt.zones, ("silver", "black", "red beard"), strict=True):
+        others = {"silver", "black", "red beard"} - {own}
+        assert own in zone.text and not any(other in zone.text for other in others)
+
+
+@pytest.mark.parametrize(
+    "ids",
+    [["woman A"], ["woman A", "man B", "guard", "bard"], ["woman A", "Woman A "]],
+)
+def test_other_numbers_of_people_are_not_split(ids):
+    reply = scene(characters=[{"id": name, "action": "standing"} for name in ids])
+    assert regional(reply, resolve(reply, PAIR), rating="explicit") is None
+
+
+def test_someone_with_nothing_to_say_is_not_given_a_part():
+    reply = scene(characters=[{"id": "woman A"}, {"id": "stranger"}])
+    assert regional(reply, resolve(reply, PAIR), rating="explicit") is None

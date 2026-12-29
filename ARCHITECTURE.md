@@ -388,6 +388,16 @@ stores nothing: the draft is sent with the request, and only the sections asked 
   loader, in the player's own workflow too if it has exactly one `CheckpointLoaderSimple` whose
   model and CLIP are used. With two or more, each weight is multiplied by 0.75 to reduce bleed.
   **Limit:** other image servers load none.
+- With two or three people in a structured reply, ComfyUI gets regional prompts instead of the
+  one line. The prompt for the whole picture has the prefix, count, rating and setting. Each
+  person's trigger word, looks, clothing and action are in an area of their own, made with the
+  built-in `ConditioningSetArea` and `ConditioningCombine`. Two are side by side, or above each
+  other if one is riding, straddling or on top and the other lying. Three are in columns. The
+  stored prompt is still the one line.
+- This needs a workflow where one `CLIPTextEncode` has `%prompt%`, is used only as a `positive`
+  input, and the size comes from `%width%` and `%height%`. Others get the one line.
+  **Limit:** only the text is kept apart. Every LoRA still changes the whole picture, so their
+  features can still mix, and an area may get a body of its own.
 - A portrait loads the character's LoRA at its full weight, after the same checks. The trigger
   word and up to 120 characters of the appearance are put before the translator's tags. The
   translator still gets the whole appearance and replies with a line of tags. Without a usable

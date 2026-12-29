@@ -121,6 +121,14 @@ def clean_prompt(raw: str) -> str:
     return normalize_tags(text)[:MAX_PROMPT]
 
 
+def _tidied(regional: image_cast.RegionalPrompt) -> image_cast.RegionalPrompt:
+    """Tidy each part by itself, as two people can have the same tag, such as blue eyes."""
+    zones = tuple(
+        replace(zone, text=normalize_tags(zone.text)[:MAX_PROMPT]) for zone in regional.zones
+    )
+    return image_cast.RegionalPrompt(normalize_tags(regional.base)[:MAX_PROMPT], zones)
+
+
 @dataclass(frozen=True)
 class Painter:
     """Everything needed to make a picture in one campaign."""
@@ -208,11 +216,13 @@ class Painter:
 
     def write_scene(
         self, request: list[dict[str, str]], cast: Sequence[image_cast.CastEntry] = ()
-    ) -> tuple[str, list[image_cast.Lora]]:
-        """The prompt, and the LoRAs to load for the trigger words in it.
+    ) -> tuple[str, list[image_cast.Lora], image_cast.RegionalPrompt | None]:
+        """The prompt, the LoRAs to load for the trigger words in it, and the same prompt
+        in parts if two or three people can each have their own part of the picture.
 
         The cast must come from with_loras() for any to be loaded.
         """
+        regional = None
         loras: list[image_cast.Lora] = []
         try:
             reply = llm_service.chat(
@@ -231,17 +241,27 @@ class Painter:
                 loaded = {lora.name for lora in loras}
                 line = image_cast.flatten(scene, characters, rating=self.rating, loaded=loaded)
                 prompt = normalize_tags(line)[:MAX_PROMPT]
+                regional = image_cast.regional(
+                    scene, characters, rating=self.rating, loaded=loaded
+                )
+                if regional:
+                    regional = _tidied(regional)
             if not prompt:
                 raise LlmError("The LLM sent an empty reply")
         except LlmError as exc:
             # The translator can be another server than the Dungeon Master's.
             raise LlmError(f"The image prompt could not be written. {exc.message}") from exc
-        return prompt, loras
+        return prompt, loras, regional
 
-    def paint(self, prompt: str, loras: Sequence[image_cast.Lora] = ()) -> bytes:
+    def paint(
+        self,
+        prompt: str,
+        loras: Sequence[image_cast.Lora] = (),
+        regional: image_cast.RegionalPrompt | None = None,
+    ) -> bytes:
         for connection, model in self.unload:
             llm_service.unload(connection, model)
-        return image_service.generate_image(self.server, self.options, prompt, loras)
+        return image_service.generate_image(self.server, self.options, prompt, loras, regional)
 
 
 def get_painter(
@@ -299,13 +319,13 @@ def illustrate(
             looks=looks,
         )
         painter, cast = painter.with_loras(cast)
-        prompt, loras = painter.write_scene(request, cast)
+        prompt, loras, regional = painter.write_scene(request, cast)
         image = scene_image_service.store(
             conn,
             settings,
             slug,
             client_turn_id=client_turn_id,
-            data=painter.paint(prompt, loras),
+            data=painter.paint(prompt, loras, regional),
             prompt=prompt,
             model=painter.options.model or None,
         )

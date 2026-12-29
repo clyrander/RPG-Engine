@@ -8,7 +8,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from app.config import RESOURCE_ROOT
-from app.services.image_cast import Lora
+from app.services.image_cast import Lora, Zone
 
 DEFAULT_WORKFLOW = (
     (RESOURCE_ROOT / "app" / "data" / "comfyui_sdxl.json")
@@ -19,6 +19,11 @@ PLACEHOLDERS = ("prompt", "negative_prompt", "seed", "width", "height", "model",
 MAX_DEPTH = 20
 # Several character LoRAs at full weight mix their features.
 MULTI_LORA_SCALE = 0.75
+# How much a person's part of the picture counts, beside the prompt for all of it.
+ZONE_STRENGTH = 1.0
+# ComfyUI's smallest area, and the steps its sizes and positions go in.
+MIN_AREA = 64
+AREA_STEP = 8
 
 _placeholder = re.compile(f"%({'|'.join(PLACEHOLDERS)})%")
 
@@ -68,6 +73,95 @@ def supports_loras(workflow: Mapping[str, Any]) -> bool:
     return all([loaders[0], output] in links for output in (0, 1))
 
 
+def _last_id(workflow: Mapping[str, Any]) -> int:
+    return max((int(node_id) for node_id in workflow if node_id.isdecimal()), default=0)
+
+
+def regional_node(workflow: Mapping[str, Any]) -> str | None:
+    """The node of the prompt, if it is clear how to give parts of the picture their own.
+
+    It must be the only CLIPTextEncode with %prompt%, and be used once, as a "positive" input.
+    So a second pass at another size, where the areas would be wrong, is left alone. The areas
+    are in pixels, so the workflow must also take its size from %width% and %height%.
+    """
+    text = json.dumps(workflow)
+    if not (uses(text, "width") and uses(text, "height")):
+        return None
+    prompts = [
+        node_id
+        for node_id, node in workflow.items()
+        if node["class_type"] == "CLIPTextEncode"
+        and uses(str(node["inputs"].get("text", "")), "prompt")
+    ]
+    if len(prompts) != 1:
+        return None
+    links = [
+        name
+        for node in workflow.values()
+        for name, value in node["inputs"].items()
+        if value == [prompts[0], 0]
+    ]
+    return prompts[0] if links == ["positive"] else None
+
+
+def _span(start: float, end: float, size: int) -> tuple[int, int]:
+    """Where a part of one side of the picture begins and how long it is, in pixels."""
+    limit = size // AREA_STEP * AREA_STEP
+    first, last = (round(edge * size / AREA_STEP) * AREA_STEP for edge in (start, end))
+    length = max(min(last, limit) - first, MIN_AREA)
+    return max(min(first, limit - length), 0), length
+
+
+def add_regions(
+    workflow: dict[str, Any], node_id: str, zones: Sequence[Zone], width: int, height: int
+) -> dict[str, Any]:
+    """Combine the prompt of regional_node() with one for each zone, within its area.
+
+    For a filled workflow, which is not changed. The new text nodes use the same CLIP as the
+    first, so add_loras() afterwards gives them the LoRAs too.
+    """
+    prompt = workflow[node_id]
+    number = _last_id(workflow)
+    added: dict[str, Any] = {}
+
+    def add(class_type: str, inputs: dict[str, Any]) -> list[Any]:
+        nonlocal number
+        number += 1
+        added[str(number)] = {"class_type": class_type, "inputs": inputs}
+        return [str(number), 0]
+
+    combined: list[Any] = [node_id, 0]
+    for zone in zones:
+        text = add(prompt["class_type"], {**prompt["inputs"], "text": zone.text})
+        x, area_width = _span(zone.left, zone.right, width)
+        y, area_height = _span(zone.top, zone.bottom, height)
+        area = add(
+            "ConditioningSetArea",
+            {
+                "conditioning": text,
+                "width": area_width,
+                "height": area_height,
+                "x": x,
+                "y": y,
+                "strength": ZONE_STRENGTH,
+            },
+        )
+        pair = {"conditioning_1": combined, "conditioning_2": area}
+        combined = add("ConditioningCombine", pair)
+
+    rewired = {
+        key: {
+            **node,
+            "inputs": {
+                name: combined if value == [node_id, 0] else value
+                for name, value in node["inputs"].items()
+            },
+        }
+        for key, node in workflow.items()
+    }
+    return {**rewired, **added}
+
+
 def add_loras(workflow: dict[str, Any], loras: Sequence[Lora]) -> dict[str, Any]:
     """Chain a LoraLoader for each LoRA after the checkpoint loader.
 
@@ -77,7 +171,7 @@ def add_loras(workflow: dict[str, Any], loras: Sequence[Lora]) -> dict[str, Any]
     if not loras:
         return workflow
     (loader,) = _checkpoint_loaders(workflow)
-    last = max((int(node_id) for node_id in workflow if node_id.isdecimal()), default=0)
+    last = _last_id(workflow)
     model, clip = [loader, 0], [loader, 1]
     added = {}
     scale = MULTI_LORA_SCALE if len(loras) > 1 else 1

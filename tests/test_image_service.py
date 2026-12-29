@@ -8,7 +8,14 @@ import pytest
 
 from app.errors import ImageError
 from app.services import comfyui_workflow, image_service
-from app.services.image_cast import Lora
+from app.services.image_cast import (
+    COLUMNS,
+    SIDE_BY_SIDE,
+    STACKED,
+    Lora,
+    RegionalPrompt,
+    Zone,
+)
 from app.services.settings_service import OPENROUTER_BASE_URL, ImageConnection, ImageOptions
 
 KEY = "sk-image-supersecret-abcd"
@@ -255,6 +262,101 @@ def test_loras_are_sent_with_the_workflow(image_server):
     nodes = json.loads(image_server.requests[0].content)["prompt"]
     # Not taken for a placeholder.
     assert nodes["8"]["inputs"]["lora_name"] == "%seed%.safetensors"
+
+
+def sent_nodes(image_server, prompt, loras=(), **changes):
+    image_server.requests.clear()
+    image_server.replies = [queued(), finished({"7": {"images": [PREVIEW]}}), image()]
+    image_service.generate_image(COMFYUI, options(**changes), "flat", loras, prompt)
+    return json.loads(image_server.requests[0].content)["prompt"]
+
+
+def split(boxes):
+    zones = tuple(Zone(f"person {number}", *box) for number, box in enumerate(boxes))
+    return RegionalPrompt("base", zones)
+
+
+@pytest.mark.parametrize(
+    ("boxes", "areas"),
+    [
+        (SIDE_BY_SIDE, [(0, 0, 672, 832), (544, 0, 672, 832)]),
+        (STACKED, [(0, 0, 1216, 480), (0, 352, 1216, 480)]),
+        (COLUMNS, [(0, 0, 488, 832), (368, 0, 480, 832), (728, 0, 488, 832)]),
+    ],
+)
+def test_each_zone_is_combined_with_the_base_in_its_area(image_server, boxes, areas):
+    loras = [Lora("a.safetensors", None, 0.8), Lora("b.safetensors", None, 0.8)]
+    nodes = sent_nodes(image_server, split(boxes), loras, prompt_prefix="score_9")
+    by_class = {}
+    for node_id, node in nodes.items():
+        by_class.setdefault(node["class_type"], []).append((node_id, node["inputs"]))
+    assert nodes["2"]["inputs"]["text"] == "score_9, base"
+    assert nodes["3"]["inputs"]["text"] == "blurry"
+
+    combined = ["2", 0]
+    set_areas = by_class["ConditioningSetArea"]
+    combines = by_class["ConditioningCombine"]
+    assert len(set_areas) == len(combines) == len(areas)
+    for number, ((area_id, area), (combine_id, combine)) in enumerate(
+        zip(set_areas, combines, strict=True)
+    ):
+        assert tuple(area[key] for key in ("x", "y", "width", "height")) == areas[number]
+        assert area["strength"] == 1.0
+        assert nodes[area["conditioning"][0]]["inputs"]["text"] == f"person {number}"
+        assert combine == {"conditioning_1": combined, "conditioning_2": [area_id, 0]}
+        combined = [combine_id, 0]
+    assert nodes["5"]["inputs"]["positive"] == combined
+    assert nodes["5"]["inputs"]["negative"] == ["3", 0]
+
+    # Every text node gets both LoRAs, through the CLIP of the last one.
+    last = by_class["LoraLoader"][-1][0]
+    encoders = by_class["CLIPTextEncode"]
+    assert len(encoders) == 2 + len(areas)
+    assert all(inputs["clip"] == [last, 1] for _, inputs in encoders)
+    assert nodes["5"]["inputs"]["model"] == [last, 0]
+
+
+@pytest.mark.parametrize(("width", "height"), [(1000, 1001), (100, 100), (1024, 1024)])
+def test_areas_stay_inside_any_size(width, height):
+    workflow = options().workflow
+    zones = split([*SIDE_BY_SIDE, *STACKED, *COLUMNS]).zones
+    nodes = comfyui_workflow.add_regions(workflow, "2", zones, width, height)
+    areas = [n["inputs"] for n in nodes.values() if n["class_type"] == "ConditioningSetArea"]
+    for area in areas:
+        for start, length, size in (("x", "width", width), ("y", "height", height)):
+            assert area[start] % 8 == 0 and area[length] % 8 == 0
+            assert area[length] >= 64 and 0 <= area[start] <= size - area[length]
+    assert workflow == options().workflow
+
+
+def changed_workflow(change):
+    workflow = options().workflow
+    if change == "second pass":
+        workflow["8"] = {"class_type": "KSampler", "inputs": {"positive": ["2", 0]}}
+    elif change == "fixed size":
+        workflow["4"]["inputs"].update(width=1024, height=1024)
+    elif change == "two prompts":
+        workflow["8"] = workflow["2"]
+    elif change == "other node between":
+        workflow["8"] = {"class_type": "FluxGuidance", "inputs": {"conditioning": ["2", 0]}}
+        workflow["5"]["inputs"]["positive"] = ["8", 0]
+    return workflow
+
+
+@pytest.mark.parametrize(
+    "change", ["second pass", "fixed size", "two prompts", "other node between"]
+)
+def test_an_unclear_workflow_keeps_the_single_prompt(image_server, change):
+    workflow = changed_workflow(change)
+    nodes = sent_nodes(image_server, split(SIDE_BY_SIDE), workflow=workflow)
+    assert nodes.keys() == workflow.keys()
+    assert nodes["2"]["inputs"]["text"] == "flat"
+
+
+def test_other_servers_get_the_single_prompt(image_server):
+    image_server.reply = encoded()
+    image_service.generate_image(OPENROUTER, options(), "flat", (), split(SIDE_BY_SIDE))
+    assert json.loads(image_server.requests[0].content)["prompt"] == "flat"
 
 
 def test_loras_are_listed(image_server):

@@ -23,6 +23,13 @@ MAX_ANCHORS = 120
 _usual_clothes = re.compile(r"usually wears:[^.\n]*\.?", re.IGNORECASE)
 # The labels of image_terms.label_people(), which the image model does not understand.
 _label = re.compile(r"\b(woman|man|girl|boy|female|male|person) [A-Z]\d*\b")
+# Actions that tell that one of two people is above the other.
+_on_top = re.compile(r"\b(riding|straddling|on top)\b")
+_lying = re.compile(r"\blying\b")
+# The parts of the picture as left, top, right and bottom, from 0 to 1. Neighbors overlap.
+SIDE_BY_SIDE = ((0.0, 0.0, 0.55, 1.0), (0.45, 0.0, 1.0, 1.0))
+STACKED = ((0.0, 0.0, 1.0, 0.575), (0.0, 0.425, 1.0, 1.0))
+COLUMNS = ((0.0, 0.0, 0.4, 1.0), (0.3, 0.0, 0.7, 1.0), (0.6, 0.0, 1.0, 1.0))
 
 
 @dataclass(frozen=True)
@@ -52,6 +59,25 @@ class ResolvedCharacter:
     appearance: str
     lora: Lora | None
     clothing: str = ""
+
+
+@dataclass(frozen=True)
+class Zone:
+    """The tags of one person, and their part of the picture, from 0 to 1."""
+
+    text: str
+    left: float
+    top: float
+    right: float
+    bottom: float
+
+
+@dataclass(frozen=True)
+class RegionalPrompt:
+    """A prompt for the whole picture without the people, and one for each of them."""
+
+    base: str
+    zones: tuple[Zone, ...]
 
 
 def has_lora(cast: Sequence[CastEntry]) -> bool:
@@ -146,10 +172,60 @@ def flatten(
     appearance. Others, and those whose LoRA has none, are described by their appearance. Each
     person's looks come before what they wear and do.
     """
-    setting = scene.scene
-    parts = [scene.count, _rating_tag(scene.rating, rating)]
+    parts = _opening(scene, rating)
     for item in characters:
-        parts += [_looks(item, loaded), item.clothing, item.action]
-    parts += [setting.place, setting.lighting, setting.mood, setting.background]
+        parts += _person(item, loaded)
+    return _line([*parts, *_surroundings(scene)])
+
+
+def _opening(scene: ScenePrompt, rating: str) -> list[str]:
+    return [scene.count, _rating_tag(scene.rating, rating)]
+
+
+def _person(character: ResolvedCharacter, loaded: Collection[str]) -> list[str]:
+    return [_looks(character, loaded), character.clothing, character.action]
+
+
+def _surroundings(scene: ScenePrompt) -> list[str]:
+    setting = scene.scene
+    return [setting.place, setting.lighting, setting.mood, setting.background]
+
+
+def _line(parts: Iterable[str]) -> str:
     text = ", ".join(" ".join(part.split()) for part in parts if part.strip())
     return _label.sub(r"\1", text)
+
+
+def _stacked(characters: Sequence[ResolvedCharacter]) -> list[int] | None:
+    """The positions of the upper and the lower of two people, if their actions tell."""
+    if len(characters) != 2:
+        return None
+    actions = [item.action.casefold().replace("_", " ") for item in characters]
+    above = [number for number, action in enumerate(actions) if _on_top.search(action)]
+    if len(above) != 1 or not _lying.search(actions[1 - above[0]]):
+        return None
+    return [above[0], 1 - above[0]]
+
+
+def regional(
+    scene: ScenePrompt,
+    characters: Sequence[ResolvedCharacter],
+    *,
+    rating: str,
+    loaded: Collection[str] = (),
+) -> RegionalPrompt | None:
+    """The same tags as flatten(), with each person's in a part of the picture of their own.
+
+    None unless two or three different people are seen and there is something to say of each.
+    """
+    ids = [name for item in scene.characters if (name := item.id.strip().casefold())]
+    if len(characters) not in (2, 3) or len(set(ids)) != len(ids):
+        return None
+    texts = [_line(_person(item, loaded)) for item in characters]
+    if not all(texts):
+        return None
+    boxes = COLUMNS if len(texts) == 3 else SIDE_BY_SIDE
+    if order := _stacked(characters):
+        boxes, texts = STACKED, [texts[number] for number in order]
+    zones = tuple(Zone(text, *box) for text, box in zip(texts, boxes, strict=True))
+    return RegionalPrompt(_line([*_opening(scene, rating), *_surroundings(scene)]), zones)
