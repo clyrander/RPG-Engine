@@ -21,6 +21,8 @@ class SceneCharacter(LlmModel):
     # The label the translator was given, such as "woman A".
     id: str = ""
     action: str = ""
+    # What they wear in this picture, so that an image model does not take them to be nude.
+    clothing: str = ""
 
 
 class ScenePrompt(LlmModel):

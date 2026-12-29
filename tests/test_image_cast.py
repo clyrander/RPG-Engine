@@ -64,6 +64,19 @@ def test_a_loaded_lora_gives_its_trigger_word_and_the_appearance():
     assert "green cloak" not in line
 
 
+def test_a_clothed_kiss_keeps_everyone_dressed():
+    people = [
+        {"id": "woman A", "clothing": "clothed, white robe", "action": "kissing"},
+        {"id": "man B", "clothing": "clothed, leather coat", "action": "embracing"},
+    ]
+    reply = scene(rating="sensitive", characters=people)
+    line = flatten(reply, resolve(reply, CAST), rating="explicit", loaded={LORA.name})
+    assert line == (
+        "1girl, 1boy, rating:sensitive, elara_char, Elf, silver hair., clothed, white robe, "
+        "kissing, burned hands, clothed, leather coat, embracing, stone quay, moonlight"
+    )
+
+
 def test_the_appearance_beside_a_trigger_word_is_cut_short():
     cast = [CastEntry("woman A", 1, ", ".join(["freckles"] * 100), LORA)]
     line = flatten(scene(), resolve(scene(), cast), rating="explicit", loaded={LORA.name})
@@ -119,6 +132,10 @@ def test_six_loras_at_most_and_each_file_once():
     [
         ("general", "explicit", "general"),
         ("sensitive", "questionable", "general"),
+        ("general", "sensitive", "general"),
+        ("sensitive", "sensitive", "general"),
+        ("nsfw", "sensitive", "sensitive"),
+        ("explicit", "rating:sensitive", "sensitive"),
         ("nsfw", "rating:questionable", "questionable"),
         ("explicit", "extreme", "general"),
         ("explicit", "", "general"),

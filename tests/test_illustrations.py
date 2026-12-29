@@ -232,7 +232,9 @@ def test_the_built_in_instructions_give_the_rating_and_the_order():
     assert len(text) <= 4000
     rules = ("Start with how many", "Right after the count", "Then, in this order: what they do")
     assert sorted(rules, key=text.index) == list(rules)
-    assert all(f"rating:{name}" in text for name in ("general", "questionable", "explicit"))
+    ratings = ("general", "sensitive", "questionable", "explicit")
+    assert all(f"rating:{name}" in text for name in ratings)
+    assert "nude only if the text says so" in text
     assert "under 18 or has an unclear age, always write\n  rating:general" in text
     assert '"Usually wears:"' in text
     examples = [line for line in text.splitlines() if line.startswith("Example: ")]
@@ -382,6 +384,7 @@ def test_a_lora_asks_for_a_structured_reply(scene, call, draw, appearance):
     assert draw()["prompt"] == ", ".join(filter(None, expected))
     request = scene.prompt()
     assert '"characters"' in request and f"person A: {appearance or 'no appearance'}" in request
+    assert '"clothing"' in request and "clothing is never empty" in request
     # The translator never learns of the files.
     assert "elara" not in scene.provider.requests[-1].content.decode()
 

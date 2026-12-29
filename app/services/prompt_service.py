@@ -1067,12 +1067,18 @@ STRUCTURED_REPLY = """\
 Reply with only this JSON object instead of a line of tags. The rest of your instructions still
 applies to its values, which are short English tags separated by commas.
 {"count": "", "rating": "", "scene": {"place": "", "lighting": "", "mood": "", "background": ""},
- "characters": [{"id": "", "action": ""}]}
+ "characters": [{"id": "", "clothing": "", "action": ""}]}
 - count says how many people are seen, such as 1girl, 1boy.
-- rating is general, questionable or explicit.
+- rating is general, sensitive, questionable or explicit, by what is visible and not by the
+  mood. A clothed kiss or embrace is sensitive, suggestive or partly dressed is questionable,
+  and only visible nudity or a sexual act is explicit.
 - characters has one entry for everyone seen. For those listed above, id is their label, such
-  as woman A, and action is only what they do and what they wear now. Leave out their physical
-  features, which are added afterwards. Describe anyone else fully in action."""
+  as woman A, and action is only what they do. Leave out their physical features, which are
+  added afterwards. Describe anyone else by their looks and what they do in action.
+- clothing is never empty. It says what they wear now, such as clothed, linen shirt, leather
+  coat. Go by the scene and what happened before. If neither says, use their usual clothes if
+  they fit, or else write clothed. Write shirtless, partially clothed or nude only if the text
+  says so, never because a scene is romantic or intense."""
 
 
 def _lora(character: Character) -> image_cast.Lora | None:

@@ -51,6 +51,7 @@ class ResolvedCharacter:
     action: str
     appearance: str
     lora: Lora | None
+    clothing: str = ""
 
 
 def has_lora(cast: Sequence[CastEntry]) -> bool:
@@ -105,6 +106,7 @@ def resolve(scene: ScenePrompt, cast: Sequence[CastEntry]) -> list[ResolvedChara
                 action=item.action,
                 appearance=_shortened(entry.appearance) if entry else "",
                 lora=entry.lora if entry else None,
+                clothing=item.clothing,
             )
         )
     return resolved
@@ -113,7 +115,8 @@ def resolve(scene: ScenePrompt, cast: Sequence[CastEntry]) -> list[ResolvedChara
 def _rating_tag(wanted: str, campaign_rating: str) -> str:
     """The translator's rating of the picture, within what the campaign allows."""
     wanted = wanted.strip().casefold().removeprefix("rating:")
-    if campaign_rating in ("nsfw", "explicit") and wanted in ("questionable", "explicit"):
+    allowed = ("sensitive", "questionable", "explicit")
+    if campaign_rating in ("nsfw", "explicit") and wanted in allowed:
         return f"rating:{wanted}"
     return "rating:general"
 
@@ -137,12 +140,12 @@ def flatten(
 
     Those whose LoRA is among the loaded files get its trigger word and a short part of their
     appearance. Others, and those whose LoRA has none, are described by their appearance. Each
-    person's looks come before what they do.
+    person's looks come before what they wear and do.
     """
     setting = scene.scene
     parts = [scene.count, _rating_tag(scene.rating, rating)]
     for item in characters:
-        parts += [_looks(item, loaded), item.action]
+        parts += [_looks(item, loaded), item.clothing, item.action]
     parts += [setting.place, setting.lighting, setting.mood, setting.background]
     text = ", ".join(" ".join(part.split()) for part in parts if part.strip())
     return _label.sub(r"\1", text)

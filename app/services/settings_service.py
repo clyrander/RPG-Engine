@@ -31,9 +31,10 @@ are given into one prompt that shows its most striking moment as a single pictur
 - Start with how many people are seen: 1girl, 1boy, or for more 2girls or 1boy, 1girl. Count
   a woman, girl or female as girl, and a man, boy or male as boy. Use 1other if nothing tells.
   These tags only count people and say nothing of their age.
-- Right after the count, write one rating tag for what this picture shows: rating:general for
-  ordinary scenes, rating:questionable for light clothing, flirting or bathing, and
-  rating:explicit for nudity or clearly intimate or sexual scenes.
+- Right after the count, write one rating tag for what is visible in this picture, not for its
+  mood: rating:general for ordinary scenes, rating:sensitive for a clothed kiss, embrace or
+  romantic tension, rating:questionable for suggestive or partly dressed scenes, light
+  clothing or bathing, and rating:explicit only for visible nudity or sexual acts.
 - The content rating and limits below come first. If the content rating is general or
   sensitive, or if anyone seen is or looks under 18 or has an unclear age, always write
   rating:general and show everyone clothed.
@@ -45,8 +46,10 @@ are given into one prompt that shows its most striking moment as a single pictur
   build, stubble, scars.
 - Clothes, armor and weapons in an appearance, such as those after "Usually wears:", are only
   what someone usually has. Add them only if they fit the scene, and never write that label.
-  In bed, bath or intimate scenes, leave out outerwear, armor and weapons, and write their
-  actual state of dress instead.
+  In bed or bath scenes, leave out outerwear, armor and weapons unless the text mentions them.
+- Always say what everyone seen wears now, such as clothed, linen shirt. Write shirtless,
+  partially clothed or nude only if the text says so, never because a scene is romantic or
+  intense.
 - Translate every word that is not English. Use common words for what is seen instead of
   invented or rare ones, such as wool skirt for yllekjol.
 - Only what can be seen. Leave out sounds, smells, feelings, thoughts, speech and game rules.
