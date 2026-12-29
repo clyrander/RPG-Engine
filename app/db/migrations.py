@@ -430,6 +430,25 @@ CAMPAIGN_MIGRATIONS: tuple[Migration, ...] = (
         ) STRICT
         """,
     ),
+    # What can be seen at the end of a turn, in English, as JSON. NULL until there is one, and
+    # again once the turn is edited.
+    ("ALTER TABLE turns ADD COLUMN scene_brief TEXT",),
+    # Image prompts waiting for the player's review, or approved and waiting to be painted.
+    # A painted one is removed, as its picture is then in scene_images.
+    (
+        """
+        CREATE TABLE image_drafts (
+            turn_id         INTEGER PRIMARY KEY REFERENCES turns (id) ON DELETE CASCADE,
+            status          TEXT NOT NULL CHECK (status IN ('draft', 'queued')),
+            positive_prompt TEXT NOT NULL,
+            negative_prompt TEXT NOT NULL,
+            people          INTEGER NOT NULL CHECK (people >= 0),
+            atmosphere      INTEGER NOT NULL CHECK (atmosphere IN (0, 1)),
+            note            TEXT,
+            created_at      TEXT NOT NULL
+        ) STRICT
+        """,
+    ),
 )
 
 

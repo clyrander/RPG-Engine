@@ -12,8 +12,6 @@ import logging
 import re
 import secrets
 import time
-from collections.abc import Sequence
-from dataclasses import replace
 from typing import Any
 
 import httpx
@@ -21,7 +19,7 @@ import httpx
 from app.config import MIB
 from app.errors import ImageError
 from app.services import comfyui_workflow
-from app.services.image_cast import Lora, RegionalPrompt
+from app.services.image_cast import Lora
 from app.services.image_files import image_extension
 from app.services.settings_service import ImageConnection, ImageOptions
 
@@ -32,8 +30,6 @@ SHORT_TIMEOUT = httpx.Timeout(30, connect=5)
 IMAGE_TIMEOUT = httpx.Timeout(300, connect=5)
 # For ComfyUI, including its queue and loading the model.
 COMFYUI_MAX_WAIT = 300
-# With four or more people, each is painted again after the whole picture.
-TWO_STEP_MAX_WAIT = 600
 COMFYUI_POLL_DELAY = 1
 
 MAX_IMAGE_BYTES = 32 * MIB
@@ -41,11 +37,6 @@ MAX_IMAGE_BYTES = 32 * MIB
 MAX_JSON_BYTES = MAX_IMAGE_BYTES * 4 // 3 + MIB
 # A landscape size that SDXL models are trained on.
 DEFAULT_COMFYUI_SIZE = "1216x832"
-# Added where people have parts of their own, which invites pictures made of pieces.
-REGIONAL_NEGATIVE = (
-    "collage, split screen, multiple views, grid, montage, poster, duplicate character, "
-    "cloned face"
-)
 
 _prompt_id = re.compile(r"[A-Za-z0-9-]{1,64}")
 
@@ -147,11 +138,9 @@ def _generate_openai(connection: ImageConnection, options: ImageOptions, prompt:
 # --- ComfyUI -----------------------------------------------------------------
 
 
-def _wait_for_comfyui(
-    connection: ImageConnection, prompt_id: str, max_wait: int
-) -> dict[str, Any]:
+def _wait_for_comfyui(connection: ImageConnection, prompt_id: str) -> dict[str, Any]:
     """Wait for a workflow to finish and return its entry in the history."""
-    deadline = time.monotonic() + max_wait
+    deadline = time.monotonic() + COMFYUI_MAX_WAIT
     while time.monotonic() < deadline:
         history = _request_json(connection, "GET", f"/history/{prompt_id}")
         # Empty while the workflow is waiting or running.
@@ -188,33 +177,10 @@ def _find_output(entry: dict[str, Any]) -> dict[str, str]:
 
 
 def _generate_comfyui(
-    connection: ImageConnection,
-    options: ImageOptions,
-    prompt: str,
-    loras: Sequence[Lora],
-    regional: RegionalPrompt | None,
+    connection: ImageConnection, options: ImageOptions, prompt: str, lora: Lora | None
 ) -> bytes:
     width, height = map(int, (options.size or DEFAULT_COMFYUI_SIZE).split("x"))
-    # Without a place for the zones, everyone stays in the one prompt.
-    node, two_step = None, None
-    if regional and regional.two_step:
-        if two_step := comfyui_workflow.two_step_nodes(options.workflow):
-            node = two_step[0]
-            row = len(regional.zones) < 6
-            width, height = comfyui_workflow.ROW_SIZE if row else comfyui_workflow.GRID_SIZE
-    elif regional:
-        node = comfyui_workflow.regional_node(options.workflow)
-        # Three columns are too narrow in a picture that is not wide.
-        if node and len(regional.zones) == 3 and width <= height:
-            if width == height:
-                width, height = map(int, DEFAULT_COMFYUI_SIZE.split("x"))
-            else:
-                width, height = height, width
-    zones = regional.zones if regional and node else ()
     negative = options.negative_prompt
-    if regional and node:
-        prompt = regional.base
-        negative = ", ".join(filter(None, (negative, REGIONAL_NEGATIVE)))
     seed = secrets.randbelow(2**32)
     workflow = comfyui_workflow.fill(
         options.workflow,
@@ -229,32 +195,17 @@ def _generate_comfyui(
             "cfg": options.cfg,
         },
     )
-    # After filling in, so a tag or a file name is never taken for a placeholder. The LoRAs
-    # come last, to reach the text nodes of the zones.
-    if two_step:
-        # The LoRAs are only loaded where their person is painted again.
-        inpainted = comfyui_workflow.add_inpainting(workflow, two_step, zones, width, height)
-        workflow = comfyui_workflow.add_regions(inpainted, node, zones, width, height)
-    else:
-        if node:
-            workflow = comfyui_workflow.add_regions(workflow, node, zones, width, height)
-        workflow = comfyui_workflow.add_loras(workflow, loras)
+    # After filling in, so a file name is never taken for a placeholder.
+    workflow = comfyui_workflow.add_lora(workflow, lora)
     # Only shown with RPG_LOG_LEVEL=DEBUG, as they tell what happens in the story.
     logger.debug("ComfyUI final_prompt=%r negative_prompt=%r", prompt, negative)
     logger.debug("ComfyUI seed=%d size=%dx%d", seed, width, height)
-    for zone in zones:
-        logger.debug("ComfyUI zone_prompt=%r", zone.text)
-        box = (zone.left, zone.top, zone.right, zone.bottom)
-        logger.debug("ComfyUI zone_box=%s", box)
-        if two_step:
-            logger.debug("ComfyUI inpaint_prompt=%r", zone.detail)
     reply = _request_json(connection, "POST", "/prompt", body={"prompt": workflow})
     prompt_id = reply.get("prompt_id") if isinstance(reply, dict) else None
     # It becomes part of an address.
     if not isinstance(prompt_id, str) or not _prompt_id.fullmatch(prompt_id):
         raise ImageError("ComfyUI sent an unexpected reply")
-    max_wait = TWO_STEP_MAX_WAIT if two_step else COMFYUI_MAX_WAIT
-    output = _find_output(_wait_for_comfyui(connection, prompt_id, max_wait))
+    output = _find_output(_wait_for_comfyui(connection, prompt_id))
     return _request(
         connection, "GET", f"{connection.base_url}/view", limit=MAX_IMAGE_BYTES, params=output
     )
@@ -273,25 +224,15 @@ def generate_image(
     connection: ImageConnection,
     options: ImageOptions,
     prompt: str,
-    loras: Sequence[Lora] = (),
-    regional: RegionalPrompt | None = None,
+    lora: Lora | None = None,
 ) -> bytes:
     """Make one image and return it as PNG, JPEG or WebP. This can take minutes.
 
-    Only ComfyUI loads LoRAs and uses the regional prompt, which then replaces the prompt.
+    Only ComfyUI loads a LoRA.
     """
     prompt = with_prefix(options.prompt_prefix, prompt)
-    if regional:
-        zones = tuple(
-            replace(zone, detail=with_prefix(options.prompt_prefix, zone.detail))
-            if zone.detail
-            else zone
-            for zone in regional.zones
-        )
-        base = with_prefix(options.prompt_prefix, regional.base)
-        regional = replace(regional, base=base, zones=zones)
     if connection.provider == "comfyui":
-        data = _generate_comfyui(connection, options, prompt, loras, regional)
+        data = _generate_comfyui(connection, options, prompt, lora)
     else:
         data = _generate_openai(connection, options, prompt)
     if len(data) > MAX_IMAGE_BYTES or image_extension(data) is None:

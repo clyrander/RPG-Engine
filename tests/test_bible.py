@@ -259,18 +259,20 @@ def test_the_plan_is_made_to_fit_the_bible(table, game):
         assert text in user
 
 
-def test_pictures_get_the_boundaries_and_no_secrets(table, game, image_server):
+def test_pictures_get_the_boundaries_and_no_secrets(table, game):
     play = table(written())
     play("I greet Odila")
     changes = {"image_provider": "openrouter", "image_model": "some/image-model"}
     assert game.client.patch("/api/settings", json=changes).status_code == 200
+    game.provider.replies = [game.completion(json.dumps({"scene_brief": {"setting": "harbour"}}))]
     game.provider.reply = game.completion("foggy harbour")
-    picture = {"data": [{"b64_json": base64.b64encode(PNG).decode()}]}
-    image_server.reply = httpx.Response(200, json=picture)
-    response = game.client.post(f"{CAMPAIGNS}/{game.slug}/turns/turn-0001/image")
+    game.provider.requests.clear()
+    response = game.client.post(f"{CAMPAIGNS}/{game.slug}/turns/turn-0001/image-draft")
     assert response.status_code == 200, response.text
-    sent = game.provider.requests[-1].content.decode()
-    assert LINE in sent and VEIL in sent and SECRET not in sent
+    assert len(game.provider.requests) == 2
+    for request in game.provider.requests:
+        sent = request.content.decode()
+        assert LINE in sent and VEIL in sent and SECRET not in sent
 
 
 @pytest.mark.parametrize("rating", ["sensitive", "nsfw"])

@@ -247,6 +247,7 @@
 
 <nav id="menu" class="menu" popover>
   <a class="button" href="/">Campaigns</a>
+  <button id="drafts-button" class="button" type="button" hidden>Image prompts</button>
   <a class="button" href="/gallery">Gallery</a>
   <a class="button" href="/settings">Settings</a>
   <button id="dice-toggle" class="button" type="button" aria-pressed="false" title="On this device only">3D dice: off</button>
@@ -271,6 +272,20 @@
     </div>
     <p class="muted small">Playing the scene asks the Dungeon Master to narrate the rest. What it restores is the same.</p>
   </form>
+</dialog>
+
+<dialog id="drafts-dialog" class="drafts-dialog" aria-labelledby="drafts-title">
+  <div class="stack">
+    <h2 id="drafts-title">Image prompts</h2>
+    <p class="muted small">Nothing is painted until you queue it.</p>
+    <p id="drafts-empty" class="muted">No prompts are waiting.</p>
+    <ul id="drafts-list"></ul>
+    <p id="drafts-error" class="error" role="alert" hidden></p>
+    <div class="actions">
+      <button id="drafts-queue" class="primary" type="button" disabled>Queue selected</button>
+      <button id="drafts-close" type="button">Close</button>
+    </div>
+  </div>
 </dialog>
 
 <dialog id="consent-dialog" aria-labelledby="consent-title" aria-describedby="consent-warning">

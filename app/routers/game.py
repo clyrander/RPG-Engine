@@ -28,10 +28,16 @@ from app.schemas.game import (
 )
 from app.schemas.memory import SummaryEdit, SummaryOut
 from app.schemas.rest import RestRequest
-from app.schemas.scene_image import SceneFilename, TurnImageOut
+from app.schemas.scene_image import (
+    DraftEdit,
+    DraftQueue,
+    DraftRequest,
+    ImageDraft,
+    SceneFilename,
+)
 from app.services import (
     campaign_service,
-    illustration_service,
+    image_draft_service,
     log_service,
     memory_service,
     scene_image_service,
@@ -129,14 +135,64 @@ def regenerate_turn(
     )
 
 
-@router.post("/turns/{client_turn_id}/image")
-def illustrate_turn(
-    slug: AvailableSlug, client_turn_id: str, conn: GlobalConn, settings: SettingsDep
-) -> TurnImageOut:
-    """Make or replace the picture of a turn and wait for it, which can take minutes."""
-    return illustration_service.illustrate(
-        conn, settings, slug, client_turn_id=client_turn_id
+@router.post("/turns/{client_turn_id}/image-draft")
+def draft_image(
+    slug: AvailableSlug,
+    client_turn_id: str,
+    conn: GlobalConn,
+    settings: SettingsDep,
+    body: DraftRequest | None = None,
+) -> ImageDraft | None:
+    """Write an image prompt for the player to review. Nothing is painted. null if an
+    automatic request found no scene brief."""
+    body = body or DraftRequest()
+    return image_draft_service.create(
+        conn,
+        settings,
+        slug,
+        client_turn_id=client_turn_id,
+        generalize=body.generalize,
+        automatic=body.automatic,
     )
+
+
+@router.get("/image-drafts")
+def list_image_drafts(slug: AvailableSlug, settings: SettingsDep) -> list[ImageDraft]:
+    return image_draft_service.list_drafts(settings, slug)
+
+
+@router.post("/image-drafts/queue", status_code=202)
+def queue_image_drafts(
+    slug: AvailableSlug,
+    body: DraftQueue,
+    conn: GlobalConn,
+    settings: SettingsDep,
+    background: BackgroundTasks,
+) -> list[ImageDraft]:
+    """Approve drafts and paint them in the background."""
+    jobs = image_draft_service.queue(conn, settings, slug, body.client_turn_ids)
+    background.add_task(image_draft_service.paint, settings, slug, jobs)
+    return jobs
+
+
+@router.patch("/image-drafts/{client_turn_id}")
+def edit_image_draft(
+    slug: AvailableSlug,
+    client_turn_id: str,
+    body: DraftEdit,
+    conn: GlobalConn,
+    settings: SettingsDep,
+) -> ImageDraft:
+    return image_draft_service.edit(
+        conn, settings, slug, client_turn_id=client_turn_id, changes=body
+    )
+
+
+@router.delete("/image-drafts/{client_turn_id}", status_code=204)
+def discard_image_draft(
+    slug: AvailableSlug, client_turn_id: str, conn: GlobalConn, settings: SettingsDep
+) -> None:
+    image_draft_service.discard(conn, settings, slug, client_turn_id=client_turn_id)
 
 
 @router.get("/scene-images/{filename}")

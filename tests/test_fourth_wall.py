@@ -83,7 +83,7 @@ def test_other_prompts_never_roll(roll):
         image_pending=False,
     )
     prompts = [
-        prompt_service.build_image_prompt("Draw", [turn], [], rating="general")[0],
+        prompt_service.build_backfill_prompt([turn], [], rating="general"),
         prompt_service.build_plan_prompt(CAMPAIGN, make_state(), [], summary=None),
         prompt_service.build_summary_prompt(CAMPAIGN, None, []),
     ]

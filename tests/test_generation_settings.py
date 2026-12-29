@@ -41,7 +41,7 @@ def play_all(game, image_server, monkeypatch):
         if "preparing in secret" in system:
             use, reply = "plan", "no plan"
         elif system.startswith("You are the Dungeon Master"):
-            use, reply = "turn", '{"messages": [{"text": "Fog."}]}'
+            use, reply = "turn", '{"messages": [{"text": "Fog."}], "scene_brief": {"setting": "quay"}}'
         elif system.startswith("You help the author"):
             use, reply = "draft", '{"draft": {"premise": "Fog"}}'
         elif system.startswith("You keep the memory"):
@@ -56,7 +56,7 @@ def play_all(game, image_server, monkeypatch):
     def play():
         for number in (1, 2):
             assert game.play(f"turn-{number:04}").status_code == 200
-        response = game.client.post(f"{game.url}/turn-0002/image")
+        response = game.client.post(f"{game.url}/turn-0002/image-draft")
         assert response.status_code == 200, response.text
         head = {"format": "rpg-engine-campaign", "schema_version": 1}
         body = {"blueprint": head, "sections": ["premise"]}

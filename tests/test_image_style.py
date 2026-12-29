@@ -51,18 +51,28 @@ def server(image_server):
 
 @pytest.fixture
 def studio(game, call, server):
-    """Play a turn in a campaign made from a blueprint. Returns what illustrates it."""
+    """Play a turn in a campaign made from a blueprint. Returns what illustrates it: a
+    draft, painted as it is. Gives back the picture, or the draft if painting failed."""
 
-    def sit_down(blueprint, answer="Fog.", *, npcs=(), **changes):
+    def sit_down(blueprint, answer="Fog.", *, npcs=(), brief=None, **changes):
         game.slug = make(game.client, blueprint, confirm_mature=True)["slug"]
         game.url = f"{CAMPAIGNS}/{game.slug}/turns"
         response = game.client.patch("/api/settings", json=SETTINGS | changes)
         assert response.status_code == 200, response.text
-        game.answer(answer, npc_updates=[{"name": name} for name in npcs])
+        reply = {"messages": [{"text": answer}], "scene_brief": brief or {"setting": "a room"}}
+        reply["state_changes"] = {"npc_updates": [{"name": name} for name in npcs]}
+        game.provider.reply = game.completion(json.dumps(reply))
         assert game.play().status_code == 200
         game.provider.reply = game.completion("a quay")
         game.provider.requests.clear()
-        return lambda status=200: call("POST", "/turns/turn-0001/image", status=status)
+
+        def draw():
+            call("POST", "/turns/turn-0001/image-draft")
+            call("POST", "/image-drafts/queue", {"client_turn_ids": ["turn-0001"]}, status=202)
+            left = call("GET", "/image-drafts")
+            return left[0] if left else game.turns()[0]["image"]
+
+        return draw
 
     return sit_down
 
@@ -106,7 +116,7 @@ def test_without_a_style_nothing_changes(studio, server):
         "steps": 28,
         "cfg": 6,
     }
-    assert image["note"] is None
+    assert image["prompt"] == "a quay"
     assert "/models/checkpoints" not in [item.url.path for item in server.requests]
 
 
@@ -131,7 +141,7 @@ def test_the_style_adds_its_tags_and_overrides_the_rest(studio, server, paint):
     }
     assert painted(server) == expected
     # The prompt shown with the picture describes only the scene, as before.
-    assert (image["prompt"], image["note"]) == ("a quay", None)
+    assert image["prompt"] == "a quay"
     assert paint()["note"] is None
     assert painted(server) == expected | {"size": (832, 1216)}
 
@@ -169,23 +179,26 @@ def test_a_lowered_rating_leaves_out_tags_and_model_for_adults(studio, server, c
 def test_a_missing_model_is_replaced_and_told(studio, server, paint):
     server.models = [MINE]
     draw = studio(draft(style_profile={"checkpoint": THEIRS}))
-    for made in (draw(), paint()):
-        assert THEIRS in made["note"] and "Settings" in made["note"]
-        assert painted(server)["model"] == MINE
+    draw()
+    assert painted(server)["model"] == MINE
+    note = paint()["note"]
+    assert THEIRS in note and "Settings" in note
+    assert painted(server)["model"] == MINE
 
 
-def test_an_unreachable_comfyui_is_found_before_the_prompt_is_written(studio, server, game):
+def test_an_unreachable_comfyui_leaves_the_draft(studio, server):
     server.models = httpx.ConnectError("refused")
     draw = studio(draft(style_profile={"checkpoint": THEIRS}))
-    assert draw(502)["error"]["code"] == "image_error"
-    assert game.provider.requests == []
+    left = draw()
+    assert left["status"] == "draft" and "could not be reached" in left["note"]
+    assert not [item for item in server.requests if item.url.path == "/prompt"]
 
 
 def test_a_workflow_that_names_its_own_model_and_steps_keeps_them(studio, server):
     node = {"class_type": "X", "inputs": {"text": "%prompt%", "steps": 9}}
     workflow = json.dumps({"1": node})
     style = {"checkpoint": THEIRS, "steps": 40}
-    assert studio(draft(style_profile=style), comfyui_workflow=workflow)()["note"] is None
+    studio(draft(style_profile=style), comfyui_workflow=workflow)()
     (sent,) = [item for item in server.requests if item.url.path == "/prompt"]
     assert json.loads(sent.content)["prompt"]["1"]["inputs"] == {
         "text": "score_9, a quay",
@@ -198,7 +211,7 @@ def test_a_workflow_that_names_its_own_model_and_steps_keeps_them(studio, server
 def test_other_servers_keep_the_players_model(studio, server, size, sent):
     style = {"positive": "ink", "checkpoint": THEIRS, "scene_size": "1024x768", "steps": 40}
     changes = {"image_provider": "openrouter", "image_model": "some/model", "image_size": size}
-    assert studio(draft(style_profile=style), **changes)()["note"] is None
+    studio(draft(style_profile=style), **changes)()
     (request,) = server.requests
     body = {"model": "some/model", "prompt": "score_9, ink, a quay", "n": 1}
     assert json.loads(request.content) == (body | {"size": sent} if sent else body)
@@ -227,16 +240,20 @@ CAST = {
     ],
 }
 ANSWER = "Ada Holm and Tomas stand on the quay by the road. Ebba is in the Undertow."
+SEEN = {
+    "setting": "on the quay by the road",
+    "present": [{"name": "Ada Holm"}, {"name": "Tomas"}],
+    "absent": ["Ebba"],
+}
 
 
 def test_the_translator_is_told_what_the_named_and_known_look_like(studio, game):
-    studio(draft(**CAST), ANSWER, npcs=["Tomas"])()
+    studio(draft(**CAST), ANSWER, npcs=["Tomas"], brief=SEEN)()
     prompt = game.prompt()
-    assert "person A: age 45, grey braid" in prompt
+    assert "person A. looks: age 45, grey braid" in prompt
     # Not known at first, but the party has met him now.
-    assert "person B: burned hands" in prompt
-    assert "person A and person B stand on the quay" in prompt
-    assert "The Quay: wet stones" in prompt
+    assert "person B. looks: burned hands" in prompt
+    assert "Look of the place: wet stones" in prompt
     # Not named, or only by a word that any road has.
     assert "oilskin coat" not in prompt and "white dust" not in prompt
     # Neither secrets nor what is hidden, even if the story names it.
@@ -244,7 +261,7 @@ def test_the_translator_is_told_what_the_named_and_known_look_like(studio, game)
 
 
 def test_a_sheet_comes_before_the_blueprint(studio, game, call):
-    draw = studio(draft(**CAST), ANSWER)
+    draw = studio(draft(**CAST), ANSWER, brief=SEEN)
     body = {"name": "ADA HOLM", "role": "npc", "class_name": "Bard", "abilities": ABILITIES}
     call("POST", "/characters", body | {"visual_prompt": "shaved head"}, status=201)
     draw()

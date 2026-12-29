@@ -17,6 +17,7 @@ from app.schemas.character import Ability
 from app.schemas.common import LlmModel, Name
 from app.schemas.dice import Dice
 from app.schemas.notebook import NotebookUpdate
+from app.schemas.scene_image import SceneBrief
 from app.schemas.state import StateChanges
 from app.services.names import name_key
 from app.services.rules_engine import SKILLS, RollMode
@@ -122,3 +123,5 @@ class ParsedReply(BaseModel):
     # Why the state changes were rejected, for the LLM only.
     problems: list[str] = Field(default_factory=list)
     notebook: NotebookUpdate = Field(default_factory=NotebookUpdate)
+    # For pictures. None if it was not asked for or could not be read.
+    brief: SceneBrief | None = None

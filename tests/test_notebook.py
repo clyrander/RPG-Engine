@@ -376,7 +376,7 @@ def test_nothing_secret_reaches_the_player(game, table, call, db, monkeypatch, c
     assert SECRET not in json.dumps(answers)
     assert game.others and SECRET not in "".join(game.others)
     story = turn_service.completed_turns(db)
-    image = prompt_service.build_image_prompt("Draw", story, [], rating="general")
+    image = prompt_service.build_backfill_prompt(story, [], rating="general")
     assert SECRET not in json.dumps(image)
     # The test would prove nothing if the secrets were not there.
     assert SECRET in game.prompts[-1]

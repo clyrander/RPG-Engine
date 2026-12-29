@@ -143,15 +143,19 @@ tries again a few turns later. The secrets are never shown in the app, but they 
 ## Scene images
 
 Pictures are off until you choose a provider under **Settings → Scene images**. Then press
-**Illustrate** below a turn, or have one made after every turn. You can keep playing while
-a picture is made, and undoing or regenerating a turn removes its picture.
+**Illustrate** below a turn. The app writes an image prompt for you to check, and nothing is
+painted until you queue it. You can edit both prompts, approve several at once, and go on
+playing. With **Draft a prompt after every turn**, drafts wait under **Image prompts** in the
+menu. Undoing or regenerating a turn removes its picture and draft.
 
-A picture takes two steps. The prompt translator, a text model, describes the scene, and
-the image server draws it. Without a translator model of its own, the Dungeon Master's
-model is used. Write what characters look like under **Appearance** on their sheets, in
-English, so that they look the same in every picture. **Advanced image settings** on a sheet
-takes an optional LoRA, which ComfyUI loads for scenes and portraits. Keep the appearance
-filled in, as it is used if the LoRA is missing and portraits need it.
+A scene with three or more people can mix up their features, so the dialog warns of it. Four
+or more are drawn as a view of the place and its mood.
+
+The prompt translator, a text model, writes the prompt from a short description that the
+Dungeon Master gives of each turn. Without a translator model of its own, the Dungeon
+Master's model is used. Write what characters look like under **Appearance** on their sheets,
+in English. **Advanced image settings** on a sheet takes an optional LoRA, which ComfyUI loads
+for portraits only.
 
 **ComfyUI:**
 
@@ -169,8 +173,6 @@ filled in, as it is used if the LoRA is missing and portraits need it.
    **Workflow**. Replace the prompt text with `%prompt%`. You can also use
    `%negative_prompt%`, `%seed%`, `%width%`, `%height%`, `%model%`, `%steps%` and `%cfg%`,
    always in quotes. It needs a Save Image or Preview Image node.
-   When characters with a LoRA are in a scene, ComfyUI may get another size than yours: three
-   people get a wide picture, and four to six get 1536x896 or 1344x1024.
 4. If Ollama shares the graphics card, turn on **Free Ollama's graphics memory before
    painting**. Its models are then unloaded once the prompt is written, so the Dungeon
    Master's next answer takes longer. This does not work with LM Studio.

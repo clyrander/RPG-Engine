@@ -93,11 +93,14 @@ def store(
     data: bytes,
     prompt: str,
     model: str | None,
+    draft: str | None = None,
 ) -> SceneImage:
     """Save the picture of a completed turn, replacing any earlier one.
 
     The turn is named by client_turn_id because SQLite reuses the id of an undone turn,
-    and this picture may have been asked for before that.
+    and this picture may have been asked for before that. draft is the created_at of the
+    queued draft it was painted from, which is removed with it. Without that draft the
+    picture is no longer wanted.
     """
     extension = image_extension(data)
     if extension is None:
@@ -119,6 +122,14 @@ def store(
                 model=model,
                 created_at=utc_now(),
             )
+            if draft is not None:
+                done = db.execute(
+                    "DELETE FROM image_drafts "
+                    "WHERE turn_id = ? AND status = 'queued' AND created_at = ?",
+                    (image.turn_id, draft),
+                )
+                if done.rowcount == 0:
+                    raise NotFound("The draft was removed or changed")
             replaced = find_filename(db, image.turn_id)
             path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             with path.open("xb") as output:

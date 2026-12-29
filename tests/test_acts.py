@@ -304,7 +304,7 @@ def test_nothing_of_the_acts_reaches_the_player(table, game, settings, monkeypat
     assert others and SECRET not in json.dumps(others)
     with open_db(campaign_db_path(settings, game.slug)) as db:
         turns = turn_service.completed_turns(db)
-    image = prompt_service.build_image_prompt("Draw", turns, [], rating="general")
+    image = prompt_service.build_backfill_prompt(turns, [], rating="general")
     assert SECRET not in json.dumps(image) + caplog.text
 
 

@@ -7,9 +7,17 @@ import { setUpCombat, showCombat } from "./combat.js";
 import { sendWithConsent } from "./consent.js";
 import { rollDice, setUpDice } from "./dice3d.js";
 import { actions, button } from "./dom.js";
+import { loadDrafts, setUpDrafts } from "./drafts.js";
 import { closeDrawerOverStory, setUpDrawers, showDrawerState } from "./drawers.js";
 import { editable, openEditor } from "./editturn.js";
-import { illustrateNew, removeScene, sceneFor, setUpImages } from "./images.js";
+import {
+  illustrateNew,
+  removeScene,
+  sceneFinished,
+  sceneFor,
+  setUpImages,
+  updateScenes,
+} from "./images.js";
 import { showReplacedEntry } from "./journal.js";
 import { setUpRest, showRest } from "./rest.js";
 
@@ -156,7 +164,8 @@ async function waitForAnswer() {
  *  slow answer cannot bring back old values. */
 async function refreshState() {
   const request = ++stateRequests;
-  const state = await api("GET", `${campaignUrl}/state`);
+  // The drafts too, as undoing or editing a turn changes them.
+  const [state] = await Promise.all([api("GET", `${campaignUrl}/state`), loadDrafts()]);
   if (request !== stateRequests) return;
   showCoins(state.coins);
   // The strip takes its height from the story, which must not hide the last lines.
@@ -419,6 +428,13 @@ input.addEventListener("keydown", (event) => {
   if (!busy) $("#composer").requestSubmit();
 });
 
+/** What the player did in a draft's turn, if that turn is on the page. */
+function draftTitle({ client_turn_id: id, turn_id }) {
+  const text = played.get(id)?.player_text ?? "";
+  if (!text) return `Turn ${turn_id}`;
+  return text.length > 60 ? `${text.slice(0, 60)}…` : text;
+}
+
 // --- Page -------------------------------------------------------------------
 
 function setOldest(page) {
@@ -483,6 +499,13 @@ run(async () => {
     fetchLatest(),
   ]);
   setUpImages(campaignUrl, settings);
+  setUpDrafts(campaignUrl, {
+    onChange: updateScenes,
+    onFinished: sceneFinished,
+    titleOf: draftTitle,
+  });
+  // Before the turns are shown, as they show what is waiting for them.
+  await loadDrafts();
   setUpAvatars(campaignUrl, settings);
   $("#llm-warning").hidden = settings.llm_ready;
   $("#campaign-name").textContent = campaign.display_name;

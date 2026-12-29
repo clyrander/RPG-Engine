@@ -10,7 +10,6 @@ from fastapi.testclient import TestClient
 from app.db.campaign_db import campaign_dir
 from app.main import create_app
 from app.services.image_cast import MAX_ANCHORS
-from tests.test_illustrations import queued_nodes, use_comfyui
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"pixels"
 JPEG = b"\xff\xd8\xff" + b"pixels"
@@ -128,6 +127,33 @@ def test_painting_needs_an_appearance(call, mira, painter):
     error = call("POST", f"/characters/{mira['id']}/avatar", status=409)["error"]
     assert "Appearance" in error["message"]
     assert painter.requests == []
+
+
+def use_comfyui(game, image_server, lora_list):
+    """Paint with ComfyUI, which has the given reply for its list of LoRAs."""
+    changes = {"image_provider": "comfyui", "comfyui_base_url": "http://gpu:8188"}
+    assert game.client.patch("/api/settings", json=changes).status_code == 200
+    prompt_id = "0f5c2f3e-1111-4222-8333-444455556666"
+    output = {"filename": "p.png", "subfolder": "", "type": "temp"}
+    entry = {"outputs": {"7": {"images": [output]}}, "status": {"status_str": "success"}}
+
+    def handle(request):
+        image_server.requests.append(request)
+        path = request.url.path
+        if path == "/models/loras":
+            return lora_list
+        if path == "/prompt":
+            return httpx.Response(200, json={"prompt_id": prompt_id})
+        if path == "/view":
+            return httpx.Response(200, content=PNG)
+        return httpx.Response(200, json={prompt_id: entry})
+
+    image_server.handle = handle
+
+
+def queued_nodes(image_server):
+    (request,) = [item for item in image_server.requests if item.url.path == "/prompt"]
+    return json.loads(request.content)["prompt"]
 
 
 @pytest.fixture

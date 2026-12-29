@@ -189,7 +189,7 @@ model, set its provider to **Custom**, as OpenRouter is preselected.
 | **Test connection** | "It works." |
 | **Load model list** under Scene images | Your checkpoints |
 | Play a turn | An answer without a note about its format |
-| **Illustrate** below the turn | A picture |
+| **Illustrate** below the turn, then **Queue selected** | A picture |
 
 The first turn takes longer, as the app also asks for a
 [secret plot](architecture.md#the-hidden-dm-notebook).
@@ -207,7 +207,7 @@ turn with the network disconnected. The pages load no fonts or scripts from othe
   Settings only tells the app what the server is set to. Temperature, Top P and a limit for
   replies are sent if you fill in the
   [generation settings](configuration.md#generation-settings).
-- **Fixed timeouts.** The app waits 300 seconds for an LLM answer, and as long for ComfyUI, or 600 for a scene with four to six people that is painted in two steps.
+- **Fixed timeouts.** The app waits 300 seconds for an LLM answer, and as long for ComfyUI.
 - **Answers are not streamed.** The text appears when the whole answer is ready.
 - **One custom LLM address.** The Dungeon Master and the prompt translator can use different
   models, but not two different custom servers.

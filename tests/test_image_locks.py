@@ -164,5 +164,5 @@ def test_v18_campaign_gets_the_lock_table(tmp_path):
     migrate(path, CAMPAIGN_MIGRATIONS[:18], create=True)
     migrate_campaign(path)
     with open_db(path) as conn:
-        assert schema_version(conn) == len(CAMPAIGN_MIGRATIONS) == 19
+        assert schema_version(conn) == len(CAMPAIGN_MIGRATIONS)
         assert conn.execute("SELECT COUNT(*) FROM locked_images").fetchone()[0] == 0

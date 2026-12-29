@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-import base64
 import io
 import json
 import sqlite3
 import zipfile
 from typing import get_args
 
-import httpx
 import pytest
 
 from app.db import global_db
@@ -65,16 +63,15 @@ def test_the_dungeon_master_gets_the_rating(game, call):
 
 
 @pytest.mark.parametrize("rating", RATINGS)
-def test_the_prompt_translator_gets_the_rating(game, call, image_server, rating):
+def test_the_prompt_translator_gets_the_rating(game, call, rating):
     call("PATCH", "", {"content_rating": rating})
     game.play()
     changes = {"image_provider": "openrouter", "image_model": "some/image-model"}
     changes |= {"prompt_translator_instructions": "Tags only"}
     assert game.client.patch("/api/settings", json=changes).status_code == 200
+    game.provider.replies = [game.completion(json.dumps({"scene_brief": {"setting": "harbour"}}))]
     game.provider.reply = game.completion("foggy harbour")
-    picture = {"data": [{"b64_json": base64.b64encode(PNG).decode()}]}
-    image_server.reply = httpx.Response(200, json=picture)
-    call("POST", "/turns/turn-0001/image")
+    call("POST", "/turns/turn-0001/image-draft")
     prompt = system_prompt(game)
     assert prompt.startswith("Tags only") and ratings_in(prompt) == [rating]
     assert all(limit in prompt for limit in LIMITS)
@@ -92,7 +89,7 @@ def test_the_prompt_translator_gets_the_rating(game, call, image_server, rating)
 def test_the_negative_prompt_follows_the_rating(game, call, monkeypatch, rating, expected):
     seen = []
 
-    def generate(_server, options, _prompt, loras=(), regional=None):
+    def generate(_server, options, _prompt, lora=None):
         seen.append(options.negative_prompt)
         return PNG
 
@@ -102,7 +99,12 @@ def test_the_negative_prompt_follows_the_rating(game, call, monkeypatch, rating,
     changes = {"image_provider": "comfyui", "comfyui_base_url": "http://localhost:8188"}
     changes |= {"image_model": "sdxl", "image_negative_prompt": "blurry"}
     assert game.client.patch("/api/settings", json=changes).status_code == 200
-    call("POST", "/turns/turn-0001/image")
+    game.provider.replies = [game.completion(json.dumps({"scene_brief": {"setting": "harbour"}}))]
+    game.provider.reply = game.completion("foggy harbour")
+    draft = call("POST", "/turns/turn-0001/image-draft")
+    assert draft["negative_prompt"] == "blurry"
+    body = {"client_turn_ids": ["turn-0001"]}
+    call("POST", "/image-drafts/queue", body, status=202)
     assert seen == [expected]
 
 

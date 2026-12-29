@@ -17,7 +17,7 @@ from pydantic import TypeAdapter, ValidationError
 from app.errors import LlmError
 from app.schemas.llm import LlmMessage, ParsedReply
 from app.schemas.notebook import NotebookUpdate, StoryPlan
-from app.schemas.scene_image import ScenePrompt
+from app.schemas.scene_image import SceneBrief, read_brief
 from app.schemas.state import StateChanges
 
 # Bounds the work on long replies full of braces.
@@ -29,12 +29,12 @@ MAX_PROBLEMS = 10
 STRING_OR_TRAILING_COMMA = re.compile(r'("(?:\\.|[^"\\])*")|,(?=\s*[}\]])', re.DOTALL)
 FENCED = re.compile(r"\A```[\w-]*[ \t]*\n(.*?)\n?```\Z", re.DOTALL)
 
-# The start of a JSON object, unlike the braces around weighted tags.
-JSON_START = re.compile(r'\{\s*"|"characters"')
 
 # A name that no story would use, so that it can be found in a reply that is not JSON.
 NOTEBOOK_KEY = "dm_notebook"
-SECRET_START = re.compile(rf"{NOTEBOOK_KEY}|<think>", re.IGNORECASE)
+BRIEF_KEY = "scene_brief"
+# The brief is no secret, but it is not a part of the story either.
+SECRET_START = re.compile(rf"{NOTEBOOK_KEY}|{BRIEF_KEY}|<think>", re.IGNORECASE)
 
 # strict=False accepts line breaks inside strings, a common LLM mistake.
 _decoder = json.JSONDecoder(strict=False)
@@ -101,20 +101,21 @@ def parse_draft(raw: str) -> dict[str, Any]:
     raise LlmError("The draft could not be read. Try again, or use another model")
 
 
-def parse_scene(raw: str) -> ScenePrompt | None:
-    """Read a structured image prompt, or None if the reply is a line of tags instead."""
-    text = raw.rpartition("</think>")[2].partition("<think>")[0]
-    for value, _ in _find_objects(text, "characters"):
-        try:
-            scene = ScenePrompt.model_validate(value)
-        except ValidationError:
-            continue
-        if scene.characters or any(scene.scene.model_dump().values()):
-            return scene
-    # Half a JSON object must not be drawn as if it were tags.
-    if JSON_START.search(text):
-        raise LlmError("The translator's JSON could not be read")
+def parse_brief(raw: str) -> SceneBrief | None:
+    """Read a brief that was asked for on its own, or None if there is none to use."""
+    text = raw.rpartition("</think>")[2]
+    for value, _ in _find_objects(text, BRIEF_KEY):
+        if brief := read_brief(value[BRIEF_KEY]):
+            return brief
     return None
+
+
+def load_json(text: str | None) -> Any:
+    """Stored JSON, or None if there is none that can be read."""
+    try:
+        return json.loads(text) if text else None
+    except (ValueError, RecursionError):
+        return None
 
 
 def _problems(exc: ValidationError) -> list[str]:
@@ -165,6 +166,7 @@ def parse_reply(raw: str) -> ParsedReply:
             changes=changes,
             problems=problems,
             notebook=notebook,
+            brief=read_brief(reply.get(BRIEF_KEY)),
         )
 
     # The Dungeon Master was asked for JSON and has chosen prose. Artists.

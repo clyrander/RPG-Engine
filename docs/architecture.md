@@ -61,6 +61,7 @@ which takes the write lock at once.
 | `relationships`, `relationship_events` | Feelings and memories |
 | `story_summaries` | Summaries, each tied to the last turn it covers |
 | `scene_images` | Picture file and prompt per turn |
+| `image_drafts` | Image prompts waiting for review or painting |
 | `locked_images` | Pictures kept when replaced, and what restoring them needs |
 | `world`, `world_hexes`, `world_landmarks`, `world_realms`, `world_relations`, `world_events` | The map, its clock and rumors |
 | `world_journeys` | One row with the number of journeys and a secret encounter that waits, as JSON |
@@ -71,7 +72,7 @@ which takes the write lock at once.
 ## Migrations
 
 The version is SQLite's `PRAGMA user_version`. `app/db/migrations.py` has one tuple per
-database type: 3 migrations for `global.db` and 19 for `campaign.db`.
+database type: 3 migrations for `global.db` and 21 for `campaign.db`.
 
 | Campaign version | Added |
 |---|---|
@@ -91,6 +92,7 @@ database type: 3 migrations for `global.db` and 19 for `campaign.db`.
 | 17 | Journeys, and the author's names of places |
 | 18 | Optional LoRA of a character |
 | 19 | Locked pictures |
+| 20–21 | Scene briefs; image drafts |
 
 - An existing database is copied to `data/backups/` before it is migrated.
 - Each migration commits together with its version number.
@@ -214,8 +216,9 @@ A campaign made from a blueprint with places on the map also has these:
 
 ## Images
 
-A picture is a separate request after the turn, so it cannot make a turn fail. An LLM first
-turns the scene into an image prompt, and then the image server draws it. For ComfyUI, the app
+A picture cannot make a turn fail. The Dungeon Master describes each scene briefly, an LLM
+turns that into an image prompt when asked, and the image server draws it once the player has
+approved the prompt. For ComfyUI, the app
 posts the workflow to `/prompt`, polls `/history/{id}` every second and fetches the file from
 `/view`. Files must be PNG, JPEG or WebP.
 

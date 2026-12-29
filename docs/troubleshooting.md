@@ -106,8 +106,8 @@ With Docker, replace the first line with
 | "could not be reached. Is it running?" | The address, `--listen` with Docker, and the firewall |
 | "did not accept the request" | The checkpoint, or a node that is not installed. Read ComfyUI's console |
 | "could not finish the workflow" | An error while drawing, often too little graphics memory. Read ComfyUI's console |
-| "took too long to make the image" | Over 300 seconds, or 600 for four to six people painted in two steps, including ComfyUI's queue |
-| "The picture is taking too long" | The page waited 20 minutes. Pictures are made one at a time, so others may be first. **Retry** waits again if it is still being made |
+| "took too long to make the image" | Over 300 seconds, including ComfyUI's queue |
+| "The picture is taking too long" | The page waited 20 minutes for a prompt. Prompts and pictures are made one at a time, so others may be first. **Retry** waits again |
 | "The workflow made no image" | Add a Save Image or Preview Image node |
 | "is not in API format" | Export the workflow with **Export (API)** |
 | "The image prompt could not be written" | The *LLM* failed, not ComfyUI |

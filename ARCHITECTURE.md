@@ -64,7 +64,8 @@ Scene images use these:
 
 | Service | Responsibility |
 |---|---|
-| `illustration_service` | Makes the picture of a turn, from its text to the stored file |
+| `image_draft_service` | Writes image drafts, and paints the approved ones |
+| `illustration_service` | The prompt translator and the queue, shared with portraits |
 | `image_service` | HTTP clients for OpenAI-compatible image APIs and ComfyUI |
 | `image_style` | Combines the campaign's own style with the settings |
 | `comfyui_workflow` | Checks workflows and fills in their placeholders |
@@ -350,123 +351,60 @@ stores nothing: the draft is sent with the request, and only the sections asked 
 
 ## Scene images
 
-1. Check the settings and reserve the turn's picture in memory. A second request gets a
-   409 with the code `image_in_progress`. Then wait in `illustration_service.in_turn()`.
-2. The prompt translator turns the scene into an English prompt. It gets the turn, some of
-   the one before it, and the `visual_prompt` of the characters present.
-3. `image_service` makes the picture, with the player's prefix before the prompt.
-4. Write the file, then save its row in a transaction that checks the turn still exists.
+A picture is made in two requests by the player, and nothing is painted without approval.
 
-- A picture is always a request of its own, after the turn is saved, so it can never fail
-  or delay a turn. In automatic mode the page sends that request.
-- Scenes and portraits share one queue in memory, for all campaigns, and are made one at a time
-  in the order they were asked for. It is not an `asyncio.Lock`, as the endpoints run in threads,
-  and a `threading.Lock` would not keep the order. **Limit:** turns, summaries and plans do not
-  wait in it, so the LLM can still be asked for those meanwhile.
-- The campaign is not reserved, so the player can go on playing, undo the turn or delete
-  the campaign. The picture is then dropped, though it may have been billed.
+1. **Brief.** With pictures on, the Dungeon Master adds `scene_brief` to its reply: the shot,
+   the place, the light, who is there with clothing and action, and who is not. It is in
+   English and saved in `turns.scene_brief`. It is never shown on the game page.
+2. **Draft.** `image_draft_service.create()` has the prompt translator turn the brief, and
+   nothing else of the story, into a line of tags. The row in `image_drafts` has the positive
+   and negative prompt for the player to edit.
+3. **Queue.** Approved drafts are painted in the background, one at a time. A painted one is
+   removed in the transaction that saves its row in `scene_images`.
+
+- A brief that is missing or unreadable is `NULL` and costs the turn nothing. There is none
+  for out of character turns or with pictures off. Rewording a turn clears it and marks its
+  draft as written before the edit.
+- A turn without a brief gets one when the player asks for a draft, in one request that has no
+  secrets. An automatic draft never asks for it. If it fails or is refused, the draft is empty
+  and the player writes the prompt. If the translator fails, the draft holds the brief.
+- One or two people are `intimate` or `duo` and three are `group`. Four or more, or a crowded
+  place, are `establishing`: the translator gets the place, the kinds of people and the
+  clothing seen, and nobody in particular. The player can ask for that with three.
+- Python replaces names with labels and adds the appearance from the sheet, or else from the
+  blueprint, without what follows "Usually wears:". The Dungeon Master sees that part and
+  decides what is worn. Nudity is only assumed for adults in `nsfw` and `explicit` campaigns.
+  **Limit:** this, and keeping secrets out of the brief, are instructions to a model.
+- What the player writes in a draft is painted as it is. The prefix, the style and the terms
+  for the rating are still added.
+- Scenes use no LoRAs and no regional prompts. **Limit:** with several people, features can
+  mix between them, which the review dialog warns of from three.
+- A failed painting returns to `draft` with a note and is not tried again, as it may have been
+  billed. Queued drafts also return at startup and on import.
+- Drafting, painting and portraits share one queue in memory, for all campaigns, in the order
+  asked for. It is not an `asyncio.Lock`, as the endpoints run in threads, and a
+  `threading.Lock` would not keep the order. **Limit:** turns, summaries and plans do not wait
+  in it, so the LLM can still be asked for those meanwhile.
+- The campaign is not reserved, so the player can go on playing, undo the turn or delete the
+  campaign. The picture is then dropped, though it may have been billed.
 - A turn has at most one picture. The old one is kept until its replacement is saved.
-- Undo and Regenerate remove the row in their transaction and the file after the commit.
-  **Consequence:** a crash can leave a file without a row, never the reverse. Startup
-  removes such files, but only those with a name the app made.
-- Files are named at random, because SQLite reuses turn ids. A new picture has a new
-  address, so browsers may cache them forever.
-- The player's own character always counts as present. Others do if the turn has their name
-  or a part of it with at least four letters.
-- A character can have a LoRA: a file, a trigger word and a weight. Only the player sets them,
-  and undo leaves them alone. If someone in the picture has one, the translator is asked for
-  JSON with the count, the rating, the scene and an action for each person, who it names by
-  label. A line of tags is still accepted, but broken JSON is an error.
-- `image_cast.resolve()` maps the labels to sheets, so the translator never sees a file name.
-  `flatten()` makes one line of it, with each person's looks before their action. Those whose
-  LoRA is loaded get its trigger word and up to 120 characters of their appearance, so hair
-  and eyes are less likely to end up on someone else. Everyone else gets up to 300. What
-  follows "Usually wears:" is left out. The text is added as it is, past the translator and its
-  content rules. A rating above `general` only counts in campaigns for adults.
-- A turn often ends on one person, and small translators then drop the others. With two or more
-  appearances, the request names them as the active cast. The structured reply also has `absent`,
-  for those only talked about or elsewhere. If two or more are there and someone is neither
-  shown nor absent, the translator is asked once more. The better reply is used, with a `note`
-  if people are still missing. Python never adds a person itself, as the translator decides what
-  the rating and age limits allow them to be shown doing. **Limits:** the second request may be
-  billed, and it needs the structured reply, so someone in the cast must have a LoRA.
-- Someone is only talked about if the name is in what is said, but not in the player's text
-  outside quotes, narration, a speaker or an action, in this turn or the one before. The
-  translator is told so, and `without_talked_of()` removes them from a structured reply and
-  counts again. **Limit:** speech without quotes counts as being there, and someone who has
-  been silent and unnamed for both turns is left out.
-- In a bath, told by words outside what is said, the translator does not get "Usually wears:".
-  `without_gear()` takes coats, armor and weapons off the clothing of the cast in a bath, and of
-  those whose action is in or on a bed, unless this turn tells of that kind outside quotes.
-  Empty clothing becomes `clothed`, so Python never undresses anyone. **Limits:** gear that is
-  told to lie somewhere is kept too, narration about an earlier bath counts, and it needs the
-  structured reply.
-- A `questionable` or `explicit` structured reply becomes `sensitive` if everyone has clothing
-  and no word tells of nudity, undress, bed, bath, genitals or a sexual act. Python never
-  raises a rating. **Limit:** an act in unknown words is lowered too.
-- OOC notes in a turn, such as `[OOC: ...]`, are removed before the prompt translator sees the
-  scene and before people are looked for in it.
-- With `RPG_LOG_LEVEL=DEBUG`, the log has the translator's user message, its raw replies, any
-  retry for people left out, a lowered rating, the note, and the prompts, seed, size and areas
-  sent to ComfyUI.
-- ComfyUI's list of LoRAs is read only when someone in the cast has one. A missing file gives
-  the answer a `note`. `add_loras()` chains up to six `LoraLoader` nodes after the checkpoint
-  loader, in the player's own workflow too if it has exactly one `CheckpointLoaderSimple` whose
-  model and CLIP are used. With two or more, each weight is multiplied by 0.75 to reduce bleed.
-  **Limit:** other image servers load none.
-- With two or three people in a structured reply, ComfyUI gets regional prompts instead of the
-  one line. The prompt for the whole picture has the prefix, count, rating and setting. Each
-  person's trigger word, looks, clothing and action are in an area of their own, made with the
-  built-in `ConditioningSetArea` and `ConditioningCombine`. Each area starts with `1girl` or
-  `1boy` if the label or appearance makes that clear. Two are side by side, or above each other
-  if their actions tell, such as riding and lying, meeting thrusts and thrusting up, or a
-  cowgirl pose. Three are in columns that barely overlap, so that bodies stay apart. For them
-  an upright size is turned on its side, and a square one becomes 1216x832. With three or more,
-  `wide shot` is added unless the crop is tight. Regional pictures also get a negative prompt
-  against collages and copies of a person. The stored prompt is still the one line.
-- Two get the one line instead where their bodies merged in the overlap of the areas: when they
-  touch in a `questionable` or `explicit` picture, in a tight crop such as `close-up` or
-  `upper body`, and at any rating when they kiss, embrace or lie on each other without a pose
-  that puts one above. **Limit:** this is told from known words, and hair, outfits and LoRA
-  features can mix more without areas.
-- A count such as `1dwarf` or `5people` becomes `1girl`, `1boy` or `1other`, with the kind as a tag of its
-  own, so each area starts with a count that the image model knows.
-- In an area, `strip_partner()` removes who an action is done with, as in `against female` or
-  `riding male`, so the other's features do not end up there. **Limit:** only known verbs and
-  prepositions, at the end of a tag or before a few words, such as `and`, `down` or `over`.
-- With four to six, the picture is made in two steps, in one workflow. First the whole of it,
-  whatever size is set: four or five in one row at 1536x896, and six in a 3x2 grid at
-  1344x1024, with
-  no LoRA or trigger word. Then each area in turn is cut out, scaled to about the pixels of
-  768x768, painted again with a denoise of 0.55 and only that person's LoRA at full weight, and
-  blended back with a feathered mask. Only built-in nodes are used: `ImageCrop`, `ImageScale`,
-  `VAEEncode`, `KSampler`, `VAEDecode`, `SolidMask`, `FeatherMask` and `ImageCompositeMasked`.
-  The constants are in `comfyui_workflow`. The workflow must also have a single `KSampler` and
-  a `VAEDecode` of it, and support LoRAs. Otherwise, and with seven or more, it gets the one
-  line. **Limits:** ComfyUI may take ten minutes instead of five. A person who the first step
-  puts outside their area can be painted with someone else's features. The larger size needs
-  more graphics memory. As above, this needs someone in the cast to have a LoRA.
-- This needs a workflow where one `CLIPTextEncode` has `%prompt%`, is used only as a `positive`
-  input, and the size comes from `%width%` and `%height%`. Others get the one line.
-  **Limit:** with two or three, only the text is kept apart. Every LoRA still changes the whole picture, so their
-  features can still mix, and an area may get a body of its own.
-- A portrait loads the character's LoRA at its full weight, after the same checks. The trigger
-  word and up to 120 characters of the appearance are put before the translator's tags. The
-  translator still gets the whole appearance and replies with a line of tags. Without a usable
-  LoRA or a trigger word, the prompt is the translator's alone.
+- Undo and Regenerate remove the rows in their transaction and the file after the commit.
+  **Consequence:** a crash can leave a file without a row, never the reverse. Startup removes
+  such files, but only those with a name the app made.
+- Files are named at random, because SQLite reuses turn ids. A new picture has a new address,
+  so browsers may cache them forever.
+- With `RPG_LOG_LEVEL=DEBUG`, the log has the translator's user message and raw replies, a
+  backfilled brief, and the prompts, seed and size sent to ComfyUI.
+- A portrait loads the character's LoRA at its full weight, in a workflow with exactly one
+  `CheckpointLoaderSimple` whose model and CLIP are used. A missing file gives a `note`. The
+  trigger word and up to 120 characters of the appearance are put before the translator's tags.
 - `clean_prompt()` removes what small models add, such as `<think>` blocks. `normalize_tags()`
   then drops empty and repeated tags, but never splits a weight such as `(fog, mist:1.2)`.
-- `image_cast.sanitize()` removes labels that got through, such as `female A/B`, and a few
-  phrases that show nothing, such as `matching her rhythm` or `reacts`, with the rest of their
-  tag. Tags that are only `none` or `n/a` are dropped, and so are the translator's tags with å,
-  ä, ö or a few Swedish words, after known words such as `marmor` are swapped for English. Sheets and trigger words only lose labels.
-- In an empty or deserted place, crowd tags are dropped. In a closed or secret one, only filler
-  such as `diverse crowd` is, so that the people the story puts there stay. With people in a
-  structured reply, `empty room` then becomes `room`, as the image model would draw nobody.
-- `image_terms` replaces the names of characters and known people with labels such as `woman A`,
-  and common Swedish clothes and a few other words with English tags, before the translator sees
-  them. **Limit:** other
-  names, and single names in lowercase, are only kept out by an instruction to the translator.
+- `image_cast.sanitize()` removes labels that got through, abstract phrases, `none` tags and
+  Swedish tags from the translator's reply. In an empty or deserted place, crowd tags are
+  dropped, and in a closed or secret one only filler such as `diverse crowd`.
+- `image_terms` replaces the names of characters and known people with labels, and common
+  Swedish words with English tags. **Limit:** other names are only kept out by an instruction.
 
 ### Style
 
@@ -481,8 +419,8 @@ stores nothing: the draft is sent with the request, and only the sections asked 
 - `rating_tags` never adds a tag for adults, as it would sexualize scenes that are not sexual.
   The translator adds a tag such as `rating:general` for each picture instead. **Limit:** that
   it stays within the content rating and the age limit is only an instruction.
-- `bible_brief.looks()` gives the translator the visual tags and ages of people named in the turn,
-  and the tags of places whose whole name is. Whoever the player has not met, and hidden places,
+- `bible_brief.looks()` gives the translator the visual tags and ages of people in the brief,
+  and the tags of places whose whole name is in its setting. Whoever the player has not met, and hidden places,
   are left out even if the story names them. A sheet with an appearance comes first.
 - The background and light of a portrait follow the tone and the positive tags. Only without both
   are they dark fantasy with a warm glow. `build_portrait_prompt()` asks for them, so sheets need
@@ -494,8 +432,7 @@ stores nothing: the draft is sent with the request, and only the sections asked 
 - `openrouter` and `custom` use `POST /images/generations`. A link in the reply is only
   followed to the configured server, or a reply could make the app request any address.
 - `comfyui` posts the workflow to `/prompt`, polls `/history/{prompt_id}` and fetches the
-  file from `/view`. A saved image is preferred to a preview. After five minutes, or ten
-  for a picture in two steps, it gives
+  file from `/view`. A saved image is preferred to a preview. After five minutes it gives
   up and removes the workflow from the queue, but never stops one that is running.
 - Placeholders are filled in after the workflow is parsed, so a prompt cannot change its
   structure. One that is a whole value keeps its type, as the seed must be a number.
@@ -826,7 +763,8 @@ A blueprint with `map` on any location makes a world with `generator_version` 2.
 |---|---|
 | `app.js` | Plays turns, fetches the state and connects the parts |
 | `bubbles.js` | Renders a turn |
-| `images.js` | The picture below a turn: shows it, asks for it and waits for it |
+| `images.js` | The picture below a turn: shows it, drafts its prompt and waits for it |
+| `drafts.js` | The image prompts to review, and following those in the queue |
 | `coins.js` | Coin badge and dialog |
 | `combat.js` | The strip below the header with the turn order in combat and death saves |
 | `consent.js` | Asks before undoing discards the player's own edits |
@@ -1035,7 +973,10 @@ Errors look like `{"error": {"code": "...", "message": "..."}}`. Everything unde
 | `PATCH /api/campaigns/{slug}/turns/{client_turn_id}` | Reword the latest completed turn |
 | `POST /api/campaigns/{slug}/turns/{client_turn_id}/undo` | Undo the latest completed turn |
 | `POST /api/campaigns/{slug}/turns/{client_turn_id}/regenerate` | Replace the latest completed turn; waits for the answer |
-| `POST /api/campaigns/{slug}/turns/{client_turn_id}/image` | Make or replace a turn's picture; waits for it |
+| `POST /api/campaigns/{slug}/turns/{client_turn_id}/image-draft` | Write an image prompt for review; `generalize`, `automatic` |
+| `GET /api/campaigns/{slug}/image-drafts` | Drafts and queued ones |
+| `PATCH`, `DELETE /api/campaigns/{slug}/image-drafts/{client_turn_id}` | Edit the prompts; discard or cancel |
+| `POST /api/campaigns/{slug}/image-drafts/queue` | Approve `client_turn_ids` and paint them in the background |
 | `GET /api/campaigns/{slug}/scene-images/{filename}` | The picture itself |
 | `GET /api/campaigns/{slug}/state` | Coins, combat, items, NPCs, relationships, characters, ambience, newest DM journal id, turn that can be undone |
 | `POST /api/campaigns/{slug}/coins` | Add coins, or remove with negative amounts |

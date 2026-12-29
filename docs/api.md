@@ -136,7 +136,11 @@ The paths in this section and the next two are below `/api/campaigns/{slug}`.
 | `PATCH /turns/{client_turn_id}` | Reword the latest answer |
 | `POST /turns/{client_turn_id}/undo` | Undo the latest turn: `discard_edits` |
 | `POST /turns/{client_turn_id}/regenerate` | Replace the latest turn: new `client_turn_id`, `discard_edits` |
-| `POST /turns/{client_turn_id}/image` | Make or replace a picture. Waits for it |
+| `POST /turns/{client_turn_id}/image-draft` | Write an image prompt: `generalize`, `automatic`. `null` if an automatic one has no scene brief |
+| `GET /image-drafts` | Drafts and queued ones |
+| `PATCH /image-drafts/{client_turn_id}` | Edit `positive_prompt`, `negative_prompt` |
+| `DELETE /image-drafts/{client_turn_id}` | Discard, or cancel a queued one |
+| `POST /image-drafts/queue` | Paint `client_turn_ids` in the background. `202` |
 | `GET /scene-images/{filename}` | The picture file |
 | `GET /state` | Everything around the story except the journal and the map |
 
@@ -147,8 +151,9 @@ connection.
 A completed turn can have a `note`, a warning such as that the reply was cut off. `error` is only
 for failed turns.
 
-The answer to making a picture or painting a portrait can also have a `note`, such as that the
-campaign's own image model is missing. It is not stored, so it is `null` when read later.
+A draft has a `status` of `draft` or `queued`, and a `note` if something went wrong. The answer
+to painting a portrait can also have a `note`, such as that the campaign's own image model is
+missing. It is not stored, so it is `null` when read later.
 
 ### State
 
@@ -235,13 +240,12 @@ Playing a turn in `static/js/app.js`:
 1. Create a random `client_turn_id` and show the turn as pending.
 2. `POST /turns` and wait. There is no streaming and no WebSocket.
 3. Show the answer, after the optional 3D dice.
-4. In automatic mode, start `POST /turns/{client_turn_id}/image` without waiting for it.
+4. In automatic mode, start `POST /turns/{client_turn_id}/image-draft` with `automatic`.
 5. `GET /state` and update coins, combat, characters and Undo.
 
 If the request fails, the page fetches `/turns` to see what happened. It polls every 3 seconds
-while a turn is still `pending`, and in the same way while a picture has `image_pending`, though
-for at most 20 minutes. Pictures are made one at a time, and one that waits is pending too. If the
-outcome is unknown, **Retry** sends the same `client_turn_id`.
+while a turn is still `pending`, and `/image-drafts` while one is `queued`. A turn has
+`image_pending` while its prompt is written or its picture painted. If the outcome is unknown, **Retry** sends the same `client_turn_id`.
 
 For Undo and Regenerate, `undo.warning` in `/state` tells the page to ask before the player's own
 edits are lost. See [Undo and snapshots](architecture.md#undo-and-snapshots).

@@ -187,9 +187,9 @@ all the same. 16,384 or more is recommended.
 | Field | Default | Options | Effect and requirement |
 |---|---|---|---|
 | `image_provider` | `disabled` | `disabled`, `comfyui`, `openrouter`, `custom` | Who makes pictures |
-| `image_mode` | `manual` | `manual`, `automatic` | On request, or after every turn |
+| `image_mode` | `manual` | `manual`, `automatic` | Draft a prompt on request, or after every turn. Painting is always approved |
 | `image_model` | empty | Up to 200 characters | Needed, unless a ComfyUI workflow has no `%model%` |
-| `image_size` | empty | `<width>x<height>`, 3 or 4 digits each | Empty is `1216x832` for ComfyUI, and the server's choice for others. ComfyUI scenes with four to six people painted in two steps are always `1344x1024` |
+| `image_size` | empty | `<width>x<height>`, 3 or 4 digits each | Empty is `1216x832` for ComfyUI, and the server's choice for others. |
 | `image_prompt_prefix` | empty | Up to 4,000 characters | Put before every prompt |
 | `image_negative_prompt` | built-in list | Up to 4,000 characters | ComfyUI only |
 | `comfyui_base_url` | empty | `http(s)` address | Needed for `comfyui` |
@@ -200,8 +200,8 @@ all the same. 16,384 or more is recommended.
 
 Portraits use the same settings but are square: 1024x1024, unless a non-ComfyUI provider has
 no size set. They get a background and light that fit the campaign, so leave those out of a
-character's appearance, which is also used in scenes. There, clothes and weapons after
-`Usually wears:` are only drawn if they fit the scene. Write the age of adults too, as the
+character's appearance, which is also used in scenes. There, what follows `Usually wears:` is
+only background for the Dungeon Master, who decides what is worn. Write the age of adults too, as the
 built-in instructions keep pictures of anyone whose age is unclear at `rating:general`. The
 `rating:*` tags in the built-in translator instructions are designed for tag-based models, such
 as Illustrious.

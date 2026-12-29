@@ -60,6 +60,7 @@ CUT_OFF_UNREADABLE = (
     "The model ran out of tokens, and what it had written could not be read. Check the "
     "context size and any token limit in Settings and in the LLM server"
 )
+STALE_DRAFT = "The turn was edited after this prompt was written"
 # Between the first reply and its correction in turns.raw_reply.
 CORRECTION_MARK = "\n\n--- CORRECTION ---\n\n"
 
@@ -327,10 +328,18 @@ def _complete(
         db.execute(
             """
             UPDATE turns
-            SET status = 'complete', parse_status = ?, raw_reply = ?, completed_at = ?, error = ?
+            SET status = 'complete', parse_status = ?, raw_reply = ?, completed_at = ?, error = ?,
+                scene_brief = ?
             WHERE id = ?
             """,
-            (reply.status, raw, utc_now(), note, turn_id),
+            (
+                reply.status,
+                raw,
+                utc_now(),
+                note,
+                reply.brief.model_dump_json() if reply.brief else None,
+                turn_id,
+            ),
         )
 
 
@@ -509,6 +518,8 @@ def _play(
         # Talking to the Dungeon Master leaves the plot alone.
         moves_notebook = not ooc
         told_encounter = False
+        # Only for turns that can be illustrated now. Others get one if it is ever needed.
+        wants_brief = not ooc and settings_service.read(conn).image_provider != "disabled"
         if rest is not None:
             # Nothing happens on the road while the party sleeps.
             state.journeys = None
@@ -562,6 +573,7 @@ def _play(
                 context=connection.context,
                 bible=bible,
                 atlas=atlas,
+                brief=wants_brief,
             )
             # If it had to be left out, a threat must not move on unseen either.
             moves_notebook = prompt.has_notebook
@@ -590,6 +602,9 @@ def _play(
                 options,
                 enabled=settings_service.read(conn).correct_replies,
             )
+        # One that was not asked for is not kept.
+        if not wants_brief:
+            reply.brief = None
         # From the sheets the Dungeon Master saw, even if they were edited meanwhile.
         reply.messages = party_service.resolve_checks(reply.messages, state.characters, dice)
         if rest is not None:
@@ -710,6 +725,8 @@ def edit_turn(
             latest = db.execute("SELECT MAX(id) FROM turns WHERE status = 'complete'")
             if latest.fetchone()[0] != row["id"]:
                 raise Conflict("Only the latest turn can be edited")
+            story = "SELECT text FROM messages WHERE turn_id = ? ORDER BY position"
+            before = [item["text"] for item in db.execute(story, (row["id"],))]
             for position, text in texts.items():
                 changed = db.execute(
                     """
@@ -720,6 +737,13 @@ def edit_turn(
                 )
                 if changed.rowcount == 0:
                     raise Conflict("Only the Dungeon Master's own text can be edited")
+            if [item["text"] for item in db.execute(story, (row["id"],))] != before:
+                # It may no longer tell what is seen.
+                db.execute("UPDATE turns SET scene_brief = NULL WHERE id = ?", (row["id"],))
+                db.execute(
+                    "UPDATE image_drafts SET status = 'draft', note = ? WHERE turn_id = ?",
+                    (STALE_DRAFT, row["id"]),
+                )
         return _completed_turn(db, slug, client_turn_id)
 
 
