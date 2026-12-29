@@ -378,14 +378,16 @@ stores nothing: the draft is sent with the request, and only the sections asked 
   JSON with the count, the rating, the scene and an action for each person, who it names by
   label. A line of tags is still accepted, but broken JSON is an error.
 - `image_cast.resolve()` maps the labels to sheets, so the translator never sees a file name.
-  `flatten()` makes one line of it, with the trigger word for those whose LoRA is loaded and
-  the appearance, without what follows "Usually wears:", for everyone else. That text is added
-  as it is, past the translator and its content rules, and cut at 300 characters. A rating
-  above `general` only counts in campaigns for adults.
+  `flatten()` makes one line of it, with each person's looks before their action. Those whose
+  LoRA is loaded get its trigger word and up to 120 characters of their appearance, so hair
+  and eyes are less likely to end up on someone else. Everyone else gets up to 300. What
+  follows "Usually wears:" is left out. The text is added as it is, past the translator and its
+  content rules. A rating above `general` only counts in campaigns for adults.
 - ComfyUI's list of LoRAs is read only when someone in the cast has one. A missing file gives
   the answer a `note`. `add_loras()` chains up to six `LoraLoader` nodes after the checkpoint
   loader, in the player's own workflow too if it has exactly one `CheckpointLoaderSimple` whose
-  model and CLIP are used. **Limit:** portraits and other image servers load none.
+  model and CLIP are used. With two or more, each weight is multiplied by 0.75 to reduce bleed.
+  **Limit:** portraits and other image servers load none.
 - `clean_prompt()` removes what small models add, such as `<think>` blocks. `normalize_tags()`
   then drops empty and repeated tags, but never splits a weight such as `(fog, mist:1.2)`.
 - `image_terms` replaces the names of characters and known people with labels such as `woman A`,

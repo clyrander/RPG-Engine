@@ -9,6 +9,7 @@ import pytest
 from app.errors import LlmError
 from app.schemas.scene_image import ScenePrompt
 from app.services.image_cast import (
+    MAX_ANCHORS,
     MAX_APPEARANCE,
     MAX_LORAS,
     CastEntry,
@@ -51,16 +52,24 @@ def test_labels_are_matched_to_the_cast():
 def test_flattened_prompt_describes_everyone_without_trigger_words():
     line = flatten(scene(), resolve(scene(), CAST), rating="explicit")
     assert line == (
-        "1girl, 1boy, rating:explicit, holding lantern, Elf, silver hair., sitting, "
-        "burned hands, old guard, spear, stone quay, moonlight"
+        "1girl, 1boy, rating:explicit, Elf, silver hair., holding lantern, burned hands, "
+        "sitting, old guard, spear, stone quay, moonlight"
     )
 
 
-def test_the_trigger_word_stands_for_a_loaded_lora_only():
+def test_a_loaded_lora_gives_its_trigger_word_and_the_appearance():
     characters = resolve(scene(), CAST)
     line = flatten(scene(), characters, rating="explicit", loaded={LORA.name})
-    assert "holding lantern, elara_char, sitting, burned hands" in line
-    assert "silver hair" not in line
+    assert "elara_char, Elf, silver hair., holding lantern, burned hands, sitting" in line
+    assert "green cloak" not in line
+
+
+def test_the_appearance_beside_a_trigger_word_is_cut_short():
+    cast = [CastEntry("woman A", 1, ", ".join(["freckles"] * 100), LORA)]
+    line = flatten(scene(), resolve(scene(), cast), rating="explicit", loaded={LORA.name})
+    anchors = line.split("elara_char, ")[1].split(", holding lantern")[0]
+    assert len(anchors) <= MAX_ANCHORS
+    assert set(anchors.split(", ")) == {"freckles"}
 
 
 def test_without_a_trigger_word_the_appearance_stays():
@@ -102,7 +111,7 @@ def test_six_loras_at_most_and_each_file_once():
     loaded = {lora.name for lora in loras}
     line = flatten(reply, characters, rating="general", loaded=loaded)
     assert "word5" in line and "look 7" in line
-    assert "word6" not in line and "look 6" not in line
+    assert "word6" not in line and "look 6" in line
 
 
 @pytest.mark.parametrize(

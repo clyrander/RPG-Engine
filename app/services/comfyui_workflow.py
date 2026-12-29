@@ -17,6 +17,8 @@ DEFAULT_WORKFLOW = (
 )
 PLACEHOLDERS = ("prompt", "negative_prompt", "seed", "width", "height", "model", "steps", "cfg")
 MAX_DEPTH = 20
+# Several character LoRAs at full weight mix their features.
+MULTI_LORA_SCALE = 0.75
 
 _placeholder = re.compile(f"%({'|'.join(PLACEHOLDERS)})%")
 
@@ -70,6 +72,7 @@ def add_loras(workflow: dict[str, Any], loras: Sequence[Lora]) -> dict[str, Any]
     """Chain a LoraLoader for each LoRA after the checkpoint loader.
 
     For a workflow that supports_loras(). It is not changed, and returned as it is without any.
+    With two or more, each weight is scaled by MULTI_LORA_SCALE.
     """
     if not loras:
         return workflow
@@ -77,16 +80,18 @@ def add_loras(workflow: dict[str, Any], loras: Sequence[Lora]) -> dict[str, Any]
     last = max((int(node_id) for node_id in workflow if node_id.isdecimal()), default=0)
     model, clip = [loader, 0], [loader, 1]
     added = {}
+    scale = MULTI_LORA_SCALE if len(loras) > 1 else 1
     for number, lora in enumerate(loras, start=last + 1):
         node_id = str(number)
+        weight = round(lora.weight * scale, 3)
         added[node_id] = {
             "class_type": "LoraLoader",
             "inputs": {
                 "model": model,
                 "clip": clip,
                 "lora_name": lora.name,
-                "strength_model": lora.weight,
-                "strength_clip": lora.weight,
+                "strength_model": weight,
+                "strength_clip": weight,
             },
         }
         model, clip = [node_id, 0], [node_id, 1]

@@ -378,7 +378,7 @@ def test_a_lora_asks_for_a_structured_reply(scene, call, draw, appearance):
         "characters": [{"id": "person A", "action": "holding lantern"}],
     }
     scene.provider.reply = scene.completion(json.dumps(reply))
-    expected = ["1girl", "rating:general", "holding lantern", appearance, "harbour"]
+    expected = ["1girl", "rating:general", appearance, "holding lantern", "harbour"]
     assert draw()["prompt"] == ", ".join(filter(None, expected))
     request = scene.prompt()
     assert '"characters"' in request and f"person A: {appearance or 'no appearance'}" in request
@@ -439,7 +439,7 @@ def test_a_lora_that_comfyui_has_is_loaded(scene, call, image_server, draw):
     add_lora(call, "Mira", "companion", "silver hair")
     use_comfyui(scene, image_server, httpx.Response(200, json=["elara_v1.safetensors"]))
     image = draw()
-    assert image["prompt"] == "1girl, rating:general, waving, elara_char"
+    assert image["prompt"] == "1girl, rating:general, elara_char, silver hair, waving"
     assert image["note"] is None
     nodes = queued_nodes(image_server)
     assert nodes["8"]["inputs"]["lora_name"] == "elara_v1.safetensors"
@@ -461,7 +461,7 @@ def test_without_the_lora_the_appearance_is_used(
     add_lora(call, "Mira", "companion", "silver hair")
     use_comfyui(scene, image_server, lora_list)
     image = draw()
-    assert image["prompt"] == "1girl, rating:general, waving, silver hair"
+    assert image["prompt"] == "1girl, rating:general, silver hair, waving"
     assert ("elara_v1.safetensors" in (image["note"] or "")) is noted
     assert "LoraLoader" not in {node["class_type"] for node in queued_nodes(image_server).values()}
 

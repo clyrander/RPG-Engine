@@ -17,6 +17,8 @@ from app.schemas.scene_image import ScenePrompt
 MAX_LORAS = 6
 # In characters. The translator shortens a long appearance, but here it is added as it is.
 MAX_APPEARANCE = 300
+# Beside a trigger word, to keep hair and eyes from ending up on someone else.
+MAX_ANCHORS = 120
 # What someone usually has on may not fit the scene, which only the translator can tell.
 _usual_clothes = re.compile(r"usually wears:[^.\n]*\.?", re.IGNORECASE)
 # The labels of image_terms.label_people(), which the image model does not understand.
@@ -81,14 +83,14 @@ def choose_loras(characters: Sequence[ResolvedCharacter]) -> list[Lora]:
     return list(chosen.values())[:MAX_LORAS]
 
 
-def _shortened(appearance: str) -> str:
+def _shortened(appearance: str, limit: int = MAX_APPEARANCE) -> str:
     text = " ".join(_usual_clothes.sub("", appearance).split()).strip(" ,;")
-    if len(text) <= MAX_APPEARANCE:
+    if len(text) <= limit:
         return text
     # At the end of a tag, or else of a word.
-    cut = text[: MAX_APPEARANCE + 1]
+    cut = text[: limit + 1]
     end = cut.rfind(",") if "," in cut else cut.rfind(" ")
-    return cut[: end if end > 0 else MAX_APPEARANCE]
+    return cut[: end if end > 0 else limit]
 
 
 def resolve(scene: ScenePrompt, cast: Sequence[CastEntry]) -> list[ResolvedCharacter]:
@@ -119,7 +121,8 @@ def _rating_tag(wanted: str, campaign_rating: str) -> str:
 def _looks(character: ResolvedCharacter, loaded: Collection[str]) -> str:
     lora = character.lora
     if lora and lora.name in loaded and lora.trigger:
-        return lora.trigger
+        anchors = _shortened(character.appearance, MAX_ANCHORS)
+        return ", ".join(filter(None, (lora.trigger, anchors)))
     return character.appearance
 
 
@@ -132,13 +135,14 @@ def flatten(
 ) -> str:
     """One line of tags, for a workflow with a single prompt.
 
-    The trigger word stands for those whose LoRA is among the loaded files. Others, and those
-    whose LoRA has none, are described by their appearance.
+    Those whose LoRA is among the loaded files get its trigger word and a short part of their
+    appearance. Others, and those whose LoRA has none, are described by their appearance. Each
+    person's looks come before what they do.
     """
     setting = scene.scene
     parts = [scene.count, _rating_tag(scene.rating, rating)]
     for item in characters:
-        parts += [item.action, _looks(item, loaded)]
+        parts += [_looks(item, loaded), item.action]
     parts += [setting.place, setting.lighting, setting.mood, setting.background]
     text = ", ".join(" ".join(part.split()) for part in parts if part.strip())
     return _label.sub(r"\1", text)

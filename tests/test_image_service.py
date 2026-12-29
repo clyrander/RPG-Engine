@@ -200,8 +200,8 @@ def test_workflow_is_queued_polled_and_fetched(image_server, clock):
     assert isinstance(nodes["5"]["inputs"]["seed"], int)
 
 
-@pytest.mark.parametrize("count", [1, 6])
-def test_loras_are_chained_after_the_checkpoint(count):
+@pytest.mark.parametrize(("count", "strength"), [(1, 0.5), (6, 0.375)])
+def test_loras_are_chained_after_the_checkpoint(count, strength):
     workflow = options().workflow
     loras = [Lora(f"%seed%{n}.safetensors", None, 0.5) for n in range(count)]
     nodes = comfyui_workflow.add_loras(workflow, loras)
@@ -217,13 +217,21 @@ def test_loras_are_chained_after_the_checkpoint(count):
                 "model": [source, 0],
                 "clip": [source, 1],
                 "lora_name": lora.name,
-                "strength_model": 0.5,
-                "strength_clip": 0.5,
+                "strength_model": strength,
+                "strength_clip": strength,
             },
         }
     assert nodes["5"]["inputs"]["model"] == [added[-1], 0]
     assert nodes["2"]["inputs"]["clip"] == nodes["3"]["inputs"]["clip"] == [added[-1], 1]
     assert nodes["6"] == workflow["6"]
+
+
+def test_two_loras_keep_their_balance_at_lower_weights():
+    loras = [Lora("a.safetensors", None, 0.8), Lora("b.safetensors", None, 1.0)]
+    nodes = comfyui_workflow.add_loras(options().workflow, loras)
+    for node_id, weight in (("8", 0.6), ("9", 0.75)):
+        inputs = nodes[node_id]["inputs"]
+        assert (inputs["strength_model"], inputs["strength_clip"]) == (weight, weight)
 
 
 def test_without_loras_the_workflow_is_the_same():
