@@ -18,6 +18,8 @@ from app.services.image_terms import label_people, replace_names, translate_word
         (unicodedata.normalize("NFD", "klänning"), "dress"),
         ("azurbl\u00e5 r\u00e5kristall pulserar", "azure raw crystal pulsing"),
         ("obsidiankupolen p\u00e5 krogen", "obsidian dome p\u00e5 tavern"),
+        ("marmorkant, marmorbordet, marmortrappan", "marble edge, marble table, marble stairs"),
+        ("karaff, krusen, br\u00e4nnvinet, bass\u00e4ngen", "carafe, mug, liquor, pool"),
         # Parts of other words, and words that are also English.
         ("skorsten, by the mantel, a rock", "skorsten, by the mantel, a rock"),
     ],

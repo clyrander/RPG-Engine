@@ -60,7 +60,16 @@ WORDS: dict[str, tuple[str, ...]] = {
     "tavern": ("krog", "krogen"),
     "inn": ("värdshus", "värdshuset"),
     "ale": ("öl", "ölet"),
-    "goblet": ("bägare", "bägaren"),
+    "goblet": ("bägare", "bägaren", "bägarna"),
+    "marble": ("marmor", "marmorn"),
+    "marble floor": ("marmorgolv", "marmorgolvet"),
+    "marble edge": ("marmorkant", "marmorkanten"),
+    "marble table": ("marmorbord", "marmorbordet", "marmorborden"),
+    "marble stairs": ("marmortrappa", "marmortrappan", "marmortrappor", "marmortrapporna"),
+    "carafe": ("karaff", "karaffen"),
+    "mug": ("krus", "kruset", "krusen"),
+    "liquor": ("brännvin", "brännvinet"),
+    "pool": ("bassäng", "bassängen", "bassängens"),
     "dwarf": ("dvärg", "dvärgen"),
 }
 # Words in an appearance that say who someone is. The age is never guessed from the others.

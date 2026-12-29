@@ -25,8 +25,10 @@ ZONE_STRENGTH = 1.0
 # ComfyUI's smallest area, and the steps its sizes and positions go in.
 MIN_AREA = 64
 AREA_STEP = 8
-# With four or more people, the whole picture is made at this size, whatever the settings say.
-TWO_STEP_SIZE = (1344, 1024)
+# With four or more people, the whole picture is made at one of these sizes, whatever the
+# settings say: wide for a row of four or five, and taller for the two rows of six.
+ROW_SIZE = (1536, 896)
+GRID_SIZE = (1344, 1024)
 # Each person is then painted again at about as many pixels as a square with this side.
 INPAINT_SIDE = 768
 # How much of the first picture that may change, from 0 to 1.

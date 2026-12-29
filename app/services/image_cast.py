@@ -15,6 +15,7 @@ from dataclasses import dataclass, replace
 from itertools import pairwise
 
 from app.schemas.scene_image import ScenePrompt
+from app.services import image_terms
 
 # In one picture. Others are described by their appearance.
 MAX_LORAS = 6
@@ -109,10 +110,14 @@ _tight = re.compile(
 _revealing = re.compile(
     r"\b(?:nude|nudity|naked|topless|shirtless|bottomless|undress(?:ed|es|ing)?"
     r"|partially|partly|half[- ](?:dressed|naked)|unbutton(?:ed|ing)?|see[- ]through"
-    r"|bare[ _](?:chest|breasts?|back|skin|thighs?|midriff|torso)|breasts?|nipples?"
+    r"|(?:bare|exposed)[ _](?:chest|breasts?|back|skin|thighs?|midriff|torso)|breasts?|nipples?"
     r"|open[ _](?:shirt|robe|dress|clothes)|skirt[ _]lift|lifted[ _]skirt|underwear"
     r"|panties|bra|lingerie|bikini|swimsuit|loincloth|towel|bath(?:ing|tub)?|bed|sex"
     r"|penetrat\w*|fuck\w*|straddl\w*|thrust\w*|grop\w*|cowgirl|missionary|fellatio|oral"
+    r"|unclothed|no clothes|without clothes|scantily|pantyless|no bra|areolae?"
+    r"|buttocks|anus|anal|genitals?|penis|cock|testicles|pussy|vagina|erection|cum"
+    r"|ejaculat\w*|orgasm\w*|masturbat\w*|intercourse|blowjob|handjob|paizuri|fingering"
+    r"|deepthroat|doggystyle|mating press|spread legs"
     r"|(?:lying|laying) on top|(?:driving|guiding|controlling) (?:his|her|their) "
     r"(?:movements?|hips|pace))\b",
     re.IGNORECASE,
@@ -120,7 +125,7 @@ _revealing = re.compile(
 # Tags that are Swedish, by their letters or by words that are not also English.
 _swedish = re.compile(
     r"[åäö]|\b(?:och|inte|eller|utan|ett|mellan|bredvid|pulserar|glimmar|glittrar"
-    r"|ligger|krog|kropp|ansikte|kristall)\b",
+    r"|ligger|krog|kropp|ansikte|kristall|marmor(?!eal)\w*)\b",
     re.IGNORECASE,
 )
 # English all the same.
@@ -132,6 +137,17 @@ _species_count = re.compile(
     re.IGNORECASE,
 )
 _count_tag = re.compile(r"\s*(\d+)\+?(girl|boy|other)s?\s*")
+# A count that says nothing of who it is, as in "5people".
+_vague_count = re.compile(
+    r"\s*\d+\+?[ _]*(?:people|persons?|characters?|adults?|figures?)\s*", re.IGNORECASE
+)
+# Said of a place that has people in the picture after all.
+_no_people = re.compile(r"\s*no (?:patrons|people|crowd|humans)\s*", re.IGNORECASE)
+_emptiness = re.compile(
+    r"\b(?:empty|deserted) (?=(?:\w+ )?(?:tavern|inn|bar|room|hall|street|chamber|dome"
+    r"|square|market|temple)\b)",
+    re.IGNORECASE,
+)
 # Filler for a public place, which does not belong in a closed or secret one.
 _filler = re.compile(
     r"\W*(?:clothed )?(?:(?:diverse|varied) (?:crowd|patrons)"
@@ -173,21 +189,30 @@ _cowgirl = re.compile(r"\bcowgirl\b(?! (?:hat|boots|outfit|costume|clothes|shirt
 # The parts of the picture as left, top, right and bottom, from 0 to 1. Neighbors overlap.
 SIDE_BY_SIDE = ((0.0, 0.0, 0.55, 1.0), (0.45, 0.0, 1.0, 1.0))
 STACKED = ((0.0, 0.0, 1.0, 0.575), (0.0, 0.425, 1.0, 1.0))
-COLUMNS = ((0.0, 0.0, 0.4, 1.0), (0.3, 0.0, 0.7, 1.0), (0.6, 0.0, 1.0, 1.0))
-# For four to six people, row by row.
-GRID_FOUR = tuple(
-    (left, top, right, bottom)
-    for top, bottom in ((0.0, 0.55), (0.45, 1.0))
-    for left, right in ((0.0, 0.55), (0.45, 1.0))
-)
+
+ROW_OVERLAP = 0.025
+
+
+def _row(number: int) -> tuple[tuple[float, float, float, float], ...]:
+    """Tall parts side by side. Neighbors overlap only a little, so bodies stay apart."""
+    width = (1 + (number - 1) * ROW_OVERLAP) / number
+    step = width - ROW_OVERLAP
+    return tuple(
+        (round(n * step, 4), 0.0, round(n * step + width, 4), 1.0) for n in range(number)
+    )
+
+
+COLUMNS = _row(3)
+# For four and five people, in a wide picture.
+ROW_FOUR = _row(4)
+ROW_FIVE = _row(5)
+# Six would be too narrow in one row.
 GRID_SIX = tuple(
     (left, top, right, bottom)
     for top, bottom in ((0.0, 0.55), (0.45, 1.0))
-    for left, _, right, _ in COLUMNS
+    for left, right in ((0.0, 0.4), (0.3, 0.7), (0.6, 1.0))
 )
-# Three above, and two wider ones below.
-GRID_FIVE = (*GRID_SIX[:3], *GRID_FOUR[2:])
-GRIDS = {4: GRID_FOUR, 5: GRID_FIVE, 6: GRID_SIX}
+GRIDS = {4: ROW_FOUR, 5: ROW_FIVE, 6: GRID_SIX}
 # With this many people, each is painted again by themselves; see RegionalPrompt.two_step.
 TWO_STEP_FROM = 4
 
@@ -283,8 +308,9 @@ def strip_labels(text: str) -> str:
 
 def sanitize(text: str) -> str:
     """Remove labels, abstract phrases, Swedish tags and tags such as "none" that the
-    translator let through, and count other kinds as 1other."""
-    text = unicodedata.normalize("NFC", text)
+    translator let through, and count other kinds as 1other. Known Swedish words are
+    swapped for English ones first."""
+    text = image_terms.translate_words(text)
     text = _without(_nothing, _without(_abstract, strip_labels(text)))
     kept = [tag for tag in split_tags(text) if not _swedish.search(_loanwords.sub("", tag))]
     return _plain_counts(",".join(kept).strip(" ,"))
@@ -335,9 +361,10 @@ def left_out(scene: ScenePrompt, cast: Sequence[CastEntry]) -> list[str]:
 
 
 def tone_down(scene: ScenePrompt) -> ScenePrompt:
-    """Call a questionable picture sensitive if everyone is clothed and nothing shows more.
-    A rating is never raised, and explicit is left alone."""
-    if scene.rating.strip().casefold().removeprefix("rating:") != "questionable":
+    """Call a questionable or explicit picture sensitive if everyone is clothed and no known
+    word tells of more. A rating is never raised."""
+    wanted = scene.rating.strip().casefold().removeprefix("rating:")
+    if wanted not in ("questionable", "explicit"):
         return scene
     clothed = all(sanitize(item.clothing) for item in scene.characters)
     said = [text for item in scene.characters for text in (item.clothing, item.action)]
@@ -463,7 +490,15 @@ def flatten(
     parts = _opening(scene, characters, rating)
     for item in characters:
         parts += _person(item, loaded)
-    return without_crowd(_line([*parts, *_surroundings(scene)]))
+    line = without_crowd(_line([*parts, *_surroundings(scene)]))
+    return _occupied(line) if characters else line
+
+
+def _occupied(line: str) -> str:
+    """An image model takes "empty room" to mean that nobody is there. Crowd tags are dropped
+    by it first; see without_crowd()."""
+    tags = (tag for tag in split_tags(line) if not _no_people.fullmatch(tag))
+    return ",".join(_emptiness.sub("", tag) for tag in tags).strip(" ,")
 
 
 def _solo_counts(scene: ScenePrompt, characters: Sequence[ResolvedCharacter]) -> list[str]:
@@ -476,11 +511,14 @@ def _solo_counts(scene: ScenePrompt, characters: Sequence[ResolvedCharacter]) ->
 def _opening(
     scene: ScenePrompt, characters: Sequence[ResolvedCharacter], rating: str
 ) -> list[str]:
-    """The count and the rating. A count by kind, as in "1dwarf", is made anew from the
-    people if it is clear who is a girl and who a boy."""
+    """The count and the rating. A count by kind or of "people", as in "1dwarf" or "5people",
+    is made anew from the people if it is clear who is a girl and who a boy."""
     count = sanitize(scene.count)
-    by_kind = any(map(_species_count.fullmatch, split_tags(scene.count)))
-    if by_kind and len(characters) == len(scene.characters):
+    unclear = any(
+        _species_count.fullmatch(tag) or _vague_count.fullmatch(tag)
+        for tag in split_tags(scene.count)
+    )
+    if unclear and len(characters) == len(scene.characters):
         solo = _solo_counts(scene, characters)
         if solo and all(solo):
             totals = Counter(one[1:] for one in solo)
@@ -590,8 +628,8 @@ def regional(
 ) -> RegionalPrompt | None:
     """The same tags as flatten(), with each person's in a part of the picture of their own.
 
-    There, an action no longer says who it is done with, and with two or three people each
-    part starts with 1girl or 1boy, if that is clear.
+    There, an action no longer says who it is done with, and each part starts with 1girl or
+    1boy, if that is clear. With three or more, it is a wide shot unless the crop is tight.
 
     None unless two to six different people are seen and there is something to say of each.
     Also None for two whose bodies would merge where the parts meet: in a tight crop, when they
@@ -615,18 +653,21 @@ def regional(
     if number == 2 and _would_merge(scene, characters, counts, intimate):
         return None
     opening = _opening(scene, characters, rating)
-    if not two_step:
-        solo = counts
-        # A kind that was counted, as in "1dwarf", belongs to one person and not to all.
-        if any(map(_species_count.fullmatch, split_tags(scene.count))):
-            solo = [count or "1other" for count in counts]
-            opening[0] = ",".join(
-                tag
-                for tag in split_tags(opening[0])
-                if tag.strip()[:1].isdigit()
-                or not any(re.search(rf"\b{re.escape(tag.strip())}\b", t, re.I) for t in texts)
-            )
-        texts = [_line([count, text]) for count, text in zip(solo, texts, strict=True)]
+    solo = counts
+    # A kind that was counted, as in "1dwarf", belongs to one person and not to all.
+    if any(map(_species_count.fullmatch, split_tags(scene.count))):
+        solo = [count or "1other" for count in counts]
+        opening[0] = ",".join(
+            tag
+            for tag in split_tags(opening[0])
+            if tag.strip()[:1].isdigit()
+            or not any(re.search(rf"\b{re.escape(tag.strip())}\b", t, re.I) for t in texts)
+        )
+    texts = [_line([count, text]) for count, text in zip(solo, texts, strict=True)]
+    seen = [scene.count, *scene.scene.model_dump().values()]
+    seen += [text for item in characters for text in (item.clothing, item.action)]
+    if number >= 3 and not _tight.search(", ".join(seen).replace("_", " ")):
+        opening.append("wide shot")
     if two_step:
         boxes = GRIDS[number]
     else:
@@ -637,12 +678,13 @@ def regional(
         rating_tag = _rating_tag(scene.rating, rating)
         around = [sanitize(scene.scene.place), sanitize(scene.scene.lighting)]
         for index, (item, count) in enumerate(zip(people, counts, strict=True)):
-            detail = _line([count, rating_tag, *_person(item, loaded), *around])
+            alone = "solo" if count else ""
+            detail = _line([count, alone, rating_tag, *_person(item, loaded), *around])
             lora = item.lora if item.lora and item.lora.name in loaded else None
-            zones[index] = replace(zones[index], detail=detail, lora=lora)
+            zones[index] = replace(zones[index], detail=_occupied(detail), lora=lora)
     # From the actions as they were, which may only tell the pose by naming the other.
     elif order := _stacked(characters, counts):
         zones = [Zone(texts[index], *box) for index, box in zip(order, STACKED, strict=True)]
     surroundings = _surroundings(scene)
-    base = without_crowd(_line([*opening, *surroundings]), _line(surroundings))
+    base = _occupied(without_crowd(_line([*opening, *surroundings]), _line(surroundings)))
     return RegionalPrompt(base, tuple(zones))

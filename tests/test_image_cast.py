@@ -10,12 +10,12 @@ from app.errors import LlmError
 from app.schemas.scene_image import ScenePrompt
 from app.services.image_cast import (
     COLUMNS,
-    GRID_FIVE,
-    GRID_FOUR,
     GRID_SIX,
     MAX_ANCHORS,
     MAX_APPEARANCE,
     MAX_LORAS,
+    ROW_FIVE,
+    ROW_FOUR,
     SIDE_BY_SIDE,
     STACKED,
     CastEntry,
@@ -444,31 +444,33 @@ def test_structured_replies_are_sanitized_but_trigger_words_are_not():
 CROWD = [*PAIR, *(CastEntry(f"woman {letter}", None, f"look {letter}") for letter in "CDEF")]
 
 
-@pytest.mark.parametrize(("count", "grid"), [(4, GRID_FOUR), (5, GRID_FIVE), (6, GRID_SIX)])
+@pytest.mark.parametrize(("count", "grid"), [(4, ROW_FOUR), (5, ROW_FIVE), (6, GRID_SIX)])
 def test_four_to_six_people_get_a_grid_and_are_painted_again(count, grid):
     prompt = split(*["standing"] * count, cast=CROWD[:count])
     assert prompt.two_step and boxes(prompt) == grid
     first, second, third = prompt.zones[:3]
     # The first step has no LoRAs, so their words would mean nothing.
-    assert first.text == "silver hair, blue eyes, clothes 0, standing"
+    assert first.text == "1girl, silver hair, blue eyes, clothes 0, standing"
     assert first.detail == (
-        "1girl, rating:sensitive, elara_char, silver hair, blue eyes, clothes 0, standing, "
+        "1girl, solo, rating:sensitive, elara_char, silver hair, blue eyes, clothes 0, standing, "
         "stone quay, moonlight"
     )
     assert (first.lora, second.lora, third.lora) == (LORA, KAELEN, None)
-    assert second.detail.startswith("1boy, rating:sensitive, kaelen_char")
+    assert second.detail.startswith("1boy, solo, rating:sensitive, kaelen_char")
     assert not any("silver" in zone.detail for zone in prompt.zones[1:])
 
 
-@pytest.mark.parametrize("grid", [GRID_FOUR, GRID_FIVE, GRID_SIX])
-def test_grids_cover_the_picture_and_neighbors_overlap(grid):
+@pytest.mark.parametrize("row", [COLUMNS, ROW_FOUR, ROW_FIVE])
+def test_a_row_covers_the_picture_and_neighbors_barely_overlap(row):
+    assert (row[0][0], row[-1][2]) == (0, 1)
+    assert all((box[1], box[3]) == (0, 1) for box in row)
+    assert all(0 < left[2] - right[0] < 0.03 for left, right in zip(row, row[1:]))
+
+
+def test_the_grid_of_six_covers_the_picture():
     points = [(x / 20, y / 20) for x in range(21) for y in range(21)]
     for x, y in points:
-        assert any(a <= x <= c and b <= y <= d for a, b, c, d in grid)
-    for row in {(box[1], box[3]) for box in grid}:
-        across = [box for box in grid if (box[1], box[3]) == row]
-        assert all(left[2] > right[0] for left, right in zip(across, across[1:]))
-    assert len({(box[1], box[3]) for box in grid}) == 2
+        assert any(a <= x <= c and b <= y <= d for a, b, c, d in GRID_SIX)
 
 
 def test_two_or_three_are_not_painted_again():
@@ -613,7 +615,7 @@ def test_a_count_by_kind_is_made_plain(look, expected):
 @pytest.mark.parametrize(
     ("raw", "expected"),
     [
-        ("azurbl\u00e5 r\u00e5kristall pulserar, fog", "fog"),
+        ("azurbl\u00e5 r\u00e5kristall pulserar, fog", "azure raw crystal pulsing, fog"),
         ("glow och mist, fog", "fog"),
         ("doppelg\u00e4nger, fog", "doppelg\u00e4nger, fog"),
     ],
@@ -643,10 +645,67 @@ def test_crowds_fit_the_place(tags, expected):
         ("questionable", "clothed", "straddling him", "questionable"),
         ("questionable", "clothed", "lying on top of him", "questionable"),
         ("questionable", "", "drinking", "questionable"),
-        ("explicit", "clothed", "drinking", "explicit"),
+        ("explicit", "clothed", "drinking", "sensitive"),
+        ("explicit", "clothed, linen shirt", "sitting under exposed beams", "sensitive"),
+        ("explicit", "clothed", "blowjob", "explicit"),
+        ("explicit", "clothed", "exposed breasts", "explicit"),
+        ("explicit", "clothed", "masturbating", "explicit"),
+        ("explicit", "nude", "sitting", "explicit"),
+        ("explicit", "", "drinking", "explicit"),
         ("general", "clothed", "drinking", "general"),
     ],
 )
 def test_only_a_clothed_questionable_picture_is_toned_down(rating, clothing, action, expected):
     people = [{"id": "woman A", "clothing": clothing, "action": action}]
     assert tone_down(scene(rating=rating, characters=people)).rating == expected
+
+
+# --- Scenes from play ----------------------------------------------------------
+
+
+def bath(count="5people"):
+    looks = ["male elf", "male dwarf", "female human", "female tiefling", "male human"]
+    cast = [CastEntry(f"person {n}", n, look) for n, look in enumerate(looks)]
+    people = [{"id": entry.label, "clothing": "clothed", "action": "standing"} for entry in cast]
+    setting = {"place": "marmor pool room", "background": "empty room, diverse crowd, no people"}
+    reply = scene(count=count, rating="general", characters=people, scene=setting)
+    return reply, resolve(reply, cast)
+
+
+def test_five_in_a_bath_are_counted_and_the_room_is_not_called_empty():
+    reply, characters = bath()
+    line = flatten(reply, characters, rating="explicit")
+    prompt = regional(reply, characters, rating="explicit")
+    for text in (line, prompt.base):
+        assert text.startswith("3boys, 2girls, rating:general")
+        assert "marble pool room" in text and ", room" in text
+        assert not any(word in text for word in ("empty", "people", "crowd", "marmor"))
+    assert "wide shot" in prompt.base
+    assert [zone.text.split(", ")[0] for zone in prompt.zones] == [
+        "1boy",
+        "1boy",
+        "1girl",
+        "1girl",
+        "1boy",
+    ]
+    assert all("marble pool room" in zone.detail for zone in prompt.zones)
+
+
+def test_a_tight_crop_of_three_is_not_a_wide_shot():
+    cast = [*PAIR, CastEntry("man C", 3, "red beard")]
+    wide = split("standing", "sitting", "drinking", cast=cast)
+    tight = split("upper_body", "sitting", "drinking", cast=cast)
+    assert "wide shot" in wide.base and "wide shot" not in tight.base
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("marmor pool room", "marble pool room"),
+        ("marmorkant, marmorbord, marmortrappan", "marble edge, marble table, marble stairs"),
+        ("marmorpelare, fog", "fog"),
+        ("marmoreal statue, marmoset", "marmoreal statue, marmoset"),
+    ],
+)
+def test_marble_in_swedish_never_reaches_the_image_model(raw, expected):
+    assert sanitize(raw) == expected

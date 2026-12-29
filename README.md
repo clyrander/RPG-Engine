@@ -169,6 +169,8 @@ filled in, as it is used if the LoRA is missing and portraits need it.
    **Workflow**. Replace the prompt text with `%prompt%`. You can also use
    `%negative_prompt%`, `%seed%`, `%width%`, `%height%`, `%model%`, `%steps%` and `%cfg%`,
    always in quotes. It needs a Save Image or Preview Image node.
+   When characters with a LoRA are in a scene, ComfyUI may get another size than yours: three
+   people get a wide picture, and four to six get 1536x896 or 1344x1024.
 4. If Ollama shares the graphics card, turn on **Free Ollama's graphics memory before
    painting**. Its models are then unloaded once the prompt is written, so the Dungeon
    Master's next answer takes longer. This does not work with LM Studio.

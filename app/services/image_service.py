@@ -41,6 +41,11 @@ MAX_IMAGE_BYTES = 32 * MIB
 MAX_JSON_BYTES = MAX_IMAGE_BYTES * 4 // 3 + MIB
 # A landscape size that SDXL models are trained on.
 DEFAULT_COMFYUI_SIZE = "1216x832"
+# Added where people have parts of their own, which invites pictures made of pieces.
+REGIONAL_NEGATIVE = (
+    "collage, split screen, multiple views, grid, montage, poster, duplicate character, "
+    "cloned face"
+)
 
 _prompt_id = re.compile(r"[A-Za-z0-9-]{1,64}")
 
@@ -195,18 +200,28 @@ def _generate_comfyui(
     if regional and regional.two_step:
         if two_step := comfyui_workflow.two_step_nodes(options.workflow):
             node = two_step[0]
-            width, height = comfyui_workflow.TWO_STEP_SIZE
+            row = len(regional.zones) < 6
+            width, height = comfyui_workflow.ROW_SIZE if row else comfyui_workflow.GRID_SIZE
     elif regional:
         node = comfyui_workflow.regional_node(options.workflow)
+        # Three columns are too narrow in a picture that is not wide.
+        if node and len(regional.zones) == 3 and width <= height:
+            if width == height:
+                width, height = map(int, DEFAULT_COMFYUI_SIZE.split("x"))
+            else:
+                width, height = height, width
     zones = regional.zones if regional and node else ()
+    negative = options.negative_prompt
     if regional and node:
         prompt = regional.base
+        negative = ", ".join(filter(None, (negative, REGIONAL_NEGATIVE)))
+    seed = secrets.randbelow(2**32)
     workflow = comfyui_workflow.fill(
         options.workflow,
         {
             "prompt": prompt,
-            "negative_prompt": options.negative_prompt,
-            "seed": secrets.randbelow(2**32),
+            "negative_prompt": negative,
+            "seed": seed,
             "width": width,
             "height": height,
             "model": options.model,
@@ -225,9 +240,12 @@ def _generate_comfyui(
             workflow = comfyui_workflow.add_regions(workflow, node, zones, width, height)
         workflow = comfyui_workflow.add_loras(workflow, loras)
     # Only shown with RPG_LOG_LEVEL=DEBUG, as they tell what happens in the story.
-    logger.debug("ComfyUI final_prompt=%r negative_prompt=%r", prompt, options.negative_prompt)
+    logger.debug("ComfyUI final_prompt=%r negative_prompt=%r", prompt, negative)
+    logger.debug("ComfyUI seed=%d size=%dx%d", seed, width, height)
     for zone in zones:
         logger.debug("ComfyUI zone_prompt=%r", zone.text)
+        box = (zone.left, zone.top, zone.right, zone.bottom)
+        logger.debug("ComfyUI zone_box=%s", box)
         if two_step:
             logger.debug("ComfyUI inpaint_prompt=%r", zone.detail)
     reply = _request_json(connection, "POST", "/prompt", body={"prompt": workflow})

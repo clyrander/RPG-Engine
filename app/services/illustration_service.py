@@ -226,7 +226,10 @@ class Painter:
                         f"The prompt translator left {len(left)} of the people in the scene out "
                         "of the picture."
                     )
+                told = scene.rating
                 scene = image_cast.tone_down(scene)
+                if scene.rating != told:
+                    logger.debug("Image rating lowered from %r to %r", told, scene.rating)
                 characters = image_cast.resolve(scene, cast)
                 loras = image_cast.choose_loras(characters)
                 loaded = {lora.name for lora in loras}
@@ -237,6 +240,8 @@ class Painter:
                 )
                 if regional:
                     regional = _tidied(regional)
+            if note:
+                logger.debug("Image note: %s", note)
             if not prompt:
                 raise LlmError("The LLM sent an empty reply")
         except LlmError as exc:
@@ -245,9 +250,14 @@ class Painter:
         return prompt, loras, regional, note
 
     def _ask(self, request: list[dict[str, str]]) -> str:
-        return llm_service.chat(
+        # The last message only, as the system prompt is long and the same each time. Only
+        # shown with RPG_LOG_LEVEL=DEBUG, as these tell what happens in the story.
+        logger.debug("Image translator request=%r", request[-1]["content"])
+        reply = llm_service.chat(
             self.translator, self.model, request, json_mode=False, options=self.generation
         )
+        logger.debug("Image translator reply=%r", reply)
+        return reply
 
     def _with_everyone(
         self,
@@ -260,6 +270,7 @@ class Painter:
         left = image_cast.left_out(scene, cast)
         if not left:
             return scene, left
+        logger.debug("Image cast retry, as the reply left out %s", left)
         again = [
             *request,
             {"role": "assistant", "content": reply},
@@ -272,7 +283,9 @@ class Painter:
             logger.warning("Could not ask the prompt translator again: %s", exc.message)
             return scene, left
         if second is None or len(still := image_cast.left_out(second, cast)) >= len(left):
+            logger.debug("Image cast retry was no better, so the first reply is used")
             return scene, left
+        logger.debug("Image cast retry is used, still left out: %s", still)
         return second, still
 
     def paint(

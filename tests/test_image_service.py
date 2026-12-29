@@ -10,9 +10,9 @@ from app.errors import ImageError
 from app.services import comfyui_workflow, image_service
 from app.services.image_cast import (
     COLUMNS,
-    GRID_FIVE,
-    GRID_FOUR,
     GRID_SIX,
+    ROW_FIVE,
+    ROW_FOUR,
     SIDE_BY_SIDE,
     STACKED,
     Lora,
@@ -284,7 +284,7 @@ def split(boxes):
     [
         (SIDE_BY_SIDE, [(0, 0, 672, 832), (544, 0, 672, 832)]),
         (STACKED, [(0, 0, 1216, 480), (0, 352, 1216, 480)]),
-        (COLUMNS, [(0, 0, 488, 832), (368, 0, 480, 832), (728, 0, 488, 832)]),
+        (COLUMNS, [(0, 0, 424, 832), (392, 0, 432, 832), (792, 0, 424, 832)]),
     ],
 )
 def test_each_zone_is_combined_with_the_base_in_its_area(image_server, boxes, areas):
@@ -294,7 +294,7 @@ def test_each_zone_is_combined_with_the_base_in_its_area(image_server, boxes, ar
     for node_id, node in nodes.items():
         by_class.setdefault(node["class_type"], []).append((node_id, node["inputs"]))
     assert nodes["2"]["inputs"]["text"] == "score_9, base"
-    assert nodes["3"]["inputs"]["text"] == "blurry"
+    assert nodes["3"]["inputs"]["text"] == f"blurry, {image_service.REGIONAL_NEGATIVE}"
 
     combined = ["2", 0]
     set_areas = by_class["ConditioningSetArea"]
@@ -354,6 +354,20 @@ def test_an_unclear_workflow_keeps_the_single_prompt(image_server, change):
     nodes = sent_nodes(image_server, split(SIDE_BY_SIDE), workflow=workflow)
     assert nodes.keys() == workflow.keys()
     assert nodes["2"]["inputs"]["text"] == "flat"
+
+
+@pytest.mark.parametrize(
+    ("size", "boxes", "used"),
+    [
+        ("832x1216", COLUMNS, (1216, 832)),
+        ("1024x1024", COLUMNS, (1216, 832)),
+        ("1344x768", COLUMNS, (1344, 768)),
+        ("832x1216", SIDE_BY_SIDE, (832, 1216)),
+    ],
+)
+def test_three_get_a_wide_picture(image_server, size, boxes, used):
+    latent = sent_nodes(image_server, split(boxes), size=size)["4"]["inputs"]
+    assert (latent["width"], latent["height"]) == used
 
 
 def test_other_servers_get_the_single_prompt(image_server):
@@ -447,7 +461,7 @@ def test_comfyui_failures_are_clean_errors(image_server, replies, message):
 
 
 def crowd(count):
-    grid = {4: GRID_FOUR, 5: GRID_FIVE, 6: GRID_SIX}[count]
+    grid = {4: ROW_FOUR, 5: ROW_FIVE, 6: GRID_SIX}[count]
     zones = tuple(
         Zone(
             f"coarse {n}",
@@ -482,7 +496,8 @@ def test_each_of_many_is_painted_again_with_their_own_lora(image_server, count):
     nodes = sent_nodes(image_server, prompt, loras, size="832x1216", prompt_prefix="score_9")
     assert all(link[0] in nodes for link in links(nodes))
     latent = nodes["4"]["inputs"]
-    assert (latent["width"], latent["height"]) == (1344, 1024)
+    size = (1344, 1024) if count == 6 else (1536, 896)
+    assert (latent["width"], latent["height"]) == size
 
     # The first step has the areas, and no LoRA.
     assert nodes["5"]["inputs"]["model"] == ["1", 0]
@@ -503,7 +518,7 @@ def test_each_of_many_is_painted_again_with_their_own_lora(image_server, count):
         text = nodes[sampler["positive"][0]]["inputs"]
         assert text["text"] == f"score_9, detail {number}"
         negative = nodes[sampler["negative"][0]]["inputs"]
-        assert negative["text"] == "blurry"
+        assert negative["text"] == f"blurry, {image_service.REGIONAL_NEGATIVE}"
         if number:
             lora = nodes[sampler["model"][0]]["inputs"]
             assert lora["lora_name"] == f"{number}.safetensors"
@@ -518,12 +533,12 @@ def test_each_of_many_is_painted_again_with_their_own_lora(image_server, count):
         back = nodes[composite["source"][0]]["inputs"]
         feather = nodes[composite["mask"][0]]["inputs"]
         width, height = back["width"], back["height"]
-        assert composite["x"] + width <= 1344 and composite["y"] + height <= 1024
+        assert composite["x"] + width <= size[0] and composite["y"] + height <= size[1]
         # Feathered only where there is something to blend with.
         assert feather["left"] == (64 if composite["x"] else 0)
-        assert feather["right"] == (64 if composite["x"] + width < 1344 else 0)
+        assert feather["right"] == (64 if composite["x"] + width < size[0] else 0)
         assert feather["top"] == (64 if composite["y"] else 0)
-        assert feather["bottom"] == (64 if composite["y"] + height < 1024 else 0)
+        assert feather["bottom"] == (64 if composite["y"] + height < size[1] else 0)
     assert nodes["7"]["inputs"]["images"] == before
 
     for _, crop in of_class(nodes, "ImageCrop"):

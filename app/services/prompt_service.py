@@ -1016,6 +1016,19 @@ def build_summary_prompt(
 # --- Scene images ------------------------------------------------------------
 
 
+# A note to the Dungeon Master in a turn, such as "[OOC: ...]". One that is never closed ends
+# with its line.
+_ooc_note = re.compile(
+    r"\[\s*OOC\b[^\]]*\]|\(\s*OOC\b(?:[^()]|\([^()]*\))*\)|[\[(]\s*OOC\b[^\n]*",
+    re.IGNORECASE,
+)
+
+
+def _without_notes(lines: list[str]) -> list[str]:
+    cleaned = (_ooc_note.sub("", line).rstrip() for line in lines)
+    return [line for line in cleaned if line and line != "Player:"]
+
+
 def _scene(turns: list[TurnOut]) -> list[str]:
     """The story without dice checks, which cannot be seen."""
     lines: list[str] = []
@@ -1088,7 +1101,11 @@ applies to its values, which are short English tags separated by commas.
 - clothing is never empty. It says what they wear now, such as clothed, linen shirt, leather
   coat. Go by the scene and what happened before. If neither says, use their usual clothes if
   they fit, or else write clothed. Write shirtless, partially clothed or nude only if the text
-  says so, never because a scene is romantic or intense."""
+  says so, never because a scene is romantic or intense.
+- Clothes that lie in a pile, on an edge or on the floor are not worn. Someone bathing whose
+  clothes are put aside is shown as the text and the content rules above allow, such as
+  shirtless, in water. In a bed or bath, leave out coats, cloaks, armor and weapons unless the
+  text says they are worn. Wading, as in a stream, takes nothing off."""
 
 
 def _lora(character: Character) -> image_cast.Lora | None:
@@ -1111,8 +1128,9 @@ def build_image_prompt(
     Also returns who it was told about, if a structured reply was asked for, and otherwise an
     empty list.
     """
-    scene = _newest(_scene(story[-1:]), MAX_SCENE)
-    earlier = _newest(_scene(story[:-1]), MAX_EARLIER)
+    # Without OOC notes, which are not part of the scene and may name people who are not there.
+    scene = _newest(_without_notes(_scene(story[-1:])), MAX_SCENE)
+    earlier = _newest(_without_notes(_scene(story[:-1])), MAX_EARLIER)
     text = name_key("\n".join(scene))
     # The player writes as "I", so their own character is present without being named.
     present = [

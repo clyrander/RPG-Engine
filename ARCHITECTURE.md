@@ -390,9 +390,14 @@ stores nothing: the draft is sent with the request, and only the sections asked 
   if people are still missing. Python never adds a person itself, as the translator decides what
   the rating and age limits allow them to be shown doing. **Limits:** the second request may be
   billed, and it needs the structured reply, so someone in the cast must have a LoRA.
-- A `questionable` structured reply becomes `sensitive` if everyone has clothing and no word
-  tells of nudity, undress, bed, bath or a sexual pose. Python never raises a rating or lowers
-  `explicit`.
+- A `questionable` or `explicit` structured reply becomes `sensitive` if everyone has clothing
+  and no word tells of nudity, undress, bed, bath, genitals or a sexual act. Python never
+  raises a rating. **Limit:** an act in unknown words is lowered too.
+- OOC notes in a turn, such as `[OOC: ...]`, are removed before the prompt translator sees the
+  scene and before people are looked for in it.
+- With `RPG_LOG_LEVEL=DEBUG`, the log has the translator's user message, its raw replies, any
+  retry for people left out, a lowered rating, the note, and the prompts, seed, size and areas
+  sent to ComfyUI.
 - ComfyUI's list of LoRAs is read only when someone in the cast has one. A missing file gives
   the answer a `note`. `add_loras()` chains up to six `LoraLoader` nodes after the checkpoint
   loader, in the player's own workflow too if it has exactly one `CheckpointLoaderSimple` whose
@@ -404,19 +409,23 @@ stores nothing: the draft is sent with the request, and only the sections asked 
   built-in `ConditioningSetArea` and `ConditioningCombine`. Each area starts with `1girl` or
   `1boy` if the label or appearance makes that clear. Two are side by side, or above each other
   if their actions tell, such as riding and lying, meeting thrusts and thrusting up, or a
-  cowgirl pose. Three are in columns. The stored prompt is still the one line.
+  cowgirl pose. Three are in columns that barely overlap, so that bodies stay apart. For them
+  an upright size is turned on its side, and a square one becomes 1216x832. With three or more,
+  `wide shot` is added unless the crop is tight. Regional pictures also get a negative prompt
+  against collages and copies of a person. The stored prompt is still the one line.
 - Two get the one line instead where their bodies merged in the overlap of the areas: when they
   touch in a `questionable` or `explicit` picture, in a tight crop such as `close-up` or
   `upper body`, and at any rating when they kiss, embrace or lie on each other without a pose
   that puts one above. **Limit:** this is told from known words, and hair, outfits and LoRA
   features can mix more without areas.
-- A count such as `1dwarf` becomes `1girl`, `1boy` or `1other`, with the kind as a tag of its
+- A count such as `1dwarf` or `5people` becomes `1girl`, `1boy` or `1other`, with the kind as a tag of its
   own, so each area starts with a count that the image model knows.
 - In an area, `strip_partner()` removes who an action is done with, as in `against female` or
   `riding male`, so the other's features do not end up there. **Limit:** only known verbs and
   prepositions, at the end of a tag or before a few words, such as `and`, `down` or `over`.
-- With four to six, the picture is made in two steps, in one workflow. First the whole of it at
-  1344x1024, whatever size is set, with the areas in a grid (2x2, three above two, or 3x2) and
+- With four to six, the picture is made in two steps, in one workflow. First the whole of it,
+  whatever size is set: four or five in one row at 1536x896, and six in a 3x2 grid at
+  1344x1024, with
   no LoRA or trigger word. Then each area in turn is cut out, scaled to about the pixels of
   768x768, painted again with a denoise of 0.55 and only that person's LoRA at full weight, and
   blended back with a feathered mask. Only built-in nodes are used: `ImageCrop`, `ImageScale`,
@@ -439,9 +448,10 @@ stores nothing: the draft is sent with the request, and only the sections asked 
 - `image_cast.sanitize()` removes labels that got through, such as `female A/B`, and a few
   phrases that show nothing, such as `matching her rhythm` or `reacts`, with the rest of their
   tag. Tags that are only `none` or `n/a` are dropped, and so are the translator's tags with å,
-  ä, ö or a few Swedish words. Sheets and trigger words only lose labels.
+  ä, ö or a few Swedish words, after known words such as `marmor` are swapped for English. Sheets and trigger words only lose labels.
 - In an empty or deserted place, crowd tags are dropped. In a closed or secret one, only filler
-  such as `diverse crowd` is, so that the people the story puts there stay.
+  such as `diverse crowd` is, so that the people the story puts there stay. With people in a
+  structured reply, `empty room` then becomes `room`, as the image model would draw nobody.
 - `image_terms` replaces the names of characters and known people with labels such as `woman A`,
   and common Swedish clothes and a few other words with English tags, before the translator sees
   them. **Limit:** other

@@ -594,6 +594,38 @@ def test_the_player_is_told_if_people_are_still_missing(scene, call, draw):
     assert len(scene.provider.requests) == 2
 
 
+def test_ooc_notes_are_kept_from_the_translator(scene, call, draw):
+    create(call, "Brom", "companion", "red beard")
+    scene.answer("Mira pours wine. (OOC: raise Brom (the dwarf) a little)")
+    scene.play("turn-0002", text='I laugh. "Cheers!"[OOC: Brom should like us more, +2]')
+    scene.provider.requests.clear()
+    scene.provider.reply = scene.completion("harbour")
+    draw("turn-0002")
+    asked = scene.prompt()
+    assert "Cheers!" in asked and "Mira pours wine." in asked
+    assert not any(word in asked for word in ("OOC", "Brom", "red beard", "like us more"))
+
+
+@pytest.mark.parametrize("level", ["DEBUG", "INFO"])
+def test_the_translator_and_its_retry_are_logged_only_when_debugging(
+    scene, call, draw, caplog, level
+):
+    three_with_a_lora(scene, call, ["person A"], ["person A", "person B", "person C"])
+    caplog.set_level(level, logger="app")
+    draw()
+    log = "\n".join(caplog.messages)
+    for line in (
+        "Image translator request=",
+        "ACTIVE CAST (3)",
+        "Image translator reply=",
+        "Image cast retry, as the reply left out",
+        "Image cast retry is used",
+    ):
+        assert (line in log) == (level == "DEBUG")
+    # The system prompt is long and always the same.
+    assert "You write prompts for an image generator" not in log
+
+
 # --- Serving -----------------------------------------------------------------
 
 
